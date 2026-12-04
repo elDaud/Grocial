@@ -18,6 +18,17 @@ The whole app is one self-contained file, `index.html`, with no build step and n
 - **Locally:** open `index.html` in any browser, or serve the folder with `python3 -m http.server` and go to http://localhost:8000. Outside Claude, data is saved in the browser's localStorage, and the Claude estimate and suggestion features are hidden.
 - **GitHub Pages:** enable Pages for this repository (Settings, Pages, deploy from the `main` branch, root folder) to host the local version.
 
+## Testing
+
+`tests/regression.test.js` holds the regression suite (133 cases: optimizer math, the add/edit form and auto-detect, list, price table, storage and mobile layout). Every case once exposed a bug or guards behaviour that is easy to break. Run it after every change to `index.html`:
+
+```
+node tests/regression.test.js            # everything, about 7 minutes
+node tests/regression.test.js "[form]"   # one section: [optimizer], [form] or [ui]
+```
+
+It needs Node and Playwright with Chromium. Add a case for each new bug you fix.
+
 ## Data model
 
 - `products/{id}` stores `{ name, category, unit, prices: { walmart|wegmans|zubaidah|alaqsa: { price, size, unit, src, at } }, updated }`. `unit` is the compare-by unit (`lb`, `each`, `gal`, `box12`, `box18`). `src` is `manual`, `estimate` or `web`.
