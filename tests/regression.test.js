@@ -943,9 +943,9 @@ test('[form] list flow: qty box resets to 1 after the new product is added', asy
 // ---------- pick hint ----------
 test('[form] pick hint: unit wording for lb / each / gal products', async () => {
   const { page, ctx, errors } = await open({ products: [MILK, BAN, P('pmango', 'Mango', 'Fruits', 'each', {})] });
-  await page.fill('#pick', 'mango'); eq(await text(page, '#pickHint'), 'Priced per piece. Just enter how many pieces.');
-  await page.fill('#pick', 'Bananas'); eq(await text(page, '#pickHint'), 'Priced per lb. Just enter how many lb.');
-  await page.fill('#pick', 'whole milk'); eq(await text(page, '#pickHint'), 'Priced per gal. Just enter how many gal.');
+  await page.fill('#pick', 'mango'); eq(await text(page, '#pickHint'), 'Priced per piece. Pick another size if you\'re buying a different one.');
+  await page.fill('#pick', 'Bananas'); eq(await text(page, '#pickHint'), 'Priced per lb. Pick another size if you\'re buying a different one.');
+  await page.fill('#pick', 'whole milk'); eq(await text(page, '#pickHint'), 'Priced per gal. Pick another size if you\'re buying a different one.');
   await ctx.close(); eq(errors, []);
 });
 test('[form] pick hint: box products read "boxes of 12", not "box of 12es"', async () => {
@@ -953,7 +953,7 @@ test('[form] pick hint: box products read "boxes of 12", not "box of 12es"', asy
   await page.fill('#pick', 'Eggs');
   const t = await text(page, '#pickHint');
   await ctx.close();
-  eq(t, 'Priced per box of 12. Just enter how many boxes of 12.');
+  eq(t, 'Priced per box of 12. Pick another size if you\'re buying a different one.');
 });
 test('[form] pick hint: default hint text is consistent', async () => {
   const { page, ctx } = await open({ products: [EGGS] });
@@ -1534,32 +1534,55 @@ test('[halal-fish-units] form: halal note for meat, fish note and open stores fo
   eq([p.category, p.prices.walmart.price], ['Meats', 5]);
 }));
 
-test('[halal-fish-units] Qty shows the unit as you type a product', () => withPage({ products: FOODS }, async page => {
-  const unit = async v => { await page.fill('#pick', v); return page.innerText('#pqu'); };
-  eq(await unit('whole milk'), 'gal');
-  eq(await unit('Eggs'), 'boxes of 12');
-  eq(await unit('Bananas'), 'pieces');
-  eq(await unit('Chicken thighs'), 'lb');
-  eq(await unit('Mutton chops'), 'lb', 'guessed unit for a new product');
-  eq(await unit('Orange juice'), 'gal', 'guessed unit for a new product');
-  eq(await unit(''), '');
-  await page.fill('#pick', 'Whole milk');
-  ok((await page.innerText('#pickHint')).includes('gallon') || (await page.innerText('#pickHint')).includes('gal'), 'hint names the unit');
+test('[units] Unit dropdown next to Qty: right default and every size for the product', () => withPage({ products: FOODS }, async page => {
+  const opts = async v => { await page.fill('#pick', v); return page.evaluate(() => { const s = document.querySelector('#punit'); return { dis: s.disabled, val: s.value, opts: [...s.options].map(o => o.textContent) }; }); };
+  eq(await opts('Eggs'), { dis: false, val: 'box of 12', opts: ['boxes of 12', 'boxes of 18', 'boxes of 30', 'single eggs'] });
+  eq(await opts('whole milk'), { dis: false, val: 'gal', opts: ['gal', 'half gal', 'qt', 'L', 'fl oz'] });
+  eq(await opts('Chicken thighs'), { dis: false, val: 'lb', opts: ['lb', 'oz', 'kg', 'g'] });
+  eq(await opts('Bananas'), { dis: false, val: 'each', opts: ['pieces', 'dozen', 'packs of 6'] });
+  eq((await opts('Mutton chops')).val, 'lb', 'guessed unit for a new product');
+  eq((await opts('Orange juice')).val, 'gal', 'guessed unit for a new product');
+  eq(await opts(''), { dis: true, val: '', opts: ['Unit'] });
 }));
 
-test('[halal-fish-units] list rows show the unit after the qty and the unit resets after Add', () => withPage({ products: FOODS }, async page => {
-  await page.fill('#pick', 'Eggs'); await page.fill('#pqty', '2'); await page.press('#pqty', 'Enter');
-  await page.fill('#pick', 'Whole milk'); await page.press('#pick', 'Enter');
-  const rows = await page.$$eval('#slist li', ls => ls.map(l => l.querySelector('.qu').textContent));
-  eq(rows, ['boxes of 12', 'gal']);
-  eq(await page.innerText('#pqu'), '', 'unit cleared after Add');
-  eq((await stored(page)).list.items, [{ id: 'egg', qty: 2 }, { id: 'milk', qty: 1 }]);
+test('[units] buying eggs in boxes of 18 is priced and stored correctly', () => withPage({ products: FOODS }, async page => {
+  await page.fill('#pick', 'Eggs'); await page.selectOption('#punit', 'box of 18'); await page.fill('#pqty', '2'); await page.press('#pqty', 'Enter');
+  eq((await stored(page)).list.items, [{ id: 'egg', qty: 2, u: 'box of 18' }]);
+  const t = await text(page, '#planOut');
+  ok(t.includes('2 boxes of 18 @ $4.50') && t.includes('$9.00'), '$3/dozen -> $4.50 per box of 18, x2 = $9.00: ' + t.slice(0, 160));
+  eq(await page.inputValue('#slist select'), 'box of 18', 'list row shows the chosen size');
+  eq(await page.isDisabled('#punit'), true, 'unit box resets after Add');
+}));
+
+test('[units] changing the unit on a list row re-prices it; default unit is not stored', () => withPage(
+  { products: FOODS, list: { items: [{ id: 'egg', qty: 2, u: 'box of 18' }, { id: 'milk', qty: 2, u: 'qt' }] } }, async page => {
+    let t = await text(page, '#planOut');
+    ok(t.includes('2 qt @ $0.875') && t.includes('$1.75'), '2 qt of $3.50/gal milk = $1.75: ' + t.slice(0, 200));
+    await page.locator('#slist select').first().selectOption('box of 12');
+    eq((await stored(page)).list.items, [{ id: 'egg', qty: 2 }, { id: 'milk', qty: 2, u: 'qt' }]);
+    t = await text(page, '#planOut');
+    ok(t.includes('2 boxes of 12 @ $3.00') && t.includes('$7.75'), 'eggs $6 + milk $1.75: ' + t.slice(0, 200));
+  }));
+
+test('[units] adding the same product in another size adds it up in the list unit', () => withPage({ products: FOODS }, async page => {
+  await page.fill('#pick', 'Eggs'); await page.press('#pick', 'Enter');
+  await page.fill('#pick', 'Eggs'); await page.selectOption('#punit', 'box of 18'); await page.press('#pick', 'Enter');
+  eq((await stored(page)).list.items, [{ id: 'egg', qty: 2.5 }], '1 box of 12 + 1 box of 18 = 2.5 boxes of 12');
+  await page.fill('#pick', 'Chicken thighs'); await page.selectOption('#punit', 'oz'); await page.fill('#pqty', '8'); await page.press('#pick', 'Enter');
+  ok((await text(page, '#planOut')).includes('8 oz @ $0.188'), 'chicken $3/lb at Zubaidah = $0.1875/oz');
+}));
+
+test('[units] a new product added from the list keeps the chosen size', () => withPage({ products: FOODS }, async page => {
+  await page.fill('#pick', 'Brown eggs'); await page.selectOption('#punit', 'box of 18'); await page.fill('#pqty', '1'); await page.click('#addItem');
+  await page.fill('#pr-walmart', '4.5'); await page.selectOption('#su-walmart', 'box of 18'); await page.click('#save');
+  const it = (await stored(page)).list.items.find(i => i.id !== 'egg');
+  eq([it.qty, it.u], [1, 'box of 18']);
 }));
 
 test('[halal-fish-units] mobile 375px: qty, unit and list rows fit', () => withPage(
   { products: FOODS, list: { items: [{ id: 'egg', qty: 2 }, { id: 'milk', qty: 1 }] } }, async page => {
     await page.fill('#pick', 'Eggs');
-    const over = await page.evaluate(() => [...document.querySelectorAll('#pqu, #slist li *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).map(e => e.outerHTML.slice(0, 60)));
+    const over = await page.evaluate(() => [...document.querySelectorAll('#punit, #pqty, #addItem, #slist li *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).map(e => e.outerHTML.slice(0, 60)));
     eq(over, [], 'elements past the right edge');
   }, { viewport: { width: 375, height: 800 } }));
 }

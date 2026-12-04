@@ -43,11 +43,10 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.row>*{flex:1 1 140px}.row>.nf{flex:0 0 auto}.row>.nf.shr{flex:0 1 auto;white-space:normal}
 .list li>span,td{overflow-wrap:anywhere}
 .list{list-style:none;margin:12px 0 0;padding:0}
-.list li{display:grid;grid-template-columns:minmax(0,1fr) 80px 4.5em 40px;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
-.list input{min-height:38px;padding:4px 8px;text-align:right}
+.list li{display:grid;grid-template-columns:minmax(0,1fr) 72px 128px 40px;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.list input,.list select{min-height:38px;padding:4px 8px}.list input{text-align:right}
 .qu{font-size:14px;color:var(--mut);white-space:nowrap}
-.qrow{display:flex;gap:6px;align-items:center}.qrow input{flex:1 1 60px}
-.qrow .qu{flex:0 0 auto;min-width:4.5em}
+@media(max-width:600px){.list li{grid-template-columns:minmax(0,1fr) 60px 112px 36px;gap:6px}.list select{padding:4px}}
 .cat{display:inline-block;font-size:12px;padding:1px 8px;border-radius:99px;border:1px solid var(--line);color:var(--mut);margin-inline-start:6px;white-space:nowrap}
 .total{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:baseline;margin-bottom:14px}
 .big{font-size:clamp(40px,7vw,64px);font-weight:800;font-stretch:120%;line-height:1;font-variant-numeric:tabular-nums}
@@ -100,8 +99,9 @@ details{margin-top:12px}summary{cursor:pointer;font-weight:600;min-height:32px}
     <div class="card">
       <h2>My shopping list</h2>
       <div class="row">
-        <div><label for="pick">Product</label><input id="pick" list="plist" placeholder="Start typing, e.g. milk" autocomplete="off"></div>
-        <div style="flex:0 1 160px"><label for="pqty">Qty</label><div class="qrow"><input id="pqty" type="number" min="0" step="any" value="1"><span class="qu" id="pqu" aria-live="polite"></span></div></div>
+        <div style="flex:1 1 120px"><label for="pick">Product</label><input id="pick" list="plist" placeholder="Start typing, e.g. milk" autocomplete="off"></div>
+        <div style="flex:0 1 72px"><label for="pqty">Qty</label><input id="pqty" type="number" min="0" step="any" value="1"></div>
+        <div style="flex:1 1 110px"><label for="punit">Unit</label><select id="punit" disabled><option value="">Unit</option></select></div>
         <button class="pri nf" id="addItem">Add</button>
       </div>
       <datalist id="plist"></datalist>
@@ -193,6 +193,18 @@ const rmoney=r=>{if(!Number.isFinite(r))return'–';if(Math.abs(r*100-Math.round
 const MAXQ=10000,cleanQty=v=>{const q=+v;return Number.isFinite(q)?Math.min(MAXQ,Math.max(0,Math.round(q*1000)/1000)):0};
 const ul=u=>UL[u]||'piece';
 const QU={lb:'lb',each:'pieces',gal:'gal',box12:'boxes of 12',box18:'boxes of 18'};
+// sizes you can buy a product in, per compare-by: [value, singular, plural, amount in the base unit (lb, gal or single items)]
+const QOPTS={lb:[['lb','lb','lb',1],['oz','oz','oz',1/16],['kg','kg','kg',2.20462],['g','g','g',0.00220462]],
+ gal:[['gal','gal','gal',1],['half gal','half gal','half gal',.5],['qt','qt','qt',.25],['L','L','L',.264172],['fl oz','fl oz','fl oz',1/128]],
+ each:[['each','piece','pieces',1],['dozen','dozen','dozen',12],['pack of 6','pack of 6','packs of 6',6]],
+ box:[['box of 12','box of 12','boxes of 12',12],['box of 18','box of 18','boxes of 18',18],['box of 30','box of 30','boxes of 30',30],['each','single egg','single eggs',1]]};
+const qopts=cmp=>String(cmp).startsWith('box')?QOPTS.box:QOPTS[cmp]||QOPTS.each;
+const defU=cmp=>cmp==='box12'?'box of 12':cmp==='box18'?'box of 18':qopts(cmp)[0][0];
+const qopt=(cmp,u)=>qopts(cmp).find(o=>o[0]===u)||qopts(cmp).find(o=>o[0]===defU(cmp));
+const qlabel=(cmp,u,q)=>{const o=qopt(cmp,u);return +q===1?o[1]:o[2]};
+// list quantity in the product's compare-by unit, e.g. 2 boxes of 18 eggs = 3 boxes of 12
+const toCmp=(p,it)=>cleanQty(it.qty)*qopt(p.unit,it.u)[3]/(CMP[p.unit]||CMP.each)[1];
+const unitOpts=(cmp,sel)=>qopts(cmp).map(o=>'<option value="'+esc(o[0])+'"'+(o[0]===sel?' selected':'')+'>'+esc(o[2])+'</option>').join('');
 const PLURAL={lb:'lb',each:'pieces',gal:'gal',box12:'boxes of 12',box18:'boxes of 18'};
 const HINT='Quantity is in the product\'s unit (lb, piece, gal or egg box).';
 let db=null,products=[],list={items:[]},settings={},editId=null,catF='All';
@@ -206,7 +218,7 @@ const LS='gco-v1';
 function lsSave(){try{localStorage.setItem(LS,JSON.stringify({products,list,settings}))}catch(e){}}
 // keep only well-formed data so a corrupted save can't stop the app from starting
 function cleanProducts(a){return(Array.isArray(a)?a:[]).filter(p=>p&&typeof p.id==='string'&&typeof p.name==='string'&&p.name.trim()).map(p=>({...p,category:CATS.includes(p.category)?p.category:'Dairy',unit:CMP[p.unit]?p.unit:'each',prices:p.prices&&typeof p.prices==='object'?p.prices:{}}))}
-function cleanList(l){return{items:(Array.isArray(l?.items)?l.items:[]).filter(i=>i&&typeof i.id==='string').map(i=>({id:i.id,qty:cleanQty(i.qty)}))}}
+function cleanList(l){return{items:(Array.isArray(l?.items)?l.items:[]).filter(i=>i&&typeof i.id==='string').map(i=>({id:i.id,qty:cleanQty(i.qty),...(typeof i.u==='string'?{u:i.u}:{})}))}}
 function lsLoad(){try{const d=JSON.parse(localStorage.getItem(LS)||'{}')||{};products=cleanProducts(d.products);list=cleanList(d.list);settings=d.settings&&typeof d.settings==='object'?d.settings:{}}catch(e){}}
 async function putProduct(p){if(db){await db.collection('products').doc(p.id).set(p)}else{const i=products.findIndex(x=>x.id===p.id);i>=0?products[i]=p:products.push(p);lsSave();renderAll()}}
 async function delProduct(id){if(editId===id)resetForm();if(db){await db.collection('products').doc(id).delete()}else{products=products.filter(x=>x.id!==id);lsSave();renderAll()}}
@@ -224,7 +236,7 @@ function optimize(){
   const rows=list.items.map(it=>({it,p:products.find(p=>p.id===it.id)})).filter(r=>r.p&&cleanQty(r.it.qty)>0);
   const trip=+settings.trip||0;
   const subsets=[];for(let m=1;m<16;m++)subsets.push(STORES.filter((s,i)=>m>>i&1).map(s=>s.id));
-  function assign(sub){let total=0,miss=[];const lines=rows.map(({it,p})=>{let best=null;for(const s of sub){const r=rate(p,s);if(r!=null&&(best==null||r<best.r))best={s,r}}if(!best){miss.push(p.name);return null}const qty=cleanQty(it.qty);const cost=Math.round(best.r*qty*100+1e-7)/100;total+=cost;return{p,qty,s:best.s,r:best.r,cost}});return{sub,lines,total:Math.round(total*100)/100,miss}}
+  function assign(sub){let total=0,miss=[];const lines=rows.map(({it,p})=>{let best=null;for(const s of sub){const r=rate(p,s);if(r!=null&&(best==null||r<best.r))best={s,r}}if(!best){miss.push(p.name);return null}const qty=cleanQty(it.qty),o=qopt(p.unit,it.u),ur=best.r*o[3]/(CMP[p.unit]||CMP.each)[1];const cost=Math.round(ur*qty*100+1e-7)/100;total+=cost;return{p,qty,u:o[0],ur,s:best.s,r:best.r,cost}});return{sub,lines,total:Math.round(total*100)/100,miss}}
   const priced=rows.filter(({p})=>STORES.some(s=>rate(p,s.id)!=null));
   const unpriced=rows.filter(r=>!priced.includes(r)).map(r=>r.p.name);
   let best=null;
@@ -244,7 +256,7 @@ function renderPlan(){
   h+='</div>';
   if(unpriced.length)h+='<div class="warn">No price yet for: '+esc(unpriced.join(', '))+'. Add a price to include '+(unpriced.length>1?'them':'it')+'.</div>';
   if(meatMissing)h+='<div class="warn">Meat needs a Zubaidah price, since meat is halal-only from Zubaidah.</div>';
-  h+='<div class="receipts">'+STORES.filter(s=>byStore[s.id]).map(s=>{const ls=byStore[s.id];const t=Math.round(ls.reduce((a,l)=>a+l.cost,0)*100)/100;return'<div class="rcpt" style="--sc:'+s.c+'"><h3><span>'+esc(s.n)+'</span><span class="num">'+money(t)+'</span></h3>'+ls.map(l=>'<div class="ln"><span>'+esc(l.p.name)+' <span class="mut sm">'+fmtQty(l.qty)+' '+(l.qty===1?ul(l.p.unit):(QU[l.p.unit]||'pieces'))+' @ '+rmoney(l.r)+'</span></span><span>'+money(l.cost)+'</span></div>').join('')+'<div class="tot"><span>Subtotal</span><span>'+money(t)+'</span></div></div>'}).join('')+'</div>';
+  h+='<div class="receipts">'+STORES.filter(s=>byStore[s.id]).map(s=>{const ls=byStore[s.id];const t=Math.round(ls.reduce((a,l)=>a+l.cost,0)*100)/100;return'<div class="rcpt" style="--sc:'+s.c+'"><h3><span>'+esc(s.n)+'</span><span class="num">'+money(t)+'</span></h3>'+ls.map(l=>'<div class="ln"><span>'+esc(l.p.name)+' <span class="mut sm">'+fmtQty(l.qty)+' '+esc(qlabel(l.p.unit,l.u,l.qty))+' @ '+rmoney(l.ur)+'</span></span><span>'+money(l.cost)+'</span></div>').join('')+'<div class="tot"><span>Subtotal</span><span>'+money(t)+'</span></div></div>'}).join('')+'</div>';
   if(singles.length)h+='<h3 style="margin-top:20px">If you shop at one store only</h3><div class="scroll"><table><tbody>'+singles.sort((a,b)=>a.a.total-b.a.total).map(x=>'<tr><td>'+esc(x.s.n)+'</td><td class="num">'+money(x.a.total)+'</td></tr>').join('')+'</tbody></table></div>';
   else h+='<p class="sm mut" style="margin-top:14px">No single store has prices for every item, so a one-store comparison isn\'t possible yet.</p>';
   el.innerHTML=h;
@@ -256,20 +268,24 @@ function renderList(){
   $('#plist').innerHTML=products.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(p=>'<option value="'+esc(p.name)+'">').join('');
   const items=list.items.map(it=>({it,p:products.find(p=>p.id===it.id)})).filter(r=>r.p);
   $('#emptyList').classList.toggle('hide',items.length>0);
-  $('#slist').innerHTML=items.map(({it,p})=>'<li><span>'+esc(p.name)+'<span class="cat">'+esc(p.category)+'</span></span><input type="number" min="0" step="any" value="'+esc(it.qty)+'" data-q="'+esc(p.id)+'" aria-label="Quantity in '+ul(p.unit)+'"><span class="qu">'+(QU[p.unit]||'pieces')+'</span><button class="x" data-rm="'+esc(p.id)+'" aria-label="Remove">✕</button></li>').join('');
+  $('#slist').innerHTML=items.map(({it,p})=>'<li><span>'+esc(p.name)+'<span class="cat">'+esc(p.category)+'</span></span><input type="number" min="0" step="any" value="'+esc(it.qty)+'" data-q="'+esc(p.id)+'" aria-label="Quantity of '+esc(p.name)+'"><select data-u="'+esc(p.id)+'" aria-label="Unit for '+esc(p.name)+'">'+unitOpts(p.unit,qopt(p.unit,it.u)[0])+'</select><button class="x" data-rm="'+esc(p.id)+'" aria-label="Remove">✕</button></li>').join('');
 }
-function addToList(p,qty){const ex=list.items.find(i=>i.id===p.id);if(ex)ex.qty=cleanQty((+ex.qty||0)+qty);else list.items.push({id:p.id,qty});renderList();saveList()}
+function addToList(p,qty,u){const cmp=p.unit||products.find(x=>x.id===p.id)?.unit;u=qopt(cmp,u)[0];const ex=list.items.find(i=>i.id===p.id);
+  if(ex){const eu=qopt(cmp,ex.u);ex.qty=cleanQty((+ex.qty||0)+qty*qopt(cmp,u)[3]/eu[3])}  // same product again: add it in the unit already on the list
+  else list.items.push(u===defU(cmp)?{id:p.id,qty}:{id:p.id,qty,u});renderList();saveList()}
 const norm=s=>String(s||'').trim().replace(/\s+/g,' ').toLowerCase();
 $('#addItem').onclick=()=>{const n=norm($('#pick').value);const p=products.find(x=>norm(x.name)===n);const raw=$('#pqty').value.trim();const q=raw===''?1:+raw;
   if(!(q>0)||q>MAXQ){$('#pickHint').textContent='Enter a quantity above 0'+(q>MAXQ?' and up to '+MAXQ:'')+'.';return}
   if(!p){if(n){if(editId)resetForm();$('#fname').value=$('#pick').value.trim();$("#fname").dispatchEvent(new Event("input"));$('#pickHint').textContent='Not in the price list yet. Fill in its prices below, then save.';$('#fname').scrollIntoView({behavior:'smooth',block:'center'});updLook()}return}
-  addToList(p,cleanQty(q));$('#pick').value='';$('#pqty').value=1;updPickUnit()};
+  addToList(p,cleanQty(q),$('#punit').value);$('#pick').value='';$('#pqty').value=1;updPickUnit()};
 for(const id of ['#pick','#pqty'])$(id).addEventListener('keydown',e=>{if(e.key==='Enter')$('#addItem').click()});
 // show the unit next to Qty as you type: the saved product's unit, or the likely unit for a new name
 function updPickUnit(){const v=$('#pick').value.trim();const p=products.find(x=>norm(x.name)===norm(v));const g=!p&&v?guess(v):null;const u=p?p.unit:g?.u;
-  $('#pqu').textContent=u?(QU[u]||'pieces'):'';$('#pickHint').textContent=p?'Priced per '+ul(p.unit)+'. Just enter how many '+(PLURAL[p.unit]||'pieces')+'.':g?'New product, likely priced per '+ul(g.u)+'. Press Add to enter its prices.':HINT}
+  const sel=$('#punit'),keep=sel.value;sel.disabled=!u;sel.innerHTML=u?unitOpts(u,qopts(u).some(o=>o[0]===keep)&&sel.dataset.cmp===String(u)?keep:defU(u)):'<option value="">Unit</option>';sel.dataset.cmp=u||'';
+  $('#pickHint').textContent=p?'Priced per '+ul(p.unit)+'. Pick another size if you\'re buying a different one.':g?'New product, likely priced per '+ul(g.u)+'. Press Add to enter its prices.':HINT}
 $('#pick').addEventListener('input',updPickUnit);
-$('#slist').addEventListener('change',e=>{const id=e.target.dataset.q;if(!id)return;const it=list.items.find(i=>i.id===id);if(it){it.qty=cleanQty(e.target.value);e.target.value=it.qty;saveList()}});
+$('#slist').addEventListener('change',e=>{const uid=e.target.dataset.u;if(uid){const it=list.items.find(i=>i.id===uid),p=products.find(x=>x.id===uid);if(it&&p){if(e.target.value===defU(p.unit))delete it.u;else it.u=e.target.value;saveList()}return}
+  const id=e.target.dataset.q;if(!id)return;const it=list.items.find(i=>i.id===id);if(it){it.qty=cleanQty(e.target.value);e.target.value=it.qty;saveList()}});
 $('#slist').addEventListener('click',e=>{const id=e.target.dataset.rm;if(!id)return;list.items=list.items.filter(i=>i.id!==id);renderList();saveList()});
 $('#clearList').onclick=()=>{if(!list.items.length)return;list.items=[];renderList();saveList()};
 $('#trip').oninput=e=>{settings.trip=+e.target.value;$('#tripV').textContent=settings.trip;renderPlan();saveSettings()};
@@ -300,7 +316,7 @@ $('#save').onclick=async()=>{const f=readForm();const m=$('#fmsg');if(!f.name){m
   if(editId&&!products.some(p=>p.id===editId)){m.textContent='This product was deleted while you were editing it. Saving it as a new product.';editId=null}
   const dup=products.find(p=>norm(p.name)===norm(f.name)&&p.id!==editId);if(dup){m.textContent='"'+f.name+'" is already in the list. Use Edit on the Price list tab to change it.';return}
   const id=editId||('p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6));
-  $('#save').disabled=true;try{await putProduct({id,...f,updated:new Date().toISOString().slice(0,10)});m.textContent=(m.textContent.startsWith('This product was deleted')?'Saved '+f.name+' again as a new product.':'Saved '+f.name+'.');const wasNew=!editId;resetForm();if(wasNew&&$('#pickHint').textContent.startsWith('Not in')){addToList({id},+$('#pqty').value||1);$('#pick').value='';$('#pqty').value=1;updPickUnit();$('#pickHint').textContent='Added to your list.'}}catch(e){m.textContent='Could not save: '+(e.message||e.code)}finally{$('#save').disabled=false}};
+  $('#save').disabled=true;try{await putProduct({id,...f,updated:new Date().toISOString().slice(0,10)});m.textContent=(m.textContent.startsWith('This product was deleted')?'Saved '+f.name+' again as a new product.':'Saved '+f.name+'.');const wasNew=!editId;resetForm();if(wasNew&&$('#pickHint').textContent.startsWith('Not in')){addToList({id,unit:f.unit},+$('#pqty').value||1,$('#punit').dataset.cmp===f.unit?$('#punit').value:'');$('#pick').value='';$('#pqty').value=1;updPickUnit();$('#pickHint').textContent='Added to your list.'}}catch(e){m.textContent='Could not save: '+(e.message||e.code)}finally{$('#save').disabled=false}};
 
 // ---------- estimate with Claude ----------
 let sample=null;
