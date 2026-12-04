@@ -98,7 +98,7 @@ test('[optimizer] box12 vs box18 compare-by display unit labels in receipt', asy
   const o = await plan([P('e12', 'Eggs 12', 'Dairy', 'box12', { walmart: [3, 1, 'dozen'] }), P('e18', 'Eggs 18', 'Dairy', 'box18', { walmart: [5, 1, 'box of 18'] })],
     [{ id: 'e12', qty: 2 }, { id: 'e18', qty: 1 }]);
   const m = o.receipts.Walmart.lines.map(l => l.meta);
-  eq(m, ['2 box of 12 @ $3.00', '1 box of 18 @ $5.00']);
+  eq(m, ['2 boxes of 12 @ $3.00', '1 box of 18 @ $5.00']);
   eq(o.big, '$11.00');
   await done(o);
 });
@@ -943,9 +943,9 @@ test('[form] list flow: qty box resets to 1 after the new product is added', asy
 // ---------- pick hint ----------
 test('[form] pick hint: unit wording for lb / each / gal products', async () => {
   const { page, ctx, errors } = await open({ products: [MILK, BAN, P('pmango', 'Mango', 'Fruits', 'each', {})] });
-  await page.fill('#pick', 'mango'); eq(await text(page, '#pickHint'), 'Quantity in pieces.');
-  await page.fill('#pick', 'Bananas'); eq(await text(page, '#pickHint'), 'Quantity in lb.');
-  await page.fill('#pick', 'whole milk'); eq(await text(page, '#pickHint'), 'Quantity in gal.');
+  await page.fill('#pick', 'mango'); eq(await text(page, '#pickHint'), 'Priced per piece. Just enter how many pieces.');
+  await page.fill('#pick', 'Bananas'); eq(await text(page, '#pickHint'), 'Priced per lb. Just enter how many lb.');
+  await page.fill('#pick', 'whole milk'); eq(await text(page, '#pickHint'), 'Priced per gal. Just enter how many gal.');
   await ctx.close(); eq(errors, []);
 });
 test('[form] pick hint: box products read "boxes of 12", not "box of 12es"', async () => {
@@ -953,7 +953,7 @@ test('[form] pick hint: box products read "boxes of 12", not "box of 12es"', asy
   await page.fill('#pick', 'Eggs');
   const t = await text(page, '#pickHint');
   await ctx.close();
-  eq(t, 'Quantity in boxes of 12.');
+  eq(t, 'Priced per box of 12. Just enter how many boxes of 12.');
 });
 test('[form] pick hint: default hint text is consistent', async () => {
   const { page, ctx } = await open({ products: [EGGS] });
@@ -1018,7 +1018,7 @@ const ready = page => page.waitForFunction(() => document.querySelector('#status
 async function reload(page) { await page.reload(); await ready(page); }
 const noErr = errors => eq(errors, [], 'page/console errors');
 const visible = (page, sel) => page.locator(sel).isVisible();
-const listNames = page => page.$$eval('#slist li > span', els => els.map(e => e.firstChild.textContent));
+const listNames = page => page.$$eval('#slist li > span:first-child', els => els.map(e => e.firstChild.textContent));
 const rowNames = page => page.$$eval('#ptable tbody tr td:first-child strong', els => els.map(e => e.textContent));
 const row = (page, name) => page.locator('#ptable tbody tr', { has: page.locator('strong', { hasText: name }) });
 async function addItem(page, name, qty) {
@@ -1186,7 +1186,8 @@ test('[ui] persist: list, products, trip and area survive reload', async () => {
     await page.click('summary:has-text("Trip settings")');
     await page.fill('#trip', '7');
     await nav(page, 'prices');
-    await row(page, 'Apples').locator('[data-del]').click(); await row(page, 'Apples').locator('[data-del]').click();
+    await row(page, 'Apples').locator('[data-del]').click(); await page.waitForFunction(() => [...document.querySelectorAll('[data-del]')].some(b => b.textContent === 'Delete?'));
+    await row(page, 'Apples').locator('[data-del]').click(); await page.waitForFunction(() => ![...document.querySelectorAll('#ptable strong')].some(e => e.textContent === 'Apples'));
     await page.fill('#area', 'Rochester 14623'); await page.press('#area', 'Tab');
     await page.waitForTimeout(800);
     await reload(page);
@@ -1218,7 +1219,10 @@ test('[ui] persist: trip setting saved even if page is reloaded right away', asy
   try {
     await page.click('summary:has-text("Trip settings")');
     await page.fill('#trip', '5');
-    await page.waitForTimeout(100);
+    // the app must write the setting at once (it used to wait 600 ms); check storage directly,
+    // then reload after a pause so Chromium's own async localStorage commit isn't what's tested
+    eq((await stored(page)).settings.trip, 5, 'trip not saved immediately');
+    await page.waitForTimeout(1000);
     await reload(page);
     eq(await page.inputValue('#trip'), '5', 'trip setting lost');
   } finally { await ctx.close(); }
@@ -1445,7 +1449,7 @@ test('[ui] mobile: plan tab with list has no horizontal overflow', () => withApp
 // BUG (low): long unbroken product names overflow their containers (body has overflow-x:clip so it's silently cut)
 test('[ui] mobile: long unbroken product name does not overflow', () => withApp({ products: [P('l', 'Supercalifragilisticexpialidocious-organic-greek-yogurt', 'Dairy', 'lb', { walmart: [1, 1, 'lb'] })], list: { items: [{ id: 'l', qty: 1 }] } }, MOBILE, async ({ page }) => {
   const o1 = await overflowers(page);
-  const inList = await page.$eval('#slist li > span', e => e.scrollWidth > e.clientWidth + 1);
+  const inList = await page.$eval('#slist li > span:first-child', e => e.scrollWidth > e.clientWidth + 1);
   await nav(page, 'prices');
   const o2 = await overflowers(page);
   ok(!o1.length && !o2.length && !inList, 'overflow: plan=' + JSON.stringify(o1) + ' listSpan=' + inList + ' prices=' + JSON.stringify(o2));
@@ -1474,6 +1478,90 @@ test('[ui] misc: full happy path produces no console errors', () => withApp({ pr
 }));
 
 
+}
+
+// =====================================================================
+// [halal-fish-units] section: fish exception, chicken cuts, unit next to Qty
+// =====================================================================
+{
+const { open, P, stored, text, test, eq, ok } = require('./harness');
+const withPage = async (data, fn, opts) => { const o = await open(data, opts); try { await fn(o.page, o.errors); eq(o.errors, [], 'page errors'); } finally { await o.ctx.close(); } };
+const FOODS = [
+  P('fish', 'Salmon fillet', 'Meats', 'lb', { walmart: [8, 1, 'lb'], zubaidah: [12, 1, 'lb'] }),
+  P('chk', 'Chicken thighs', 'Meats', 'lb', { walmart: [2, 1, 'lb'], zubaidah: [3, 1, 'lb'] }),
+  P('milk', 'Whole milk', 'Dairy', 'gal', { walmart: [3.5, 1, 'gal'] }),
+  P('egg', 'Eggs', 'Dairy', 'box12', { walmart: [3, 1, 'dozen'] }),
+  P('ban', 'Bananas', 'Fruits', 'each', { walmart: [0.25, 1, 'each'] }),
+];
+
+test('[halal-fish-units] fish goes to the cheapest store; other meat stays at Zubaidah', () => withPage(
+  { products: FOODS, list: { items: [{ id: 'fish', qty: 2 }, { id: 'chk', qty: 3 }] } }, async page => {
+    const rc = await page.$$eval('#planOut .rcpt', rs => rs.map(r => r.innerText));
+    ok(rc.some(r => r.startsWith('Walmart') && r.includes('Salmon fillet') && !r.includes('Chicken')), 'salmon at Walmart: ' + rc.join(' | '));
+    ok(rc.some(r => r.startsWith('Zubaidah') && r.includes('Chicken thighs')), 'chicken at Zubaidah: ' + rc.join(' | '));
+    ok((await text(page, '#planOut')).includes('$25.00'), '2x$8 + 3x$3 = $25.00');
+  }));
+
+test('[halal-fish-units] price table: fish shows every store, meat shows halal: n/a', () => withPage(
+  { products: FOODS }, async page => {
+    const rows = await page.$$eval('#ptable tbody tr', trs => trs.map(t => t.innerText));
+    const fish = rows.find(r => r.includes('Salmon')), chk = rows.find(r => r.includes('Chicken'));
+    ok(!fish.includes('halal: n/a') && fish.includes('$8.00'), 'fish row: ' + fish);
+    ok(chk.includes('halal: n/a') && !chk.includes('$2.00'), 'chicken row: ' + chk);
+  }, { hash: '#prices' }));
+
+test('[halal-fish-units] auto-detect chicken cuts, other meats and fish as Meats per lb', () => withPage({}, async page => {
+  const names = ['Chicken leg pieces', 'Leg quarters', 'Boneless chicken', 'Bone-in chicken', 'Bone chicken', 'Chicken thighs', 'Chicken breasts',
+    'Drumsticks', 'Chicken wings', 'Goat meat', 'Mutton chops', 'Beef shank', 'Ground beef', 'Lamb keema', 'Tilapia', 'Shrimp', 'Rohu fish', 'Pomfret', 'Frozen prawns'];
+  const bad = [];
+  for (const n of names) {
+    await page.fill('#fname', ''); await page.fill('#fname', n);
+    const [c, u] = await page.evaluate(() => [document.querySelector('#fcat').value, document.querySelector('#funit').value]);
+    if (c !== 'Meats' || u !== 'lb') bad.push(`${n} -> ${c}/${u}`);
+  }
+  eq(bad, [], 'not detected as Meats per lb');
+}));
+
+test('[halal-fish-units] form: halal note for meat, fish note and open stores for fish', () => withPage({}, async page => {
+  await page.fill('#fname', 'Chicken leg pieces');
+  ok(await page.isVisible('#meatNote') && !(await page.isVisible('#fishNote')), 'chicken shows halal note');
+  ok(await page.isDisabled('#pr-walmart'), 'walmart disabled for chicken');
+  await page.fill('#fname', 'Tilapia');
+  ok(!(await page.isVisible('#meatNote')) && await page.isVisible('#fishNote'), 'fish shows fish note');
+  ok(!(await page.isDisabled('#pr-walmart')), 'walmart open for fish');
+  await page.fill('#pr-walmart', '5'); await page.click('#save');
+  const p = (await stored(page)).products.find(x => x.name === 'Tilapia');
+  eq([p.category, p.prices.walmart.price], ['Meats', 5]);
+}));
+
+test('[halal-fish-units] Qty shows the unit as you type a product', () => withPage({ products: FOODS }, async page => {
+  const unit = async v => { await page.fill('#pick', v); return page.innerText('#pqu'); };
+  eq(await unit('whole milk'), 'gal');
+  eq(await unit('Eggs'), 'boxes of 12');
+  eq(await unit('Bananas'), 'pieces');
+  eq(await unit('Chicken thighs'), 'lb');
+  eq(await unit('Mutton chops'), 'lb', 'guessed unit for a new product');
+  eq(await unit('Orange juice'), 'gal', 'guessed unit for a new product');
+  eq(await unit(''), '');
+  await page.fill('#pick', 'Whole milk');
+  ok((await page.innerText('#pickHint')).includes('gallon') || (await page.innerText('#pickHint')).includes('gal'), 'hint names the unit');
+}));
+
+test('[halal-fish-units] list rows show the unit after the qty and the unit resets after Add', () => withPage({ products: FOODS }, async page => {
+  await page.fill('#pick', 'Eggs'); await page.fill('#pqty', '2'); await page.press('#pqty', 'Enter');
+  await page.fill('#pick', 'Whole milk'); await page.press('#pick', 'Enter');
+  const rows = await page.$$eval('#slist li', ls => ls.map(l => l.querySelector('.qu').textContent));
+  eq(rows, ['boxes of 12', 'gal']);
+  eq(await page.innerText('#pqu'), '', 'unit cleared after Add');
+  eq((await stored(page)).list.items, [{ id: 'egg', qty: 2 }, { id: 'milk', qty: 1 }]);
+}));
+
+test('[halal-fish-units] mobile 375px: qty, unit and list rows fit', () => withPage(
+  { products: FOODS, list: { items: [{ id: 'egg', qty: 2 }, { id: 'milk', qty: 1 }] } }, async page => {
+    await page.fill('#pick', 'Eggs');
+    const over = await page.evaluate(() => [...document.querySelectorAll('#pqu, #slist li *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).map(e => e.outerHTML.slice(0, 60)));
+    eq(over, [], 'elements past the right edge');
+  }, { viewport: { width: 375, height: 800 } }));
 }
 
 run();
