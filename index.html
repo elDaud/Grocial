@@ -99,9 +99,9 @@ details{margin-top:12px}summary{cursor:pointer;font-weight:600;min-height:32px}
     <div class="card">
       <h2>My shopping list</h2>
       <div class="row">
-        <div style="flex:1 1 120px"><label for="pick">Product</label><input id="pick" list="plist" placeholder="Start typing, e.g. milk" autocomplete="off"></div>
+        <div style="flex:1 1 100%"><label for="pick">Product</label><input id="pick" list="plist" placeholder="Start typing, e.g. milk" autocomplete="off"></div>
         <div style="flex:0 1 72px"><label for="pqty">Qty</label><input id="pqty" type="number" min="0" step="any" value="1"></div>
-        <div style="flex:1 1 110px"><label for="punit">Unit</label><select id="punit" disabled><option value="">Unit</option></select></div>
+        <div style="flex:1 1 150px"><label for="punit">Unit</label><select id="punit" disabled><option value="">Unit</option></select></div>
         <button class="pri nf" id="addItem">Add</button>
       </div>
       <datalist id="plist"></datalist>
@@ -133,6 +133,7 @@ details{margin-top:12px}summary{cursor:pointer;font-weight:600;min-height:32px}
     <div class="links" id="look"></div>
     <div class="warn hide" id="meatNote">Meat is halal-only, so it's always bought at Zubaidah. Only Zubaidah's price is used.</div>
     <div class="warn hide" id="fishNote">Fish is halal from any store, so all four stores are compared.</div>
+    <p class="sm mut hide" id="bagNote" style="margin:10px 0 0">Sold in a bag? Enter the bag's price and weight, for example Price $4.99, Pack size 4, Unit lb. The rate per lb is worked out, and you can then buy it by the bag in your shopping list.</p>
     <div class="stores" id="sforms"></div>
     <div class="row">
       <button class="pri nf" id="save">Save product</button>
@@ -198,13 +199,17 @@ const QOPTS={lb:[['lb','lb','lb',1],['oz','oz','oz',1/16],['kg','kg','kg',2.2046
  gal:[['gal','gal','gal',1],['half gal','half gal','half gal',.5],['qt','qt','qt',.25],['L','L','L',.264172],['fl oz','fl oz','fl oz',1/128]],
  each:[['each','piece','pieces',1],['dozen','dozen','dozen',12],['pack of 6','pack of 6','packs of 6',6]],
  box:[['box of 12','box of 12','boxes of 12',12],['box of 18','box of 18','boxes of 18',18],['box of 30','box of 30','boxes of 30',30],['each','single egg','single eggs',1]]};
-const qopts=cmp=>String(cmp).startsWith('box')?QOPTS.box:QOPTS[cmp]||QOPTS.each;
+// bag sizes: a per-lb product sold in a fixed bag at a store (e.g. Walmart $4.99 for a 4 lb bag of oranges) can be bought by the bag
+const bagOpt=w=>{const n=String(+(+w).toFixed(2));return['bag:'+n,'bag of '+n+' lb','bags of '+n+' lb',+n]};
+function bagOpts(p){if(!p||p.unit!=='lb')return[];const m=new Map();for(const st of STORES){const e=p.prices?.[st.id],f=e&&factor('lb',e.unit);if(!f||rate(p,st.id)==null)continue;const w=+(+e.size*f).toFixed(2);if(Math.abs(w-1)<0.005)continue;if(!m.has(w))m.set(w,[]);m.get(w).push(st.n)}
+  return[...m].sort((a,b)=>a[0]-b[0]).map(([w,ss])=>{const o=bagOpt(w);o.push(o[2]+' ('+ss.join(', ')+')');return o})}
+const qopts=(cmp,p)=>[...(String(cmp).startsWith('box')?QOPTS.box:QOPTS[cmp]||QOPTS.each),...bagOpts(p)];
 const defU=cmp=>cmp==='box12'?'box of 12':cmp==='box18'?'box of 18':qopts(cmp)[0][0];
-const qopt=(cmp,u)=>qopts(cmp).find(o=>o[0]===u)||qopts(cmp).find(o=>o[0]===defU(cmp));
+const qopt=(cmp,u)=>(cmp==='lb'&&/^bag:\d*\.?\d+$/.test(u||'')&&+u.slice(4)>0?bagOpt(u.slice(4)):null)||qopts(cmp).find(o=>o[0]===u)||qopts(cmp).find(o=>o[0]===defU(cmp));
 const qlabel=(cmp,u,q)=>{const o=qopt(cmp,u);return +q===1?o[1]:o[2]};
 // list quantity in the product's compare-by unit, e.g. 2 boxes of 18 eggs = 3 boxes of 12
 const toCmp=(p,it)=>cleanQty(it.qty)*qopt(p.unit,it.u)[3]/(CMP[p.unit]||CMP.each)[1];
-const unitOpts=(cmp,sel)=>qopts(cmp).map(o=>'<option value="'+esc(o[0])+'"'+(o[0]===sel?' selected':'')+'>'+esc(o[2])+'</option>').join('');
+const unitOpts=(cmp,sel,p)=>{const os=qopts(cmp,p);if(sel&&!os.some(o=>o[0]===sel))os.push(qopt(cmp,sel));return os.map(o=>'<option value="'+esc(o[0])+'"'+(o[0]===sel?' selected':'')+'>'+esc(o[4]||o[2])+'</option>').join('')};
 const PLURAL={lb:'lb',each:'pieces',gal:'gal',box12:'boxes of 12',box18:'boxes of 18'};
 const HINT='Quantity is in the product\'s unit (lb, piece, gal or egg box).';
 let db=null,products=[],list={items:[]},settings={},editId=null,catF='All';
@@ -268,7 +273,7 @@ function renderList(){
   $('#plist').innerHTML=products.slice().sort((a,b)=>a.name.localeCompare(b.name)).map(p=>'<option value="'+esc(p.name)+'">').join('');
   const items=list.items.map(it=>({it,p:products.find(p=>p.id===it.id)})).filter(r=>r.p);
   $('#emptyList').classList.toggle('hide',items.length>0);
-  $('#slist').innerHTML=items.map(({it,p})=>'<li><span>'+esc(p.name)+'<span class="cat">'+esc(p.category)+'</span></span><input type="number" min="0" step="any" value="'+esc(it.qty)+'" data-q="'+esc(p.id)+'" aria-label="Quantity of '+esc(p.name)+'"><select data-u="'+esc(p.id)+'" aria-label="Unit for '+esc(p.name)+'">'+unitOpts(p.unit,qopt(p.unit,it.u)[0])+'</select><button class="x" data-rm="'+esc(p.id)+'" aria-label="Remove">✕</button></li>').join('');
+  $('#slist').innerHTML=items.map(({it,p})=>'<li><span>'+esc(p.name)+'<span class="cat">'+esc(p.category)+'</span></span><input type="number" min="0" step="any" value="'+esc(it.qty)+'" data-q="'+esc(p.id)+'" aria-label="Quantity of '+esc(p.name)+'"><select data-u="'+esc(p.id)+'" aria-label="Unit for '+esc(p.name)+'">'+unitOpts(p.unit,qopt(p.unit,it.u)[0],p)+'</select><button class="x" data-rm="'+esc(p.id)+'" aria-label="Remove">✕</button></li>').join('');
 }
 function addToList(p,qty,u){const cmp=p.unit||products.find(x=>x.id===p.id)?.unit;u=qopt(cmp,u)[0];const ex=list.items.find(i=>i.id===p.id);
   if(ex){const eu=qopt(cmp,ex.u);ex.qty=cleanQty((+ex.qty||0)+qty*qopt(cmp,u)[3]/eu[3])}  // same product again: add it in the unit already on the list
@@ -281,7 +286,7 @@ $('#addItem').onclick=()=>{const n=norm($('#pick').value);const p=products.find(
 for(const id of ['#pick','#pqty'])$(id).addEventListener('keydown',e=>{if(e.key==='Enter')$('#addItem').click()});
 // show the unit next to Qty as you type: the saved product's unit, or the likely unit for a new name
 function updPickUnit(){const v=$('#pick').value.trim();const p=products.find(x=>norm(x.name)===norm(v));const g=!p&&v?guess(v):null;const u=p?p.unit:g?.u;
-  const sel=$('#punit'),keep=sel.value;sel.disabled=!u;sel.innerHTML=u?unitOpts(u,qopts(u).some(o=>o[0]===keep)&&sel.dataset.cmp===String(u)?keep:defU(u)):'<option value="">Unit</option>';sel.dataset.cmp=u||'';
+  const sel=$('#punit'),keep=sel.value;sel.disabled=!u;sel.innerHTML=u?unitOpts(u,qopts(u,p).some(o=>o[0]===keep)&&sel.dataset.cmp===String(u)&&sel.dataset.pid===(p?.id||'')?keep:defU(u),p):'<option value="">Unit</option>';sel.dataset.cmp=u||'';sel.dataset.pid=p?.id||'';
   $('#pickHint').textContent=p?'Priced per '+ul(p.unit)+'. Pick another size if you\'re buying a different one.':g?'New product, likely priced per '+ul(g.u)+'. Press Add to enter its prices.':HINT}
 $('#pick').addEventListener('input',updPickUnit);
 $('#slist').addEventListener('change',e=>{const uid=e.target.dataset.u;if(uid){const it=list.items.find(i=>i.id===uid),p=products.find(x=>x.id===uid);if(it&&p){if(e.target.value===defU(p.unit))delete it.u;else it.u=e.target.value;saveList()}return}
@@ -292,9 +297,9 @@ $('#trip').oninput=e=>{settings.trip=+e.target.value;$('#tripV').textContent=set
 
 // ---------- product form ----------
 $('#fcat').innerHTML=CATS.map(c=>'<option>'+c+'</option>').join('');
-function buildStoreForms(){const u=dim($('#funit').value);$('#sforms').innerHTML=STORES.map(s=>'<div class="sbox" id="sb-'+s.id+'" style="--sc:'+s.c+'"><h3>'+s.n+'</h3><div class="row"><div><label for="pr-'+s.id+'">Price $</label><input id="pr-'+s.id+'" type="number" min="0" step="0.01" inputmode="decimal"></div><div><label for="sz-'+s.id+'">Size</label><input id="sz-'+s.id+'" type="number" min="0" step="any" value="1"></div><div><label for="su-'+s.id+'">Unit</label><select id="su-'+s.id+'">'+SIZE[u].map(x=>'<option>'+x[0]+'</option>').join('')+'</select></div></div><div class="rate" id="rt-'+s.id+'"></div></div>').join('');updRates()}
+function buildStoreForms(){const u=dim($('#funit').value);$('#sforms').innerHTML=STORES.map(s=>'<div class="sbox" id="sb-'+s.id+'" style="--sc:'+s.c+'"><h3>'+s.n+'</h3><div class="row"><div><label for="pr-'+s.id+'">Price $</label><input id="pr-'+s.id+'" type="number" min="0" step="0.01" inputmode="decimal"></div><div><label for="sz-'+s.id+'">Pack size</label><input id="sz-'+s.id+'" type="number" min="0" step="any" value="1"></div><div><label for="su-'+s.id+'">Unit</label><select id="su-'+s.id+'">'+SIZE[u].map(x=>'<option>'+x[0]+'</option>').join('')+'</select></div></div><div class="rate" id="rt-'+s.id+'"></div></div>').join('');updRates()}
 function readForm(){const unit=$('#funit').value,prices={};STORES.forEach(s=>{const pr=$('#pr-'+s.id).value;if(pr!==''){prices[s.id]={price:+pr,size:+$('#sz-'+s.id).value||1,unit:$('#su-'+s.id).value,src:$('#pr-'+s.id).dataset.src||'manual',at:new Date().toISOString().slice(0,10)}}});return{name:$('#fname').value.trim().replace(/\s+/g,' '),category:$('#fcat').value,unit,prices}}
-function updRates(){const p=readForm();const meat=meatOnly(p);$('#meatNote').classList.toggle('hide',!meat);$('#fishNote').classList.toggle('hide',!(p.category==='Meats'&&!meat));STORES.forEach(s=>{const r=rate(p,s.id),off=meat&&s.id!=='zubaidah';$('#sb-'+s.id).classList.toggle('off',off);for(const k of ['pr-','sz-','su-'])$('#'+k+s.id).disabled=off;const src=$('#pr-'+s.id).dataset.src;$('#rt-'+s.id).innerHTML=r!=null?'<strong>'+money(r)+'</strong> per '+UL[p.unit]+(src==='estimate'?' <span class="cat">estimate</span>':''):(meat&&s.id!=='zubaidah'?'<span class="mut">Not used (halal)</span>':'<span class="mut">No price</span>')})}
+function updRates(){const p=readForm();$('#bagNote').classList.toggle('hide',p.unit!=='lb');const meat=meatOnly(p);$('#meatNote').classList.toggle('hide',!meat);$('#fishNote').classList.toggle('hide',!(p.category==='Meats'&&!meat));STORES.forEach(s=>{const r=rate(p,s.id),off=meat&&s.id!=='zubaidah';$('#sb-'+s.id).classList.toggle('off',off);for(const k of ['pr-','sz-','su-'])$('#'+k+s.id).disabled=off;const src=$('#pr-'+s.id).dataset.src;const e=p.prices[s.id],w=p.unit==='lb'&&e&&factor('lb',e.unit)?+(+e.size*factor('lb',e.unit)).toFixed(2):1;$('#rt-'+s.id).innerHTML=r!=null?'<strong>'+money(r)+'</strong> per '+UL[p.unit]+(Math.abs(w-1)>=0.005?' <span class="mut">· '+esc(String(w))+' lb bag</span>':'')+(src==='estimate'?' <span class="cat">estimate</span>':''):(meat&&s.id!=='zubaidah'?'<span class="mut">Not used (halal)</span>':'<span class="mut">No price</span>')})}
 function updLook(){const n=$('#fname').value.trim();if(!n){$('#look').innerHTML='';return}const q=encodeURIComponent(n);$('#look').innerHTML='<span class="mut">Look it up:</span><a href="https://www.walmart.com/search?q='+q+'" target="_blank" rel="noopener">Walmart search</a><a href="https://www.wegmans.com/shop/search?query='+q+'" target="_blank" rel="noopener">Wegmans search</a>'}
 let curDim='lb',touched={c:false,u:false},autoSet=false;
 $('#funit').onchange=e=>{if(e&&e.isTrusted)touched.u=true;if(dim($('#funit').value)===curDim){updRates();return}curDim=dim($('#funit').value);const keep=STORES.map(s=>[$('#pr-'+s.id).value,$('#sz-'+s.id).value,$('#pr-'+s.id).dataset.src]);buildStoreForms();STORES.forEach((s,i)=>{$('#pr-'+s.id).value=keep[i][0];$('#sz-'+s.id).value=keep[i][1];if(keep[i][2])$('#pr-'+s.id).dataset.src=keep[i][2]});updRates()};

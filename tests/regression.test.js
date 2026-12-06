@@ -651,7 +651,7 @@ test('[form] live rate text normalizes to the compare-by unit', async () => {
   await setPrice(page, 'walmart', 2.99, 16, 'oz');
   eq(await rateText(page, 'walmart'), '$2.99 per lb');
   await setPrice(page, 'wegmans', 5, 1, 'kg');
-  eq(await rateText(page, 'wegmans'), '$2.27 per lb');
+  eq(await rateText(page, 'wegmans'), '$2.27 per lb · 2.2 lb bag');
   await userSelect(page, '#funit', 'gal');
   await setPrice(page, 'walmart', 2.5, 1, 'half gal');
   eq(await rateText(page, 'walmart'), '$5.00 per gal');
@@ -1585,6 +1585,62 @@ test('[halal-fish-units] mobile 375px: qty, unit and list rows fit', () => withP
     const over = await page.evaluate(() => [...document.querySelectorAll('#punit, #pqty, #addItem, #slist li *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).map(e => e.outerHTML.slice(0, 60)));
     eq(over, [], 'elements past the right edge');
   }, { viewport: { width: 375, height: 800 } }));
+}
+
+// =====================================================================
+// [bags] section: fruit sold in fixed-weight bags
+// =====================================================================
+{
+const { open, P, stored, text, test, eq, ok } = require('./harness');
+const withPage = async (data, fn, opts) => { const o = await open(data, opts); try { await fn(o.page, o.errors); eq(o.errors, [], 'page errors'); } finally { await o.ctx.close(); } };
+const ORANGES = P('or', 'Oranges', 'Fruits', 'lb', { walmart: [4.99, 4, 'lb'], wegmans: [3.99, 3, 'lb'] });
+const LOOSE = P('or', 'Oranges', 'Fruits', 'lb', { walmart: [4.99, 4, 'lb'], alaqsa: [1, 1, 'lb'] });
+const LAMB = P('lamb', 'Lamb chops', 'Meats', 'lb', { walmart: [20, 3, 'lb'], zubaidah: [9, 1, 'lb'] });
+
+test('[bags] form: bag tip shows for per-lb products and the rate names the bag', () => withPage({}, async page => {
+  await page.fill('#fname', 'Oranges');
+  ok(await page.isVisible('#bagNote'), 'bag tip visible for per lb');
+  await page.fill('#pr-walmart', '4.99'); await page.fill('#sz-walmart', '4');
+  eq(await page.innerText('#rt-walmart'), '$1.25 per lb · 4 lb bag');
+  await page.selectOption('#su-walmart', 'kg'); await page.fill('#sz-walmart', '2');
+  ok((await page.innerText('#rt-walmart')).includes('4.41 lb bag'), '2 kg bag = 4.41 lb');
+  await page.fill('#fname', ''); await page.fill('#fname', 'Whole milk');
+  ok(!(await page.isVisible('#bagNote')), 'no bag tip for per gallon');
+}));
+
+test('[bags] shopping list offers each store bag size and prices by the bag', () => withPage({ products: [ORANGES] }, async page => {
+  await page.fill('#pick', 'Oranges');
+  const opts = await page.$$eval('#punit option', os => os.map(o => o.textContent));
+  eq(opts, ['lb', 'oz', 'kg', 'g', 'bags of 3 lb (Wegmans)', 'bags of 4 lb (Walmart)']);
+  await page.selectOption('#punit', 'bag:4'); await page.fill('#pqty', '2'); await page.click('#addItem');
+  eq((await stored(page)).list.items, [{ id: 'or', qty: 2, u: 'bag:4' }]);
+  const t = await text(page, '#planOut');
+  ok(t.includes('2 bags of 4 lb @ $4.99') && t.includes('$9.98'), 'Walmart is cheaper per lb: ' + t.slice(0, 160));
+  eq(await page.inputValue('#slist select'), 'bag:4');
+}));
+
+test('[bags] a bag is compared per lb, so a cheaper loose price elsewhere wins', () => withPage(
+  { products: [LOOSE], list: { items: [{ id: 'or', qty: 2, u: 'bag:4' }] } }, async page => {
+    const t = await text(page, '#planOut');
+    ok(t.includes('Al-Aqsa') && t.includes('2 bags of 4 lb @ $4.00') && t.includes('$8.00'), '8 lb at $1/lb: ' + t.slice(0, 160));
+  }));
+
+test('[bags] adding loose lb and a bag of the same fruit adds up the weight', () => withPage({ products: [ORANGES] }, async page => {
+  await page.fill('#pick', 'Oranges'); await page.press('#pick', 'Enter');
+  await page.fill('#pick', 'Oranges'); await page.selectOption('#punit', 'bag:3'); await page.press('#pick', 'Enter');
+  eq((await stored(page)).list.items, [{ id: 'or', qty: 4 }], '1 lb + one 3 lb bag = 4 lb');
+}));
+
+test('[bags] a saved bag keeps working after that store price is removed', () => withPage(
+  { products: [P('or', 'Oranges', 'Fruits', 'lb', { alaqsa: [1.5, 1, 'lb'] })], list: { items: [{ id: 'or', qty: 1, u: 'bag:5' }] } }, async page => {
+    eq(await page.inputValue('#slist select'), 'bag:5');
+    ok((await text(page, '#planOut')).includes('$7.50'), '5 lb at $1.50');
+  }));
+
+test('[bags] halal: a non-Zubaidah meat pack is not offered as a bag', () => withPage({ products: [LAMB] }, async page => {
+  await page.fill('#pick', 'Lamb chops');
+  eq(await page.$$eval('#punit option', os => os.map(o => o.textContent)), ['lb', 'oz', 'kg', 'g']);
+}));
 }
 
 run();
