@@ -2,7 +2,7 @@
 // Each case checks exact numbers or exact state, and most guard a bug that was found and fixed.
 // Run from the repo root (Node + the preinstalled Playwright/Chromium):
 //   node tests/regression.test.js            # everything (about 2 minutes)
-//   node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [table] [storage] [ui]
+//   node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [storage] [ui]
 // Add one precise case for every new bug you fix; prefer extending a table-driven case over adding a new test.
 const { open, P, stored, text, test, run, eq, ok } = require('./harness');
 
@@ -267,6 +267,105 @@ test('[bags] a bag on the list keeps working after that store price is removed; 
   }));
 
 // =====================================================================
+// [saved] saved lists
+// =====================================================================
+test('[saved] save by name, re-save updates it, Load replaces the list and skips deleted products', () => withPage(
+  { products: FOODS, list: { items: [{ id: 'egg', qty: 2, u: 'box of 18' }, { id: 'gone', qty: 1 }] } }, async page => {
+    await page.fill('#slName', 'Weekly staples'); await page.click('#slSave');
+    await addItem(page, 'Whole milk', 1);
+    await page.fill('#slName', '  weekly   STAPLES '); await page.press('#slName', 'Enter');
+    ok((await text(page, '#slMsg')).startsWith('Updated'), await text(page, '#slMsg'));
+    let s = await stored(page);
+    eq(s.saved.lists.map(l => [l.name, l.items.length]), [['Weekly staples', 3]]);
+    await page.click('#clearList'); await addItem(page, 'Bananas', 6);
+    await page.click('[data-sl-load]');
+    eq((await stored(page)).list.items, [{ id: 'egg', qty: 2, u: 'box of 18' }, { id: 'milk', qty: 1 }]);
+  }));
+
+test('[saved] + Add merges into the current list in each item unit; delete needs two clicks; survives reload', () => withPage(
+  { products: FOODS, list: { items: [{ id: 'egg', qty: 1 }] } }, async page => {
+    await page.fill('#slName', 'Eggs 18'); await page.click('#clearList'); await addItem(page, 'Eggs', 1, 'box of 18'); await page.click('#slSave');
+    await page.click('#clearList'); await addItem(page, 'Eggs', 1);
+    await page.click('[data-sl-add]');
+    eq((await stored(page)).list.items, [{ id: 'egg', qty: 2.5 }], '1 box of 12 + 1 box of 18');
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
+    eq(await page.$$eval('#savedLists strong', e => e.map(x => x.textContent)), ['Eggs 18']);
+    await page.click('[data-sl-del]'); eq((await stored(page)).saved.lists.length, 1, 'first click only arms');
+    await page.click('[data-sl-del]'); eq((await stored(page)).saved.lists.length, 0);
+  }));
+
+// =====================================================================
+// [shop] in-store checklist
+// =====================================================================
+const TRIP = [P('egg', 'Eggs', 'Dairy', 'box12', { walmart: [3.2, 1, 'dozen'], alaqsa: [2.99, 1, 'dozen'] }), P('milk', 'Whole milk', 'Dairy', 'gal', { walmart: [3.5, 1, 'gal'] }),
+  P('chk', 'Chicken thighs', 'Meats', 'lb', { zubaidah: [3, 1, 'lb'] }), P('x', 'Saffron', 'Cereals', 'lb', {})];
+const TRIP_LIST = { items: [{ id: 'egg', qty: 2 }, { id: 'milk', qty: 1 }, { id: 'chk', qty: 3 }, { id: 'x', qty: 1 }] };
+
+test('[shop] the checklist follows the plan, one card per store, with qty, unit and price; ticks survive a reload', () => withPage(
+  { products: TRIP, list: TRIP_LIST }, async page => {
+    const cards = () => page.$$eval('#shopOut .shop', cs => cs.map(c => [c.querySelector('h2').innerText.replace(/\s+/g, ' '), [...c.querySelectorAll('.tick')].map(t => t.innerText.replace(/\s+/g, ' '))]));
+    eq(await cards(), [['Walmart $3.50', ['Whole milk $3.50 1 gal']], ['Zubaidah $9.00', ['Chicken thighs $9.00 3 lb']], ['Al-Aqsa $5.98', ['Eggs $5.98 2 boxes of 12']], ['No price yet', ['Saffron 1 lb']]]);
+    eq(await text(page, '#shopProg'), '0 of 4 items in your cart.');
+    await page.click('[data-tick="egg"]'); await page.click('[data-tick="x"]');
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
+    eq(await text(page, '#shopProg'), '2 of 4 items in your cart.');
+    eq(await page.$$eval('#shopOut .tick.done .tn', e => e.map(x => x.textContent)), ['Eggs', 'Saffron']);
+    await page.click('#shopReset'); eq((await stored(page)).shop.checked, {});
+  }, { hash: '#shop' }));
+
+test('[shop] Log to budget saves one trip per store with what was paid, split by category, then clears ticks and the list', () => withPage(
+  { products: TRIP, list: TRIP_LIST }, async page => {
+    await page.click('[data-tick="egg"]');
+    await page.fill('#paid-alaqsa', '6.50');        // paid more than planned
+    await page.fill('#paid-walmart', '0');           // skipped Walmart
+    await page.click('#finLog');
+    const s = await stored(page);
+    eq(s.budget.trips.map(t => [t.store, t.amount, t.cats]), [['zubaidah', 9, { Meats: 9 }], ['alaqsa', 6.5, { Dairy: 6.5 }]]);
+    eq([s.shop.checked, s.list.items], [{}, []]);
+    ok((await text(page, '#finMsg')).startsWith('Logged $15.50'), await text(page, '#finMsg'));
+    ok((await text(page, '#shopOut')).includes('Your shopping list is empty'));
+  }, { hash: '#shop' }));
+
+// =====================================================================
+// [budget] monthly budget
+// =====================================================================
+const thisMonth = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+const lastMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+
+test('[budget] spent, left and the meter for this month; by store and by category; over budget is flagged', () => {
+  const m = thisMonth();
+  return withPage({ settings: {}, budget: undefined, products: [], list: { items: [] } }, async page => {
+    await page.evaluate(m => {
+      const d = JSON.parse(localStorage.getItem('gco-v1'));
+      d.budget = { monthly: 100, trips: [{ id: 't1', date: m + '-01', store: 'walmart', amount: 30, cats: { Dairy: 20, Fruits: 10 } }, { id: 't2', date: m + '-02', store: 'zubaidah', amount: 40 }] };
+      localStorage.setItem('gco-v1', JSON.stringify(d));
+    }, m);
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
+    await page.goto(page.url().split('#')[0] + '#budget');
+    const t = await text(page, '#bSum');
+    ok(t.includes('$70.00') && t.includes('of $100.00 budget') && t.includes('$30.00 left'), t);
+    eq(await page.$eval('#bSum .meter i', i => i.style.width), '70%');
+    eq(await page.$$eval('#bSum .bars', bs => bs.map(b => b.innerText.replace(/\s+/g, ' ').trim())), ['Zubaidah $40.00 Walmart $30.00', 'Not split $40.00 Dairy $20.00 Fruits $10.00']);
+    await page.fill('#bLimit', '50'); await page.dispatchEvent('#bLimit', 'change');
+    ok((await text(page, '#bSum')).includes('Over budget by $20.00'));
+    eq((await stored(page)).budget.monthly, 50);
+  });
+});
+
+test('[budget] log a trip by hand, see it under its month, delete it with two clicks', () => withPage({}, async page => {
+  const lm = lastMonth();
+  await page.fill('#tAmt', ''); await page.click('#tAdd'); ok((await text(page, '#tMsg')).includes('Enter the amount'));
+  await page.fill('#tDate', lm + '-15'); await page.selectOption('#tStore', 'other'); await page.fill('#tAmt', '42.5'); await page.fill('#tNote', 'Eid groceries'); await page.click('#tAdd');
+  eq((await stored(page)).budget.trips.map(t => [t.date, t.store, t.amount, t.note]), [[lm + '-15', 'other', 42.5, 'Eid groceries']]);
+  eq(await page.$$eval('#bTrips tr', r => r.map(x => x.innerText.replace(/\s+/g, ' ').trim())), [lm.slice(5) + '/15 Other storeEid groceries $42.50 ✕'.replace('storeEid', 'store Eid')]);
+  await page.click('#bNext');
+  eq(await page.$$eval('#bTrips tr', r => r.length), 0, 'this month has no trips');
+  await page.click('#bPrev');
+  await page.click('[data-trip]'); eq((await stored(page)).budget.trips.length, 1);
+  await page.click('[data-trip]'); eq((await stored(page)).budget.trips.length, 0);
+}, { hash: '#budget' }));
+
+// =====================================================================
 // [table] price list
 // =====================================================================
 const BASE = [P('m', 'Milk', 'Dairy', 'gal', { walmart: [3, 1, 'gal'], wegmans: [1.5, 1, 'half gal'] }), P('a', 'Apples', 'Fruits', 'lb', { walmart: [2, 1, 'lb'] }),
@@ -330,8 +429,9 @@ test('[ui] opening #plan does not jump past the header; the estimate button is h
 test('[ui] at 375px wide nothing runs off the screen', () => withPage(
   { products: [...FOODS, OR()], list: { items: [{ id: 'egg', qty: 2, u: 'box of 18' }, { id: 'or', qty: 1, u: 'bag:5' }, { id: 'ban', qty: 6 }] } }, async page => {
     await page.fill('#pick', 'Oranges');
-    const over = await page.evaluate(() => [...document.querySelectorAll('main *')].filter(e => e.offsetParent && e.getBoundingClientRect().right > innerWidth + 1).map(e => e.tagName + '#' + e.id));
-    eq(over, []);
+    const over = () => page.evaluate(() => [...document.querySelectorAll('main *, nav')].filter(e => e.offsetParent && e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('nav')).map(e => e.tagName + '#' + e.id));
+    eq(await over(), [], 'plan');
+    for (const v of ['shop', 'budget']) { await page.click('#t-' + v); eq(await over(), [], v); }
   }, { viewport: { width: 375, height: 800 } }));
 
 run();

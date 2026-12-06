@@ -35,7 +35,8 @@
           <div class="status" id="status">Connecting to saved data…</div>
         </div>
         <nav>
-          <a href="#plan" id="t-plan">Plan my shopping</a><a href="#prices" id="t-prices">Price list</a>
+          <a href="#plan" id="t-plan">Plan<span class="long"> my shopping</span></a><a href="#shop" id="t-shop">In store</a
+          ><a href="#prices" id="t-prices">Price list</a><a href="#budget" id="t-budget">Budget</a>
         </nav>
       </div>
     </header>
@@ -72,6 +73,21 @@
               </p>
               <div class="row" style="margin-top: 10px">
                 <button class="ghost nf" id="clearList">Clear list</button>
+              </div>
+              <div class="saved">
+                <h3>Saved lists</h3>
+                <div class="row">
+                  <div>
+                    <label for="slName">Save this list as</label
+                    ><input id="slName" placeholder="e.g. Weekly staples" />
+                  </div>
+                  <button class="nf" id="slSave">Save list</button>
+                </div>
+                <ul class="list sl" id="savedLists"></ul>
+                <p class="mut sm" id="savedEmpty">
+                  No saved lists yet. Build a list, name it and save it to reuse it any week.
+                </p>
+                <p class="msg" id="slMsg" role="status"></p>
               </div>
               <details>
                 <summary>Trip settings</summary>
@@ -191,6 +207,93 @@
             </table>
           </div>
           <p class="mut" id="emptyPrices">No products yet. Add your first one from the Plan tab.</p>
+        </div>
+      </section>
+      <section id="v-shop" class="band hide">
+        <div class="wrap">
+          <div class="shophead">
+            <div>
+              <h2>In-store checklist</h2>
+              <p class="mut" id="shopProg"></p>
+            </div>
+            <button class="ghost nf" id="shopReset">Untick all</button>
+          </div>
+          <div id="shopOut"></div>
+          <div class="card hide" id="finish">
+            <h2>Done shopping?</h2>
+            <p class="mut sm">
+              Enter what you actually paid at each store. It's logged to this month's budget.
+            </p>
+            <div class="row" id="paidRow"></div>
+            <label class="chk"
+              ><input type="checkbox" id="finClear" checked /> Also clear my shopping list</label
+            >
+            <div class="row" style="margin-top: 10px">
+              <button class="pri nf" id="finLog">Log to budget</button>
+            </div>
+            <p class="msg" id="finMsg" role="status"></p>
+          </div>
+        </div>
+      </section>
+
+      <section id="v-budget" class="band hide">
+        <div class="wrap">
+          <div class="grid">
+            <div>
+              <div class="mnav">
+                <button class="x" id="bPrev" aria-label="Previous month">‹</button>
+                <h2 id="bMonth"></h2>
+                <button class="x" id="bNext" aria-label="Next month">›</button>
+              </div>
+              <div id="bSum"></div>
+              <div class="row" style="margin-top: 14px">
+                <div style="flex: 0 1 220px">
+                  <label for="bLimit">Monthly budget $</label
+                  ><input
+                    id="bLimit"
+                    type="number"
+                    min="0"
+                    step="10"
+                    inputmode="decimal"
+                    placeholder="e.g. 600"
+                  />
+                </div>
+              </div>
+              <h3 style="margin-top: 22px">Last 6 months</h3>
+              <div class="bars" id="bHist"></div>
+            </div>
+            <div>
+              <div class="card">
+                <h3>Log a shopping trip</h3>
+                <div class="row">
+                  <div><label for="tDate">Date</label><input id="tDate" type="date" /></div>
+                  <div>
+                    <label for="tStore">Store</label
+                    ><select id="tStore"></select>
+                  </div>
+                  <div>
+                    <label for="tAmt">Amount $</label
+                    ><input id="tAmt" type="number" min="0" step="0.01" inputmode="decimal" />
+                  </div>
+                </div>
+                <div class="row" style="margin-top: 8px">
+                  <div style="flex: 3 1 200px">
+                    <label for="tNote">Note (optional)</label
+                    ><input id="tNote" placeholder="e.g. Eid groceries" />
+                  </div>
+                  <button class="pri nf" id="tAdd">Add trip</button>
+                </div>
+                <p class="msg" id="tMsg" role="status"></p>
+              </div>
+              <h3 style="margin-top: 20px">Trips this month</h3>
+              <div class="scroll">
+                <table id="bTrips">
+                  <tbody></tbody>
+                </table>
+              </div>
+              <p class="mut sm" id="bNoTrips">No trips logged this month.</p>
+            </div>
+          </div>
         </div>
       </section>
     </main>
