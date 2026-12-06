@@ -642,3 +642,60 @@ nav a {
     display: none;
   }
 }
+
+/* header: price-tag logo, wordmark, store chips; a stripe of the four store colours on top */
+header.band {
+  background:
+    linear-gradient(90deg, #2a64c5 0 25%, #8a4b2f 25% 50%, #1f7a4c 50% 75%, #b8770a 75%) top / 100% 6px no-repeat,
+    var(--bg);
+  padding-top: clamp(22px, 3vw, 36px);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.logo {
+  width: clamp(48px, 6vw, 64px);
+  height: clamp(48px, 6vw, 64px);
+  flex: none;
+  filter: drop-shadow(0 3px 0 var(--line));
+}
+.brand h1 {
+  font-size: clamp(36px, 5.5vw, 52px);
+  font-stretch: 125%;
+  letter-spacing: -0.01em;
+  line-height: 0.95;
+}
+.tagline {
+  margin: 4px 0 0;
+  font-size: clamp(16px, 2vw, 19px);
+  font-weight: 600;
+  font-stretch: 110%;
+  color: var(--mut);
+}
+.storechips {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 14px 0 0;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.storechips li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.storechips li[style]::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--sc);
+}
+.storechips .mut {
+  font-weight: 400;
+}

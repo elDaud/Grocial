@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Grocery Cost Optimizer</title>
+    <title>Grocial: grocery cost optimizer</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link
       href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap"
@@ -25,15 +25,27 @@
     <header class="band">
       <div class="wrap">
         <div class="top">
-          <div>
-            <h1>Grocery cost optimizer</h1>
-            <p class="mut" style="margin: 6px 0 0">
-              Walmart, Wegmans, Zubaidah and Al-Aqsa, compared per lb, per piece or per gallon. Meat is always
-              halal from Zubaidah. Fish can come from any store.
-            </p>
+          <div class="brand">
+            <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+              <path d="M6 30 30 6h24a4 4 0 0 1 4 4v24L34 58a4 4 0 0 1-5.7 0L6 35.7a4 4 0 0 1 0-5.7Z" fill="var(--acc)" />
+              <path d="M10 33 32 11h20v20L30 53Z" fill="none" stroke="rgba(255,255,255,.35)" stroke-width="2" />
+              <circle cx="46" cy="18" r="5" fill="var(--bg)" />
+              <text x="29" y="44" text-anchor="middle" font-family="Archivo, system-ui, sans-serif" font-size="22" font-weight="800" fill="#fff" transform="rotate(-45 29 37)">$</text>
+            </svg>
+            <div>
+              <h1>Grocial</h1>
+              <p class="tagline">Grocery cost optimizer</p>
+            </div>
           </div>
           <div class="status" id="status">Connecting to saved data…</div>
         </div>
+        <ul class="storechips" aria-label="Stores compared">
+          <li style="--sc: #2a64c5">Walmart</li>
+          <li style="--sc: #8a4b2f">Wegmans</li>
+          <li style="--sc: #1f7a4c">Zubaidah <span class="mut">· halal meat</span></li>
+          <li style="--sc: #b8770a">Al-Aqsa</li>
+          <li class="mut">Fish from any store</li>
+        </ul>
         <nav>
           <a href="#plan" id="t-plan">Plan<span class="long"> my shopping</span></a><a href="#shop" id="t-shop">In store</a
           ><a href="#prices" id="t-prices">Price list</a><a href="#budget" id="t-budget">Budget</a>
@@ -123,7 +135,6 @@
             <div class="row">
               <div style="flex: 2 1 220px">
                 <label for="fname">Product name</label><input id="fname" placeholder="e.g. Whole milk" />
-                <p class="sm mut" id="guessNote" style="margin: 4px 0 0; min-height: 20px"></p>
               </div>
               <div>
                 <label for="fcat">Category</label
@@ -140,6 +151,7 @@
                 </select>
               </div>
             </div>
+            <p class="sm mut" id="guessNote" style="margin: 6px 0 0; min-height: 20px"></p>
             <div class="links" id="look"></div>
             <div class="warn hide" id="meatNote">
               Meat is halal-only, so it's always bought at Zubaidah. Only Zubaidah's price is used.
