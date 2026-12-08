@@ -321,10 +321,10 @@ test('[shop] the checklist follows the plan, one card per store, with qty, unit 
   { products: TRIP, list: TRIP_LIST }, async page => {
     const cards = () => page.$$eval('#shopOut .shop', cs => cs.map(c => [c.querySelector('h2').innerText.replace(/\s+/g, ' '), [...c.querySelectorAll('.tick')].map(t => t.innerText.replace(/\s+/g, ' '))]));
     eq(await cards(), [['Walmart $3.50', ['Whole milk $3.50 1 gal']], ['Zubaidah $9.00', ['Chicken thighs $9.00 3 lb']], ['Al-Aqsa $5.98', ['Eggs $5.98 2 boxes of 12']], ['No price yet', ['Saffron 1 lb']]]);
-    eq(await text(page, '#shopProg'), '0 of 4 items in your cart.');
+    eq(await text(page, '#shopProg'), '0 of 4 items in your cart. Tap a price to enter a sale price.');
     await page.click('[data-tick="egg"]'); await page.click('[data-tick="x"]');
     await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
-    eq(await text(page, '#shopProg'), '2 of 4 items in your cart.');
+    eq(await text(page, '#shopProg'), '2 of 4 items in your cart. Tap a price to enter a sale price.');
     eq(await page.$$eval('#shopOut .tick.done .tn', e => e.map(x => x.textContent)), ['Eggs', 'Saffron']);
     await page.click('#shopReset'); eq((await stored(page)).shop.checked, {});
   }, { hash: '#shop' }));
@@ -352,6 +352,40 @@ test('[shop] Log to budget saves one trip per store with what was paid, split by
     eq([s.shop.checked, s.list.items], [{}, []]);
     ok((await text(page, '#finMsg')).startsWith('Logged $15.50'), await text(page, '#finMsg'));
     ok((await text(page, '#shopOut')).includes('Your shopping list is empty'));
+  }, { hash: '#shop' }));
+
+test('[shop] a sale price paid in the store changes the trip and the budget, never the price list', () => withPage(
+  { products: TRIP, list: TRIP_LIST }, async page => {
+    const before = (await stored(page)).products;
+    const card = sid => page.locator('.shop', { has: page.locator(`[data-off="${sid}"]`) }).innerText().then(t => t.replace(/\s+/g, ' '));
+    // milk on sale: tap its price, type what you paid
+    await page.click('[data-edit="milk"]');
+    eq(await page.inputValue('#ped-in'), '3.50');
+    await page.fill('#ped-in', '2.99'); await page.press('#ped-in', 'Enter');
+    let c = await card('walmart');
+    ok(c.startsWith('Walmart $2.99 In cart $2.99 · saved $0.51') && c.includes('$3.50 $2.99'), c);
+    eq((await stored(page)).shop.checked.milk, true, 'entering a paid price ticks the item');
+    // 10% off everything at Al-Aqsa today: eggs $5.98 -> $5.38
+    await page.click('[data-off="alaqsa"]');
+    await page.fill('#off-in', '10'); await page.click('[data-osave="alaqsa"]');
+    c = await card('alaqsa');
+    ok(c.startsWith('Al-Aqsa $5.38 In cart $0.00 · saved $0.60 10% off today'), c);
+    await page.click('[data-tick="egg"]');
+    eq(await page.$$eval('#paidRow input', e => e.map(i => [i.dataset.paid, i.value])), [['walmart', '2.99'], ['zubaidah', ''], ['alaqsa', '5.38']]);
+    // a reload keeps the sale prices
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
+    eq((await stored(page)).shop.paid, { milk: 2.99 });
+    eq((await stored(page)).shop.off, { alaqsa: 10 });
+    // back to the regular price
+    await page.click('[data-edit="milk"]'); await page.click('[data-pclear="milk"]');
+    ok((await card('walmart')).startsWith('Walmart $3.50 In cart $3.50'), await card('walmart'));
+    await page.click('[data-edit="milk"]'); await page.fill('#ped-in', '2.99'); await page.click('[data-psave="milk"]');
+    await page.click('#finLog');
+    const s = await stored(page);
+    eq(s.budget.trips.map(t => [t.store, t.amount, t.cats]), [['walmart', 2.99, { Dairy: 2.99 }], ['alaqsa', 5.38, { Dairy: 5.38 }]]);
+    ok((await text(page, '#finMsg')).includes('Sale prices saved you $1.11.'), await text(page, '#finMsg'));
+    eq(s.products, before, 'price list untouched');
+    eq([s.shop.paid, s.shop.off], [{}, {}], 'sale prices end with the trip');
   }, { hash: '#shop' }));
 
 // =====================================================================

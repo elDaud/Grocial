@@ -553,7 +553,6 @@ nav a {
   border-top: 1px solid var(--line);
   font-size: 20px;
   margin: 0;
-  cursor: pointer;
   font-weight: 600;
 }
 .tick input {
@@ -563,22 +562,71 @@ nav a {
   margin: 0;
   accent-color: var(--ok);
 }
+.tick label {
+  margin: 0;
+  cursor: pointer;
+  font: inherit;
+}
 .tick .tq {
   grid-column: 2;
   font-size: 15px;
   font-weight: 400;
   color: var(--mut);
 }
+/* the price is a button: tap it to enter what you paid (a sale price) */
 .tick .tp {
-  grid-row: 1;
+  grid-row: 1 / span 2;
   grid-column: 3;
+  font: inherit;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  min-height: 48px;
+  padding: 4px 10px;
+  border: 1.5px dashed var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+}
+.tick .tp s {
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--mut);
+}
+.tick .tp.sale {
+  border-style: solid;
+  border-color: var(--ok);
+  color: var(--ok);
 }
 .tick.done .tn,
-.tick.done .tp {
+.tick.done .tp:not(.sale) {
   text-decoration: line-through;
   color: var(--mut);
+}
+.ssum {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  color: var(--mut);
+  margin-bottom: 6px;
+}
+.saved {
+  color: var(--ok);
+}
+.ped {
+  background: var(--card);
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin: 4px 0 8px;
+}
+.ped input {
+  max-width: 140px;
+  font-size: 20px;
+}
+.ped .sm {
+  margin: 6px 0 0;
 }
 .chk {
   display: flex;
