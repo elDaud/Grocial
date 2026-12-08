@@ -218,7 +218,10 @@
     list = { items: [] },
     settings = {},
     editId = null,
-    catF = "All";
+    catF = "All",
+    saved = { lists: [] }, // saved shopping lists
+    shop = { checked: {} }, // in-store ticks, by product id
+    budget = { monthly: 0, trips: [] }; // monthly budget and logged trips
   const meatOnly = (p) => p.category === "Meats" && !isFish(p.name);
   // unknown size unit -> null, so a typo like "ounce" is treated as unpriced instead of silently as 1 lb
   const factor = (cmp, su) => (SIZE[dim(cmp)].find((x) => x[0] === su) || [0, null])[1];
@@ -255,7 +258,7 @@
   const LS = "gco-v1";
   function lsSave() {
     try {
-      localStorage.setItem(LS, JSON.stringify({ products, list, settings }));
+      localStorage.setItem(LS, JSON.stringify({ products, list, settings, saved, shop, budget }));
     } catch (e) {}
   }
   // keep only well-formed data so a corrupted save can't stop the app from starting
@@ -291,7 +294,56 @@
       products = cleanProducts(d.products);
       list = cleanList(d.list);
       settings = d.settings && typeof d.settings === "object" ? d.settings : {};
+      saved = cleanSaved(d.saved);
+      shop = cleanShop(d.shop);
+      budget = cleanBudget(d.budget);
     } catch (e) {}
+  }
+  function cleanSaved(d) {
+    return {
+      lists: (Array.isArray(d?.lists) ? d.lists : [])
+        .filter((l) => l && typeof l.name === "string" && l.name.trim())
+        .map((l) => ({
+          id: typeof l.id === "string" ? l.id : uid("l"),
+          name: l.name.trim(),
+          items: cleanList(l).items,
+          at: String(l.at || ""),
+        })),
+    };
+  }
+  function cleanShop(d) {
+    const c = d?.checked && typeof d.checked === "object" ? d.checked : {};
+    return {
+      checked: Object.fromEntries(
+        Object.keys(c)
+          .filter((k) => c[k] === true)
+          .map((k) => [k, true]),
+      ),
+    };
+  }
+  function cleanBudget(d) {
+    return {
+      monthly: Math.max(0, +d?.monthly || 0),
+      trips: (Array.isArray(d?.trips) ? d.trips : [])
+        .filter((t) => t && /^\d{4}-\d{2}-\d{2}$/.test(t.date) && +t.amount > 0)
+        .map((t) => ({
+          id: typeof t.id === "string" ? t.id : uid("t"),
+          date: t.date,
+          store: typeof t.store === "string" ? t.store : "other",
+          amount: Math.round(+t.amount * 100) / 100,
+          note: String(t.note || ""),
+          ...(t.cats && typeof t.cats === "object" ? { cats: t.cats } : {}),
+        })),
+    };
+  }
+  // saved lists, ticks and budget are small documents: state/saved, state/shop, state/budget
+  const STATE = { saved: () => saved, shop: () => shop, budget: () => budget };
+  function saveState(key) {
+    if (db)
+      db.doc("state/" + key)
+        .set(STATE[key]())
+        .catch(err);
+    else lsSave();
   }
   async function putProduct(p) {
     if (db) {
@@ -316,6 +368,7 @@
   let listBusy = Promise.resolve();
   function saveList() {
     renderPlan();
+    renderShop();
     if (db) {
       listBusy = listBusy.then(() => db.doc("state/list").set({ items: list.items })).catch(err);
     } else lsSave();
@@ -334,13 +387,17 @@
   }
 
   // ---------- tabs ----------
+  const VIEWS = ["plan", "shop", "prices", "budget"];
   function route() {
-    const v = location.hash === "#prices" ? "prices" : "plan";
-    $("#v-plan").classList.toggle("hide", v !== "plan");
+    const h = location.hash.slice(1),
+      v = VIEWS.includes(h) ? h : "plan";
     $("#v-add").classList.toggle("hide", v !== "plan");
-    $("#v-prices").classList.toggle("hide", v !== "prices");
-    $("#t-plan").classList.toggle("on", v === "plan");
-    $("#t-prices").classList.toggle("on", v === "prices");
+    for (const x of VIEWS) {
+      $("#v-" + x).classList.toggle("hide", v !== x);
+      $("#t-" + x).classList.toggle("on", v === x);
+    }
+    if (v === "shop") renderShop();
+    if (v === "budget") renderBudget();
   }
   addEventListener("hashchange", route);
 
@@ -506,6 +563,8 @@
     else
       h +=
         '<p class="sm mut" style="margin-top:14px">No single store has prices for every item, so a one-store comparison isn\'t possible yet.</p>';
+    h +=
+      '<p style="margin-top:18px"><a class="btnlink" href="#shop">Start shopping: in-store checklist</a></p>';
     el.innerHTML = h;
   }
   const fmtQty = (q) => String(+(+q).toFixed(2));
@@ -1201,6 +1260,405 @@
     }
   });
 
+  // ---------- small helpers for the sections below ----------
+  function uid(prefix) {
+    return prefix + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  }
+  // today's local date as YYYY-MM-DD (not UTC)
+  function today() {
+    const d = new Date();
+    return (
+      d.getFullYear() +
+      "-" +
+      String(d.getMonth() + 1).padStart(2, "0") +
+      "-" +
+      String(d.getDate()).padStart(2, "0")
+    );
+  }
+  const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
+  const storeName = (id) => STORES.find((s) => s.id === id)?.n || "Other store";
+  const storeColor = (id) => STORES.find((s) => s.id === id)?.c || "var(--mut)";
+
+  // ---------- saved lists ----------
+  function renderSaved() {
+    $("#savedEmpty").classList.toggle("hide", saved.lists.length > 0);
+    $("#savedLists").innerHTML = saved.lists
+      .map((l) => {
+        const n = l.items.filter((i) => products.some((p) => p.id === i.id)).length;
+        return (
+          "<li><span><strong>" +
+          esc(l.name) +
+          '</strong> <span class="mut sm">' +
+          plural(n, "item") +
+          "</span></span>" +
+          '<button class="x" data-sl-load="' +
+          esc(l.id) +
+          '" title="Replace my list with this one">Load</button>' +
+          '<button class="x" data-sl-add="' +
+          esc(l.id) +
+          '" title="Add these items to my list">+ Add</button>' +
+          '<button class="x" data-sl-del="' +
+          esc(l.id) +
+          '" aria-label="Delete ' +
+          esc(l.name) +
+          '">✕</button></li>'
+        );
+      })
+      .join("");
+  }
+  $("#slSave").onclick = () => {
+    const name = $("#slName").value.trim().replace(/\s+/g, " "),
+      m = $("#slMsg");
+    if (!list.items.length) return void (m.textContent = "Add items to your list first.");
+    if (!name) return void (m.textContent = "Give the list a name, e.g. Weekly staples.");
+    const items = list.items.map((i) => ({ ...i })),
+      ex = saved.lists.find((l) => norm(l.name) === norm(name));
+    if (ex) Object.assign(ex, { items, at: today() });
+    else saved.lists.push({ id: uid("l"), name, items, at: today() });
+    saved.lists.sort((a, b) => a.name.localeCompare(b.name));
+    saveState("saved");
+    renderSaved();
+    $("#slName").value = "";
+    m.textContent = (ex ? "Updated" : "Saved") + ' "' + name + '" with ' + plural(items.length, "item") + ".";
+  };
+  $("#slName").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") $("#slSave").click();
+  });
+  $("#savedLists").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const l = saved.lists.find((x) => x.id === (b.dataset.slLoad || b.dataset.slAdd || b.dataset.slDel)),
+      m = $("#slMsg");
+    if (!l) return;
+    if (b.dataset.slLoad) {
+      // replace the current list; items whose product was deleted are skipped
+      list.items = l.items.filter((i) => products.some((p) => p.id === i.id)).map((i) => ({ ...i }));
+      renderList();
+      saveList();
+      m.textContent = 'Loaded "' + l.name + '".';
+    } else if (b.dataset.slAdd) {
+      let n = 0;
+      for (const i of l.items) {
+        const p = products.find((x) => x.id === i.id);
+        if (p) (addToList(p, cleanQty(i.qty), i.u), n++);
+      }
+      m.textContent = "Added " + plural(n, "item") + ' from "' + l.name + '".';
+    } else if (b.textContent !== "Delete?") {
+      b.textContent = "Delete?";
+      setTimeout(() => b.isConnected && (b.textContent = "✕"), 3000);
+    } else {
+      saved.lists = saved.lists.filter((x) => x !== l);
+      saveState("saved");
+      renderSaved();
+      m.textContent = 'Deleted "' + l.name + '".';
+    }
+  });
+
+  // ---------- in-store mode ----------
+  // the current plan as a checklist, one card per store, ticks saved so a reload in the store keeps them
+  function renderShop() {
+    const { rows, best } = optimize();
+    const lines = best ? best.lines.filter(Boolean) : [];
+    const by = {};
+    lines.forEach((l) => (by[l.s] = by[l.s] || []).push(l));
+    const unpriced = rows.filter((r) => !lines.some((l) => l.p.id === r.p.id));
+    const done = rows.filter((r) => shop.checked[r.p.id]).length;
+    $("#shopReset").classList.toggle("hide", !done);
+    $("#finish").classList.toggle("hide", !lines.length);
+    if (!rows.length) {
+      $("#shopProg").textContent = "";
+      $("#shopOut").innerHTML =
+        '<div class="card"><p class="mut" style="margin:0">Your shopping list is empty. Add items on the Plan tab, then open this page in the store.</p></div>';
+      return;
+    }
+    $("#shopProg").textContent =
+      done +
+      " of " +
+      plural(rows.length, "item") +
+      " in your cart" +
+      (done === rows.length ? ". All done!" : ".");
+    const tick = (p, sub, price) => {
+      const on = !!shop.checked[p.id];
+      return (
+        '<label class="tick' +
+        (on ? " done" : "") +
+        '"><input type="checkbox" data-tick="' +
+        esc(p.id) +
+        '"' +
+        (on ? " checked" : "") +
+        '><span class="tn">' +
+        esc(p.name) +
+        '</span><span class="tp">' +
+        price +
+        '</span><span class="tq">' +
+        sub +
+        "</span></label>"
+      );
+    };
+    let h = STORES.filter((s) => by[s.id])
+      .map((s) => {
+        const ls = by[s.id],
+          t = Math.round(ls.reduce((a, l) => a + l.cost, 0) * 100) / 100;
+        return (
+          '<div class="shop" style="--sc:' +
+          s.c +
+          '"><h2><span>' +
+          esc(s.n) +
+          '</span><span class="num">' +
+          money(t) +
+          "</span></h2>" +
+          ls
+            .map((l) => tick(l.p, fmtQty(l.qty) + " " + esc(qlabel(l.p.unit, l.u, l.qty)), money(l.cost)))
+            .join("") +
+          "</div>"
+        );
+      })
+      .join("");
+    if (unpriced.length)
+      h +=
+        '<div class="shop" style="--sc:var(--mut)"><h2><span>No price yet</span></h2>' +
+        unpriced
+          .map((r) =>
+            tick(r.p, fmtQty(cleanQty(r.it.qty)) + " " + esc(qlabel(r.p.unit, r.it.u, r.it.qty)), ""),
+          )
+          .join("") +
+        "</div>";
+    $("#shopOut").innerHTML = h;
+    // what was paid at each store, prefilled with the plan's subtotal (kept if already typed)
+    const keep = Object.fromEntries(
+      [...$("#paidRow").querySelectorAll("input")].map((i) => [i.dataset.paid, i.value]),
+    );
+    $("#paidRow").innerHTML = STORES.filter((s) => by[s.id])
+      .map((s) => {
+        const t = Math.round(by[s.id].reduce((a, l) => a + l.cost, 0) * 100) / 100;
+        return (
+          '<div><label for="paid-' +
+          s.id +
+          '">Paid at ' +
+          esc(s.n) +
+          ' $</label><input id="paid-' +
+          s.id +
+          '" data-paid="' +
+          s.id +
+          '" type="number" min="0" step="0.01" inputmode="decimal" value="' +
+          esc(keep[s.id] ?? t.toFixed(2)) +
+          '"></div>'
+        );
+      })
+      .join("");
+  }
+  $("#shopOut").addEventListener("change", (e) => {
+    const id = e.target.dataset.tick;
+    if (!id) return;
+    if (e.target.checked) shop.checked[id] = true;
+    else delete shop.checked[id];
+    saveState("shop");
+    renderShop();
+  });
+  $("#shopReset").onclick = () => {
+    shop.checked = {};
+    saveState("shop");
+    renderShop();
+  };
+  $("#finLog").onclick = () => {
+    const { best } = optimize(),
+      m = $("#finMsg");
+    const lines = best ? best.lines.filter(Boolean) : [];
+    const date = today(),
+      added = [];
+    for (const inp of $("#paidRow").querySelectorAll("input")) {
+      const amount = Math.round((+inp.value || 0) * 100) / 100;
+      if (!(amount > 0)) continue;
+      const ls = lines.filter((l) => l.s === inp.dataset.paid),
+        planned = ls.reduce((a, l) => a + l.cost, 0) || 1;
+      // split what was paid across categories in proportion to the plan
+      const cats = {};
+      ls.forEach(
+        (l) =>
+          (cats[l.p.category] =
+            Math.round(((cats[l.p.category] || 0) + (l.cost / planned) * amount) * 100) / 100),
+      );
+      added.push({
+        id: uid("t"),
+        date,
+        store: inp.dataset.paid,
+        amount,
+        note: "From in-store checklist",
+        cats,
+      });
+    }
+    if (!added.length) return void (m.textContent = "Enter what you paid at a store first.");
+    budget.trips.push(...added);
+    saveState("budget");
+    shop.checked = {};
+    saveState("shop");
+    if ($("#finClear").checked) {
+      list.items = [];
+      renderList();
+      saveList();
+    }
+    $("#paidRow").innerHTML = "";
+    renderShop();
+    renderBudget();
+    const total = added.reduce((a, t) => a + t.amount, 0);
+    m.textContent = "Logged " + money(total) + " to your " + monthName(date.slice(0, 7)) + " budget.";
+  };
+
+  // ---------- budget ----------
+  let bMonth = null; // month shown, YYYY-MM; null = this month
+  function monthName(m) {
+    const [y, mm] = m.split("-").map(Number);
+    return new Date(y, mm - 1, 1).toLocaleString("en-US", { month: "long", year: "numeric" });
+  }
+  function shiftMonth(m, d) {
+    const [y, mm] = m.split("-").map(Number),
+      x = new Date(y, mm - 1 + d, 1);
+    return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0");
+  }
+  const spentIn = (m) =>
+    Math.round(budget.trips.filter((t) => t.date.startsWith(m)).reduce((a, t) => a + t.amount, 0) * 100) /
+    100;
+  const barRows = (rows, max) =>
+    rows
+      .map(
+        ([label, v, c]) =>
+          '<div class="br" style="--sc:' +
+          c +
+          '"><span>' +
+          esc(label) +
+          '</span><span class="bar" style="width:' +
+          (max > 0 ? Math.max(2, (v / max) * 100) : 0) +
+          '%"></span><span>' +
+          money(v) +
+          "</span></div>",
+      )
+      .join("");
+  function renderBudget() {
+    const now = today().slice(0, 7),
+      m = bMonth || now,
+      lim = budget.monthly;
+    const trips = budget.trips
+      .filter((t) => t.date.startsWith(m))
+      .sort((a, b) => b.date.localeCompare(a.date));
+    const spent = spentIn(m);
+    $("#bMonth").textContent = monthName(m);
+    $("#bNext").disabled = m >= now;
+    if (document.activeElement !== $("#bLimit")) $("#bLimit").value = lim || "";
+    let h =
+      '<div class="total"><span class="big">' +
+      money(spent) +
+      "</span><span>" +
+      (lim ? "of " + money(lim) + " budget" : "spent") +
+      "</span></div>";
+    if (lim) {
+      const left = Math.round((lim - spent) * 100) / 100;
+      h +=
+        '<div class="meter' +
+        (left < 0 ? " over" : "") +
+        '"><i style="width:' +
+        Math.min(100, (spent / lim) * 100) +
+        '%"></i></div>';
+      if (left < 0) h += '<p class="warn">Over budget by ' + money(-left) + ".</p>";
+      else {
+        h += "<p><strong>" + money(left) + "</strong> left";
+        if (m === now) {
+          const d = new Date(),
+            daysLeft = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() - d.getDate() + 1;
+          h += ", about " + money(left / daysLeft) + " a day for the " + plural(daysLeft, "day") + " left";
+        }
+        h += ".</p>";
+      }
+    } else h += '<p class="mut sm">Set a monthly budget below to track how much is left.</p>';
+    if (trips.length) {
+      const byStore = {},
+        byCat = {};
+      for (const t of trips) {
+        byStore[t.store] = (byStore[t.store] || 0) + t.amount;
+        if (t.cats) for (const [c, v] of Object.entries(t.cats)) byCat[c] = (byCat[c] || 0) + v;
+        else byCat["Not split"] = (byCat["Not split"] || 0) + t.amount;
+      }
+      const st = Object.entries(byStore)
+        .map(([k, v]) => [storeName(k), v, storeColor(k)])
+        .sort((a, b) => b[1] - a[1]);
+      const ct = Object.entries(byCat)
+        .map(([k, v]) => [k, v, "var(--ink)"])
+        .sort((a, b) => b[1] - a[1]);
+      h += '<h3 style="margin-top:18px">By store</h3><div class="bars">' + barRows(st, st[0][1]) + "</div>";
+      h +=
+        '<h3 style="margin-top:14px">By category</h3><div class="bars">' + barRows(ct, ct[0][1]) + "</div>";
+    }
+    $("#bSum").innerHTML = h;
+    const hist = [];
+    for (let i = 5; i >= 0; i--) {
+      const mm = shiftMonth(now, -i);
+      hist.push([
+        monthName(mm).replace(/ \d+$/, ""),
+        spentIn(mm),
+        lim && spentIn(mm) > lim ? "var(--acc)" : "var(--ok)",
+      ]);
+    }
+    $("#bHist").innerHTML = barRows(hist, Math.max(lim, ...hist.map((x) => x[1])));
+    $("#bNoTrips").classList.toggle("hide", trips.length > 0);
+    $("#bTrips tbody").innerHTML = trips
+      .map(
+        (t) =>
+          "<tr><td>" +
+          esc(t.date.slice(5).replace("-", "/")) +
+          "</td><td>" +
+          esc(storeName(t.store)) +
+          (t.note ? '<span class="src">' + esc(t.note) + "</span>" : "") +
+          '</td><td class="num">' +
+          money(t.amount) +
+          '</td><td class="num"><button class="x" data-trip="' +
+          esc(t.id) +
+          '" aria-label="Delete trip">✕</button></td></tr>',
+      )
+      .join("");
+  }
+  $("#tStore").innerHTML =
+    STORES.map((s) => '<option value="' + s.id + '">' + s.n + "</option>").join("") +
+    '<option value="other">Other store</option>';
+  $("#tDate").value = today();
+  $("#bPrev").onclick = () => ((bMonth = shiftMonth(bMonth || today().slice(0, 7), -1)), renderBudget());
+  $("#bNext").onclick = () => ((bMonth = shiftMonth(bMonth || today().slice(0, 7), 1)), renderBudget());
+  $("#bLimit").onchange = (e) => {
+    budget.monthly = Math.max(0, Math.round((+e.target.value || 0) * 100) / 100);
+    saveState("budget");
+    renderBudget();
+  };
+  $("#tAdd").onclick = () => {
+    const amount = Math.round((+$("#tAmt").value || 0) * 100) / 100,
+      date = $("#tDate").value,
+      m = $("#tMsg");
+    if (!(amount > 0)) return void (m.textContent = "Enter the amount you paid.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return void (m.textContent = "Pick the date of the trip.");
+    budget.trips.push({
+      id: uid("t"),
+      date,
+      store: $("#tStore").value,
+      amount,
+      note: $("#tNote").value.trim(),
+    });
+    saveState("budget");
+    bMonth = date.slice(0, 7);
+    $("#tAmt").value = "";
+    $("#tNote").value = "";
+    renderBudget();
+    m.textContent = "Added " + money(amount) + " at " + storeName($("#tStore").value) + ".";
+  };
+  $("#bTrips").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-trip]");
+    if (!b) return;
+    if (b.textContent !== "Delete?") {
+      b.textContent = "Delete?";
+      setTimeout(() => b.isConnected && (b.textContent = "✕"), 3000);
+      return;
+    }
+    budget.trips = budget.trips.filter((t) => t.id !== b.dataset.trip);
+    saveState("budget");
+    renderBudget();
+  });
+
   function renderAll() {
     renderList();
     renderPlan();
@@ -1209,6 +1667,9 @@
     $("#trip").value = settings.trip || 0;
     $("#tripV").textContent = settings.trip || 0;
     if (document.activeElement !== $("#area")) $("#area").value = settings.area || "";
+    renderSaved();
+    renderShop();
+    renderBudget();
   }
 
   // ---------- boot ----------
@@ -1233,6 +1694,9 @@
     }
     products = [];
     list = { items: [] };
+    saved = { lists: [] };
+    shop = { checked: {} };
+    budget = { monthly: 0, trips: [] };
     renderAll();
     const tm = setTimeout(() => {
       $("#status").textContent = "Saved data can't be reached yet…";
@@ -1260,6 +1724,18 @@
       },
       () => {},
     );
+    const watch = (key, clean, set) =>
+      db.doc("state/" + key).onSnapshot(
+        (s) => {
+          if (s.metadata.hasPendingWrites) return;
+          set(clean(s.exists ? s.data() : null));
+          renderAll();
+        },
+        () => {},
+      );
+    watch("saved", cleanSaved, (v) => (saved = v));
+    watch("shop", cleanShop, (v) => (shop = v));
+    watch("budget", cleanBudget, (v) => (budget = v));
     db.doc("state/settings").onSnapshot(
       (s) => {
         if (s.metadata.hasPendingWrites) return;

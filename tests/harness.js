@@ -1,8 +1,20 @@
 // Shared Playwright helpers for Grocial regression tests. No npm install needed:
 // uses the globally available `playwright` package. Run: node tests/regression.test.js
 const path = require('path');
+const fs = require('fs');
 const { chromium } = require('playwright');
-const APP = 'file://' + path.resolve(__dirname, '..', 'index.html');
+// The app is served from a fake http origin straight from disk (no server process). file:// is not used because
+// Chromium can drop file:// localStorage on reload, which made persistence tests flaky.
+const ROOT = path.resolve(__dirname, '..');
+const ORIGIN = 'http://grocial.test';
+const APP = ORIGIN + '/index.html';
+const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png' };
+async function serve(route) {
+  const rel = decodeURIComponent(new URL(route.request().url()).pathname);
+  const file = path.join(ROOT, rel);
+  if (!file.startsWith(ROOT) || !fs.existsSync(file)) return route.fulfill({ status: 404, body: 'not found' });
+  route.fulfill({ status: 200, contentType: TYPES[path.extname(file)] || 'application/octet-stream', body: fs.readFileSync(file) });
+}
 
 let browser;
 async function getBrowser() { return browser || (browser = await chromium.launch()); }
@@ -20,11 +32,13 @@ async function open(data = {}, opts = {}) {
   const b = await getBrowser();
   const ctx = await b.newContext({ viewport: opts.viewport || { width: 1280, height: 900 } });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  await ctx.route(ORIGIN + '/**', serve);
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED|fonts/.test(m.text())) errors.push(m.text()); });
   const seed = { products: data.products || [], list: data.list || { items: [] }, settings: data.settings || {} };
+  // seed once per context: a reload shows what the app saved, never the seed again
   await page.addInitScript(s => { if (!localStorage.getItem('__seeded')) { localStorage.setItem('gco-v1', s); localStorage.setItem('__seeded', '1'); } }, JSON.stringify(seed));
   await page.goto(APP + (opts.hash || ''));
   await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'), null, { timeout: 8000 });

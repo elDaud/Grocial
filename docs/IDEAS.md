@@ -2,11 +2,6 @@
 
 Ideas collected while building the app, for future work. Move an idea to "In progress" or "Done" when it's picked up.
 
-## In progress
-- **Saved lists:** keep lists such as "Weekly staples" or "Ramadan" and reload one with a tap.
-- **In-store mode:** a big-text checklist for each store, to tick items off while shopping.
-- **Monthly budget:** set a monthly budget, log what each trip actually cost, and see spending by month and category.
-
 ## Next up
 - **Scan a receipt:** take a photo after shopping, and Claude reads the prices into the price list (works inside Claude).
 - **Price history:** keep every price update and flag deals such as "lowest in 3 months, stock up".
@@ -22,6 +17,9 @@ Ideas collected while building the app, for future work. Move an idea to "In pro
 - Share a list with family as plain text, e.g. for WhatsApp.
 
 ## Done
+- **Saved lists:** keep lists such as "Weekly staples" or "Ramadan", then load or add one with a tap.
+- **In-store mode:** a big-text checklist for each store; log what you paid to the budget when done.
+- **Monthly budget:** a monthly budget with spending by store, by category and over the last 6 months.
 - Halal rule: meat only from Zubaidah. Fish and seafood are exempt and compared at every store.
 - Unit dropdown in the shopping list, with every size that fits the product.
 - Bags: several bag sizes per store, compared bag to bag (same weight, else nearest).

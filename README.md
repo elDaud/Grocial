@@ -18,6 +18,14 @@ Grocial is a grocery cost optimizer. It compares prices across Walmart, Wegmans,
 - **Add a product:**
   - Enter a name, and the category and compare-by unit are filled in (Milk gives Dairy and per gallon).
   - Enter each store's price and pack size. The rate per lb, piece, gallon or egg box is worked out for you.
+- **Saved lists:** save the current list by name (such as "Weekly staples"), then Load it to replace your list or "+ Add" it to what's there.
+- **In store:** the plan as a big-text checklist, one card per store, to tick off while shopping. Ticks survive a reload.
+  - When you're done, enter what you paid at each store and log it to the budget. Each trip is split by category in proportion to the plan.
+- **Budget:** set a monthly budget and see:
+  - what you've spent and what's left, as an amount per day
+  - spending by store and by category
+  - the last 6 months
+  - Trips can also be logged by hand.
 - **Price list:** every product and price, with search, category filters and the cheapest rate highlighted. Each row can be edited, deleted or added to your list.
 - **Halal meat:** products in Meats only use Zubaidah's price. Fish and seafood are halal from any store and are compared everywhere.
 - **Store links and estimates:**
@@ -47,13 +55,16 @@ There is no build step and there are no dependencies.
 
 ## Testing
 
-`tests/regression.test.js` is a small suite of precise cases (30) for the behaviour that matters most:
+`tests/regression.test.js` is a small suite of precise cases (36) for the behaviour that matters most:
 - unit conversion and totals
 - the halal rule
 - auto-detect
 - the product form
 - shopping-list units
 - bag matching
+- saved lists
+- the in-store checklist
+- the budget
 - the price list
 - storage and bad data
 - layout
@@ -62,7 +73,7 @@ Each case checks exact numbers or exact state. Run it after every change:
 
 ```
 node tests/regression.test.js            # everything, about 2 minutes
-node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [table] [storage] [ui]
+node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [storage] [ui]
 ```
 
 It needs Node and Playwright with Chromium. Add one precise case for each new bug you fix.
@@ -78,6 +89,11 @@ It needs Node and Playwright with Chromium. Add one precise case for each new bu
   - `u` is the size bought, such as `box of 18`, `qt` or `bag:4` (a 4 lb bag).
   - It is left out when it is the product's default unit.
 - **`state/settings`** stores `{ trip, area }`.
+- **`state/saved`** stores `{ lists: [{ id, name, items, at }] }`, where `items` has the same shape as the shopping list.
+- **`state/shop`** stores `{ checked: { productId: true } }`, the in-store ticks.
+- **`state/budget`** stores `{ monthly, trips: [{ id, date, store, amount, note, cats? }] }`.
+  - `date` is a local `YYYY-MM-DD`.
+  - `cats` splits the amount by category for trips logged from the in-store checklist.
 
 ## Why prices aren't pulled automatically
 

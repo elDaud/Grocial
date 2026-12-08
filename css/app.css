@@ -492,3 +492,210 @@ summary {
     }
   }
 }
+
+/* nav: four tabs scroll sideways on small screens */
+nav {
+  overflow-x: auto;
+}
+nav a {
+  white-space: nowrap;
+}
+/* saved lists */
+.saved {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.list.sl li {
+  grid-template-columns: minmax(0, 1fr) auto auto 40px;
+}
+.btnlink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 9px;
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 700;
+  text-decoration: none;
+}
+/* in-store mode: big, thumb-friendly checklist */
+.shophead {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: end;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.shop {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-top: 6px solid var(--sc);
+  border-radius: 6px;
+  padding: 12px 14px;
+  margin-bottom: 16px;
+}
+.shop h2 {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 6px;
+}
+.tick {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+  min-height: 60px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 20px;
+  margin: 0;
+  cursor: pointer;
+  font-weight: 600;
+}
+.tick input {
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  margin: 0;
+  accent-color: var(--ok);
+}
+.tick .tq {
+  grid-column: 2;
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--mut);
+}
+.tick .tp {
+  grid-row: 1;
+  grid-column: 3;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tick.done .tn,
+.tick.done .tp {
+  text-decoration: line-through;
+  color: var(--mut);
+}
+.chk {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 15px;
+  font-weight: 400;
+  margin-top: 12px;
+}
+.chk input {
+  width: 20px;
+  min-height: 0;
+}
+/* budget */
+.mnav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.mnav h2 {
+  margin: 0;
+  min-width: 9em;
+  text-align: center;
+}
+.meter {
+  height: 14px;
+  background: var(--line);
+  border-radius: 99px;
+  overflow: hidden;
+  margin: 10px 0 6px;
+}
+.meter > i {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+}
+.meter.over > i {
+  background: var(--acc);
+}
+.bars .br {
+  display: grid;
+  grid-template-columns: 8.5em minmax(0, 1fr) 5.5em;
+  gap: 10px;
+  align-items: center;
+  padding: 5px 0;
+  font-size: 15px;
+}
+.bars .br > .bar {
+  display: block;
+  height: 10px;
+  border-radius: 99px;
+  background: var(--sc, var(--ink));
+}
+.bars .br > span:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 600px) {
+  nav .long {
+    display: none;
+  }
+}
+
+/* header: price-tag logo, wordmark, store chips; a stripe of the four store colours on top */
+header.band {
+  background:
+    linear-gradient(90deg, #2a64c5 0 25%, #8a4b2f 25% 50%, #1f7a4c 50% 75%, #b8770a 75%) top / 100% 6px no-repeat,
+    var(--bg);
+  padding-top: clamp(22px, 3vw, 36px);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.logo {
+  width: clamp(48px, 6vw, 64px);
+  height: clamp(48px, 6vw, 64px);
+  flex: none;
+  filter: drop-shadow(0 3px 0 var(--line));
+}
+.brand h1 {
+  font-size: clamp(36px, 5.5vw, 52px);
+  font-stretch: 125%;
+  letter-spacing: -0.01em;
+  line-height: 0.95;
+}
+.tagline {
+  margin: 4px 0 0;
+  font-size: clamp(16px, 2vw, 19px);
+  font-weight: 600;
+  font-stretch: 110%;
+  color: var(--mut);
+}
+.storechips {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 14px 0 0;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.storechips li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.storechips li[style]::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--sc);
+}
+.storechips .mut {
+  font-weight: 400;
+}
