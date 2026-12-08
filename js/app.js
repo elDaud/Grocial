@@ -181,13 +181,33 @@
         return o;
       });
   }
-  const qopts = (cmp, p) => [
-    ...(String(cmp).startsWith("box") ? QOPTS.box : QOPTS[cmp] || QOPTS.each),
-    ...bagOpts(p),
-  ];
+  // varieties: a labelled price (e.g. "Honeycrisp" at Walmart) can be bought exactly, at that store
+  // option value "var:<store>:<label>"; quantity is in the product's usual unit
+  const baseOpts = (cmp) => (String(cmp).startsWith("box") ? QOPTS.box : QOPTS[cmp] || QOPTS.each);
+  function varOpt(cmp, sid, lab) {
+    const b = baseOpts(cmp).find((o) => o[0] === defU(cmp));
+    return ["var:" + sid + ":" + lab, b[1] + " " + lab, b[2] + " " + lab, b[3], null, sid, lab];
+  }
+  function varOpts(p) {
+    if (!p) return [];
+    const out = [];
+    for (const st of STORES)
+      for (const o of offers(p, st.id)) {
+        if (!o.lab || out.some((x) => x[5] === st.id && x[6] === o.lab)) continue;
+        const best = varOffer(p, st.id, o.lab),
+          v = varOpt(p.unit, st.id, o.lab);
+        v[4] = o.lab + " @ " + rmoney(best.r) + "/" + (UL[p.unit] || "piece") + " (" + st.n + ")";
+        out.push(v);
+      }
+    return out;
+  }
+  const qopts = (cmp, p) => [...baseOpts(cmp), ...bagOpts(p), ...varOpts(p)];
   const defU = (cmp) => (cmp === "box12" ? "box of 12" : cmp === "box18" ? "box of 18" : qopts(cmp)[0][0]);
   const qopt = (cmp, u) =>
     (cmp === "lb" && /^bag:\d*\.?\d+$/.test(u || "") && +u.slice(4) > 0 ? bagOpt(u.slice(4)) : null) ||
+    (/^var:[a-z]+:.+$/.test(u || "")
+      ? varOpt(cmp, u.split(":")[1], u.split(":").slice(2).join(":"))
+      : null) ||
     qopts(cmp).find((o) => o[0] === u) ||
     qopts(cmp).find((o) => o[0] === defU(cmp));
   const qlabel = (cmp, u, q) => {
@@ -234,7 +254,12 @@
         if (!e || !(+e.price > 0) || !(+e.size > 0)) return null;
         const f = factor(p.unit, e.unit);
         if (f == null) return null;
-        return { e, w: +e.size * f, r: (+e.price / (+e.size * f)) * (CMP[p.unit] || CMP.each)[1] };
+        return {
+          e,
+          w: +e.size * f,
+          r: (+e.price / (+e.size * f)) * (CMP[p.unit] || CMP.each)[1],
+          lab: String(e.label || "").trim(),
+        };
       })
       .filter(Boolean);
   }
@@ -245,6 +270,14 @@
   }
   function bestOffer(p, sid) {
     return offers(p, sid).sort((a, b) => a.r - b.r)[0] || null;
+  }
+  // a chosen variety at its store: the cheapest of that store's prices with that label
+  function varOffer(p, sid, lab) {
+    return (
+      offers(p, sid)
+        .filter((o) => o.lab === lab)
+        .sort((a, b) => a.r - b.r)[0] || null
+    );
   }
   // buying a bag: use the store's bag of the same weight; if it has none, its nearest smaller or bigger size (loose counts as 1 lb)
   function bagOffer(p, sid, w) {
@@ -430,6 +463,15 @@
     o.zubaidahFixed = settings.zubaidahFixed !== false;
     return o;
   }
+  // the rate a store charges for one list line: a chosen variety only at its store, a bag by its nearest bag, else the cheapest price
+  function lineRate(p, o, s) {
+    if (o[0].startsWith("var:")) return { r: s === o[5] ? (varOffer(p, s, o[6])?.r ?? null) : null, mw: null };
+    if (o[0].startsWith("bag:")) {
+      const b = bagOffer(p, s, o[3]);
+      return { r: b ? b.r : null, mw: b ? b.w : null };
+    }
+    return { r: rate(p, s), mw: null };
+  }
   // the cost of one list line at every store; the choice of stores is made by GrocialOpt.planStores (js/optimizer.js)
   function optimize() {
     const rows = list.items
@@ -442,13 +484,7 @@
         qty = cleanQty(it.qty),
         at = {};
       for (const s of ids) {
-        let r,
-          mw = null;
-        if (bag) {
-          const b = bagOffer(p, s, o[3]);
-          r = b ? b.r : null;
-          mw = b ? b.w : null;
-        } else r = rate(p, s);
+        const { r, mw } = lineRate(p, o, s);
         if (r == null) continue;
         const ur = (r * o[3]) / (CMP[p.unit] || CMP.each)[1];
         at[s] = {
@@ -716,7 +752,11 @@
     const cmp = p.unit || products.find((x) => x.id === p.id)?.unit;
     u = qopt(cmp, u)[0];
     const ex = list.items.find((i) => i.id === p.id);
-    if (ex) {
+    if (ex && u.startsWith("var:") && ex.u !== u) {
+      // switching to a specific variety: keep the amount, now of that variety
+      ex.qty = cleanQty(((+ex.qty || 0) * qopt(cmp, ex.u)[3]) / qopt(cmp, u)[3] + qty);
+      ex.u = u;
+    } else if (ex) {
       const eu = qopt(cmp, ex.u);
       ex.qty = cleanQty((+ex.qty || 0) + (qty * qopt(cmp, u)[3]) / eu[3]);
     } // same product again: add it in the unit already on the list
@@ -895,7 +935,11 @@
         s.id +
         '">' +
         SIZE[u].map((x) => "<option>" + x[0] + "</option>").join("") +
-        '</select></div></div><div id="mo-' +
+        '</select></div></div><input class="vlab" id="vl-' +
+        s.id +
+        '" placeholder="Variety (optional), e.g. Honeycrisp" aria-label="Variety at ' +
+        s.n +
+        '"><div id="mo-' +
         s.id +
         '"></div><button type="button" class="linkb" data-more="' +
         s.id +
@@ -908,16 +952,17 @@
   function addMoreRow(sid, e) {
     const u = dim($("#funit").value);
     const d = document.createElement("div");
-    d.className = "row mrow";
+    d.className = "mwrap";
     d.innerHTML =
-      '<div><input class="mpr" type="number" min="0" step="0.01" inputmode="decimal" aria-label="Price $" placeholder="Price $"></div><div><input class="msz" type="number" min="0" step="any" value="1" aria-label="Pack size"></div><div><select class="msu" aria-label="Unit">' +
+      '<div class="row mrow"><div><input class="mpr" type="number" min="0" step="0.01" inputmode="decimal" aria-label="Price $" placeholder="Price $"></div><div><input class="msz" type="number" min="0" step="any" value="1" aria-label="Pack size"></div><div><select class="msu" aria-label="Unit">' +
       SIZE[u].map((x) => "<option>" + x[0] + "</option>").join("") +
-      '</select></div><button type="button" class="x nf mrm" aria-label="Remove this size">✕</button>';
+      '</select></div><button type="button" class="x nf mrm" aria-label="Remove this size">✕</button></div><input class="vlab mlb" placeholder="Variety (optional)" aria-label="Variety">';
     $("#mo-" + sid).append(d);
     if (e) {
       d.querySelector(".mpr").value = e.price;
       d.querySelector(".msz").value = e.size;
       if (SIZE[u].some((x) => x[0] === e.unit)) d.querySelector(".msu").value = e.unit;
+      d.querySelector(".mlb").value = e.label || "";
     }
     return d;
   }
@@ -933,12 +978,19 @@
           unit: $("#su-" + s.id).value,
           src: $("#pr-" + s.id).dataset.src || "manual",
           at: new Date().toISOString().slice(0, 10),
+          ...($("#vl-" + s.id).value.trim()
+            ? {
+                label: $("#vl-" + s.id)
+                  .value.trim()
+                  .replace(/\s+/g, " "),
+              }
+            : {}),
         };
       }
     });
     const more = {};
     STORES.forEach((s) => {
-      const rows = [...$("#mo-" + s.id).querySelectorAll(".mrow")]
+      const rows = [...$("#mo-" + s.id).querySelectorAll(".mwrap")]
         .filter((r) => r.querySelector(".mpr").value !== "")
         .map((r) => ({
           price: +r.querySelector(".mpr").value,
@@ -946,6 +998,9 @@
           unit: r.querySelector(".msu").value,
           src: "manual",
           at: new Date().toISOString().slice(0, 10),
+          ...(r.querySelector(".mlb").value.trim()
+            ? { label: r.querySelector(".mlb").value.trim().replace(/\s+/g, " ") }
+            : {}),
         }));
       if (rows.length) more[s.id] = rows;
     });
@@ -967,9 +1022,9 @@
       const r = rate(p, s.id),
         off = meat && s.id !== "zubaidah";
       $("#sb-" + s.id).classList.toggle("off", off);
-      for (const k of ["pr-", "sz-", "su-"]) $("#" + k + s.id).disabled = off;
+      for (const k of ["pr-", "sz-", "su-", "vl-"]) $("#" + k + s.id).disabled = off;
       $("#sb-" + s.id)
-        .querySelectorAll(".mrow input,.mrow select,.mrow button,[data-more]")
+        .querySelectorAll(".mwrap input,.mwrap select,.mwrap button,[data-more]")
         .forEach((x) => (x.disabled = off));
       const src = $("#pr-" + s.id).dataset.src;
       const os = offers(p, s.id);
@@ -989,6 +1044,7 @@
                   " per " +
                   UL[p.unit] +
                   bagTxt(o) +
+                  (o.lab ? ' <span class="mut">· ' + esc(o.lab) + "</span>" : "") +
                   (i === 0 && src === "estimate" ? ' <span class="cat">estimate</span>' : "") +
                   "</div>",
               )
@@ -1026,16 +1082,19 @@
       $("#pr-" + s.id).value,
       $("#sz-" + s.id).value,
       $("#pr-" + s.id).dataset.src,
-      [...$("#mo-" + s.id).querySelectorAll(".mrow")].map((r) => ({
+      [...$("#mo-" + s.id).querySelectorAll(".mwrap")].map((r) => ({
         price: r.querySelector(".mpr").value,
         size: r.querySelector(".msz").value,
+        label: r.querySelector(".mlb").value,
       })),
+      $("#vl-" + s.id).value,
     ]);
     buildStoreForms();
     STORES.forEach((s, i) => {
       $("#pr-" + s.id).value = keep[i][0];
       $("#sz-" + s.id).value = keep[i][1];
       if (keep[i][2]) $("#pr-" + s.id).dataset.src = keep[i][2];
+      $("#vl-" + s.id).value = keep[i][4];
       keep[i][3].forEach((e) => addMoreRow(s.id, e));
     });
     updRates();
@@ -1117,7 +1176,7 @@
     }
     const rm = e.target.closest(".mrm");
     if (rm) {
-      rm.closest(".mrow").remove();
+      rm.closest(".mwrap").remove();
       updRates();
     }
   });
@@ -1157,6 +1216,7 @@
         $("#sz-" + s.id).value = e.size;
         $("#su-" + s.id).value = e.unit;
         $("#pr-" + s.id).dataset.src = e.src || "manual";
+        $("#vl-" + s.id).value = e.label || "";
       }
       (Array.isArray(p.more?.[s.id]) ? p.more[s.id] : []).forEach((m) => addMoreRow(s.id, m));
     });
@@ -1349,7 +1409,8 @@
                 " " +
                 esc(e.unit) +
                 (e.src === "estimate" ? " · estimate" : e.src === "web" ? " · from website" : "") +
-                (n > 1 ? " · " + n + " sizes" : "") +
+                (bo.lab ? " · " + esc(bo.lab) : "") +
+                (n > 1 ? " · " + n + " prices" : "") +
                 "</span></td>"
               );
             }).join("") +

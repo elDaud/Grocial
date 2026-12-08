@@ -646,7 +646,8 @@ nav a {
 /* header: price-tag logo, wordmark, store chips; a stripe of the four store colours on top */
 header.band {
   background:
-    linear-gradient(90deg, #2a64c5 0 25%, #8a4b2f 25% 50%, #1f7a4c 50% 75%, #b8770a 75%) top / 100% 6px no-repeat,
+    linear-gradient(90deg, #2a64c5 0 25%, #8a4b2f 25% 50%, #1f7a4c 50% 75%, #b8770a 75%) top / 100% 6px
+      no-repeat,
     var(--bg);
   padding-top: clamp(22px, 3vw, 36px);
 }
@@ -749,4 +750,15 @@ header.band {
 }
 .setcard input[type="range"]:disabled {
   opacity: 0.35;
+}
+
+/* variety label under each price row */
+.vlab {
+  margin-top: 6px;
+  min-height: 38px;
+  font-size: 15px;
+}
+.mwrap + .mwrap,
+.mwrap {
+  margin-top: 8px;
 }
