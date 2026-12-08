@@ -22,6 +22,7 @@ Grocial is a grocery cost optimizer. It compares prices across Walmart, Wegmans,
 - **Bags:** a store can sell a product in several sizes (e.g. 2 lb and 5 lb bags of oranges).
   - You can buy by the bag.
   - Each store is priced by its bag of the same weight. If it has none, its nearest smaller or bigger bag is used.
+- **Varieties:** give any price a variety label (e.g. Gala or Honeycrisp at Walmart). In the shopping list you can then pick that exact variety, and it's bought at that store at that price.
 - **Add a product:**
   - Enter a name, and the category and compare-by unit are filled in (Milk gives Dairy and per gallon).
   - Enter each store's price and pack size. The rate per lb, piece, gallon or egg box is worked out for you.
@@ -64,7 +65,7 @@ There is no build step and there are no dependencies.
 
 ## Testing
 
-`tests/regression.test.js` is a small suite of precise cases (40) for the behaviour that matters most:
+`tests/regression.test.js` is a small suite of precise cases (42) for the behaviour that matters most:
 - unit conversion and totals
 - the halal rule
 - auto-detect
@@ -75,6 +76,7 @@ There is no build step and there are no dependencies.
 - the in-store checklist
 - the budget
 - the price list
+- varieties
 - trip settings
 - storage and bad data
 - layout
@@ -83,7 +85,7 @@ Each case checks exact numbers or exact state. Run it after every change:
 
 ```
 node tests/regression.test.js            # everything, about 2 minutes
-node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [settings] [storage] [ui]
+node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui]
 node tests/optimizer.test.js             # the store-choice rules (planStores), under a second
 ```
 
@@ -93,7 +95,7 @@ It needs Node and Playwright with Chromium. Add one precise case for each new bu
 
 - **`products/{id}`** stores `{ name, category, unit, prices, more?, updated }`.
   - `unit` is the compare-by unit: `lb`, `each`, `gal`, `box12` or `box18`.
-  - `prices` is `{ walmart|wegmans|zubaidah|alaqsa: { price, size, unit, src, at } }`.
+  - `prices` is `{ walmart|wegmans|zubaidah|alaqsa: { price, size, unit, src, at, label? } }`.
   - `src` is `manual`, `estimate` or `web`.
   - `more` is optional, `{ store: [ { price, size, unit, src, at } ] }`, and holds a store's extra sizes.
 - **`state/list`** stores `{ items: [{ id, qty, u? }] }`.

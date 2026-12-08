@@ -2,7 +2,7 @@
 // Each case checks exact numbers or exact state, and most guard a bug that was found and fixed.
 // Run from the repo root (Node + the preinstalled Playwright/Chromium):
 //   node tests/regression.test.js            # everything (about 2 minutes)
-//   node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [settings] [storage] [ui]
+//   node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui]
 // Add one precise case for every new bug you fix; prefer extending a table-driven case over adding a new test.
 const { open, P, stored, text, test, run, eq, ok } = require('./harness');
 
@@ -387,6 +387,38 @@ test('[table] delete needs two clicks, also after the table re-renders, and remo
     const s = await stored(page);
     eq([s.products.length, s.list.items], [2, []]);
   }, { hash: '#prices' }));
+
+// =====================================================================
+// [variety] a labelled price (e.g. Honeycrisp at Walmart) can be bought exactly, at that store
+// =====================================================================
+test('[variety] the form saves a label for the main price and each extra price; the price list shows it', () => withPage({}, async page => {
+  await page.fill('#fname', 'Apples'); await page.selectOption('#funit', 'lb');
+  await page.fill('#pr-walmart', '1.99'); await page.fill('#vl-walmart', '  Gala ');
+  await page.click('[data-more="walmart"]');
+  await page.fill('#mo-walmart .mpr', '2.49'); await page.fill('#mo-walmart .mlb', 'Honey   crisp');
+  await page.click('#save');
+  const p = (await stored(page)).products[0];
+  eq([p.prices.walmart.label, p.more.walmart.map(m => [m.price, m.label])], ['Gala', [[2.49, 'Honey crisp']]]);
+  await prices(page);
+  ok((await text(page, '#ptable')).includes('Gala · 2 prices'), await text(page, '#ptable'));
+}));
+
+test('[variety] buying a variety uses that store and price only, together with the trip rules', () => {
+  const apples = withMore(P('a', 'Apples', 'Fruits', 'lb', { walmart: [1.99, 1, 'lb'], wegmans: [1.49, 1, 'lb'] }), { walmart: [[2.49, 1, 'lb']] });
+  apples.prices.walmart.label = 'Gala'; apples.more.walmart[0].label = 'Honeycrisp';
+  const milk = P('m', 'Milk', 'Dairy', 'gal', { walmart: [4, 1, 'gal'], wegmans: [3, 1, 'gal'] });
+  return withPage({ settings: {}, products: [apples, milk], list: { items: [{ id: 'm', qty: 2 }, { id: 'a', qty: 2, u: 'var:walmart:Honeycrisp' }] } }, async page => {
+    // Honeycrisp is only at Walmart, so Walmart is needed. Wegmans would save $2 on milk: under the default rules
+    // ($6 basket < $25, $2 < $5 savings) the milk joins Walmart; with no rules it splits
+    let r = await receipts(page);
+    eq(r.stores, { Walmart: ['2 gal @ $4.00 = $8.00', '2 lb Honeycrisp @ $2.49 = $4.98'] });
+    await page.click('#tripSettings summary');
+    for (const k of ['minBasket', 'minSave', 'trip']) await page.uncheck('#u-' + k);
+    r = await receipts(page);
+    eq(r.stores, { Walmart: ['2 lb Honeycrisp @ $2.49 = $4.98'], Wegmans: ['2 gal @ $3.00 = $6.00'] });
+    ok((await page.$$eval('#slist select option', os => os.map(o => o.textContent))).some(t => t.startsWith('Honeycrisp @ $2.49/lb (Walmart)')));
+  });
+});
 
 // =====================================================================
 // [settings] store rules: the optimizer itself is unit-tested in tests/optimizer.test.js; these check the wiring
