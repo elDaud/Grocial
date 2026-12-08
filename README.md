@@ -28,7 +28,8 @@ Grocial is a grocery cost optimizer. It compares prices across Walmart, Wegmans,
   - Enter each store's price and pack size. The rate per lb, piece, gallon or egg box is worked out for you.
 - **Saved lists:** save the current list by name (such as "Weekly staples"), then Load it to replace your list or "+ Add" it to what's there.
 - **In store:** the plan as a big-text checklist, one card per store, to tick off while shopping. Ticks survive a reload.
-  - When you're done, enter what you paid at each store and log it to the budget. Each trip is split by category in proportion to the plan.
+  - Sale prices: tap an item's price and type what you paid, or tap "% off today?" on a store for a store-wide discount. Store totals, "In cart" and "saved $X" update. Sale prices only affect today's trip and budget, never the regular price list, and they clear once the trip is logged.
+  - When you're done, "Paid at" starts on the ticked items at each store (a store with nothing ticked starts empty, so it isn't logged). Log it to the budget; each trip is split by category in proportion to what you paid.
 - **Budget:** set a monthly budget and see:
   - what you've spent and what's left, as an amount per day
   - spending by store and by category

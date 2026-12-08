@@ -48,6 +48,9 @@
   const CMP = { lb: ["lb", 1], each: ["each", 1], box12: ["each", 12], box18: ["each", 18], gal: ["gal", 1] };
   const dim = (u) => (CMP[u] || CMP.each)[0];
   const UL = { lb: "lb", each: "piece", gal: "gal", box12: "box of 12", box18: "box of 18" };
+  // the pack unit a store's price starts on: the compare-by unit itself (a dozen for a box of 12), so a
+  // $2.97 box of eggs isn't read as $2.97 a single egg
+  const natU = (cmp) => (cmp === "box12" ? "dozen" : cmp === "box18" ? "box of 18" : SIZE[dim(cmp)][0][0]);
   // keyword -> [category, compare-by]; first match wins, so longer/more specific words come first
   // Fish and seafood are in Meats but are halal from any store, so they skip the Zubaidah-only rule
   const FISH =
@@ -241,7 +244,7 @@
     editId = null,
     catF = "All",
     saved = { lists: [] }, // saved shopping lists
-    shop = { checked: {} }, // in-store ticks, by product id
+    shop = { checked: {}, paid: {}, off: {} }, // in-store ticks and day-of sale prices (paid: line total by product id, off: % by store id); never touch the price list
     budget = { monthly: 0, trips: [] }; // monthly budget and logged trips
   const meatOnly = (p) => p.category === "Meats" && !isFish(p.name);
   // unknown size unit -> null, so a typo like "ounce" is treated as unpriced instead of silently as 1 lb
@@ -346,13 +349,22 @@
     };
   }
   function cleanShop(d) {
-    const c = d?.checked && typeof d.checked === "object" ? d.checked : {};
+    const obj = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : {});
+    const c = obj(d?.checked);
+    const nums = (x, max) =>
+      Object.fromEntries(
+        Object.entries(obj(x))
+          .filter(([, v]) => typeof v === "number" && isFinite(v) && v >= 0 && v <= max)
+          .map(([k, v]) => [k, Math.round(v * 100) / 100]),
+      );
     return {
       checked: Object.fromEntries(
         Object.keys(c)
           .filter((k) => c[k] === true)
           .map((k) => [k, true]),
       ),
+      paid: nums(d?.paid, 1e5),
+      off: Object.fromEntries(Object.entries(nums(d?.off, 100)).filter(([k, v]) => v > 0 && STORES.some((s) => s.id === k))),
     };
   }
   function cleanBudget(d) {
@@ -911,6 +923,10 @@
 
   // ---------- product form ----------
   $("#fcat").innerHTML = CATS.map((c) => "<option>" + c + "</option>").join("");
+  const sizeOpts = () => {
+    const cmp = $("#funit").value;
+    return SIZE[dim(cmp)].map((x) => "<option" + (x[0] === natU(cmp) ? " selected" : "") + ">" + x[0] + "</option>").join("");
+  };
   function buildStoreForms() {
     const u = dim($("#funit").value);
     $("#sforms").innerHTML = STORES.map(
@@ -934,7 +950,7 @@
         '">Unit</label><select id="su-' +
         s.id +
         '">' +
-        SIZE[u].map((x) => "<option>" + x[0] + "</option>").join("") +
+        sizeOpts() +
         '</select></div></div><input class="vlab" id="vl-' +
         s.id +
         '" placeholder="Variety (optional), e.g. Honeycrisp" aria-label="Variety at ' +
@@ -955,7 +971,7 @@
     d.className = "mwrap";
     d.innerHTML =
       '<div class="row mrow"><div><input class="mpr" type="number" min="0" step="0.01" inputmode="decimal" aria-label="Price $" placeholder="Price $"></div><div><input class="msz" type="number" min="0" step="any" value="1" aria-label="Pack size"></div><div><select class="msu" aria-label="Unit">' +
-      SIZE[u].map((x) => "<option>" + x[0] + "</option>").join("") +
+      sizeOpts() +
       '</select></div><button type="button" class="x nf mrm" aria-label="Remove this size">✕</button></div><input class="vlab mlb" placeholder="Variety (optional)" aria-label="Variety">';
     $("#mo-" + sid).append(d);
     if (e) {
@@ -1053,6 +1069,19 @@
             ? '<span class="mut">Not used (halal)</span>'
             : '<span class="mut">No price</span>';
     });
+    // flag a rate that's probably a unit mistake: egg boxes priced per single egg, or 4x+ another store
+    const rs = STORES.map((s) => (meat && s.id !== "zubaidah" ? null : rate(p, s.id)));
+    const lo = Math.min(...rs.filter((r) => r > 0));
+    STORES.forEach((s, i) => {
+      const r = rs[i];
+      if (!(r > 0)) return;
+      let w = "";
+      const box = p.unit === "box12" || p.unit === "box18";
+      if (box && $("#su-" + s.id).value === "each" && (+$("#sz-" + s.id).value || 1) < 6)
+        w = "That's " + money(r) + " a " + UL[p.unit] + ", priced as single eggs. If the price is for a box, set Unit to " + natU(p.unit) + ".";
+      else if (r >= 4 * lo) w = "This is " + Math.floor(r / lo) + "x the cheapest store. Check the pack size and unit.";
+      if (w) $("#rt-" + s.id).insertAdjacentHTML("beforeend", '<div class="warn">' + esc(w) + "</div>");
+    });
   }
   function updLook() {
     const n = $("#fname").value.trim();
@@ -1071,9 +1100,16 @@
   let curDim = "lb",
     touched = { c: false, u: false },
     autoSet = false;
+  let curCmp = "lb";
   $("#funit").onchange = (e) => {
     if (e && e.isTrusted) touched.u = true;
+    const was = curCmp;
+    curCmp = $("#funit").value;
     if (dim($("#funit").value) === curDim) {
+      // same kind of unit (piece to box of 12): move each store still on the old default to the new one
+      document.querySelectorAll("#sforms select").forEach((x) => {
+        if (x.value === natU(was)) x.value = natU(curCmp);
+      });
       updRates();
       return;
     }
@@ -1194,6 +1230,7 @@
     $("#fcat").value = "Dairy";
     $("#funit").value = "lb";
     curDim = "lb";
+    curCmp = "lb";
     buildStoreForms();
     updLook();
     $("#formTitle").textContent = "Add a product to the price list";
@@ -1208,6 +1245,7 @@
     $("#fcat").value = p.category;
     $("#funit").value = p.unit;
     curDim = dim(p.unit);
+    curCmp = p.unit;
     buildStoreForms();
     STORES.forEach((s) => {
       const e = p.prices?.[s.id];
@@ -1564,7 +1602,13 @@
   });
 
   // ---------- in-store mode ----------
-  // the current plan as a checklist, one card per store, ticks saved so a reload in the store keeps them
+  // the current plan as a checklist, one card per store, ticks saved so a reload in the store keeps them.
+  // Day-of sale prices live in shop.paid (what you paid for a line) and shop.off (a store-wide % off today).
+  // They change the in-store totals and what's logged to the budget, never the regular price list.
+  const r2 = (n) => Math.round(n * 100) / 100;
+  // what a planned line costs today: the price you typed, else the plan's cost less the store's % off
+  const paidCost = (l) => (l.p.id in shop.paid ? shop.paid[l.p.id] : r2(l.cost * (1 - (shop.off[l.s] || 0) / 100)));
+  let editing = null; // product id whose price editor is open, or "off:<store>" for a store's % off
   function renderShop() {
     const { rows, best } = optimize();
     const lines = best ? best.lines.filter(Boolean) : [];
@@ -1585,40 +1629,107 @@
       " of " +
       plural(rows.length, "item") +
       " in your cart" +
-      (done === rows.length ? ". All done!" : ".");
-    const tick = (p, sub, price) => {
+      (done === rows.length ? ". All done!" : ". Tap a price to enter a sale price.");
+    const sum = (ls, f) => r2(ls.reduce((a, l) => a + f(l), 0));
+    const tick = (p, sub, l) => {
       const on = !!shop.checked[p.id];
-      return (
-        '<label class="tick' +
+      let price = "";
+      if (l) {
+        const now = paidCost(l),
+          sale = now < l.cost - 0.004 || p.id in shop.paid;
+        price =
+          '<button type="button" class="tp' +
+          (sale ? " sale" : "") +
+          '" data-edit="' +
+          esc(p.id) +
+          '" aria-label="Price paid for ' +
+          esc(p.name) +
+          ": " +
+          money(now) +
+          '">' +
+          (sale && Math.abs(now - l.cost) > 0.004 ? "<s>" + money(l.cost) + "</s> " : "") +
+          money(now) +
+          "</button>";
+      }
+      let h =
+        '<div class="tick' +
         (on ? " done" : "") +
-        '"><input type="checkbox" data-tick="' +
+        '"><input type="checkbox" id="tk-' +
+        esc(p.id) +
+        '" data-tick="' +
         esc(p.id) +
         '"' +
         (on ? " checked" : "") +
-        '><span class="tn">' +
+        '><label class="tn" for="tk-' +
+        esc(p.id) +
+        '">' +
         esc(p.name) +
-        '</span><span class="tp">' +
+        "</label>" +
         price +
-        '</span><span class="tq">' +
+        '<label class="tq" for="tk-' +
+        esc(p.id) +
+        '">' +
         sub +
-        "</span></label>"
-      );
+        "</label></div>";
+      if (l && editing === p.id)
+        h +=
+          '<div class="ped"><label for="ped-in">Paid for ' +
+          sub +
+          ' $</label><div class="row"><input id="ped-in" type="number" min="0" step="0.01" inputmode="decimal" value="' +
+          paidCost(l).toFixed(2) +
+          '"><button type="button" class="pri nf" data-psave="' +
+          esc(p.id) +
+          '">Save</button>' +
+          (p.id in shop.paid
+            ? '<button type="button" class="ghost nf" data-pclear="' + esc(p.id) + '">Regular price</button>'
+            : "") +
+          '<button type="button" class="ghost nf" data-pcancel>Cancel</button></div><p class="mut sm">Regular price ' +
+          money(l.cost) +
+          ". Only today's trip changes; your price list stays the same.</p></div>";
+      return h;
     };
     let h = STORES.filter((s) => by[s.id])
       .map((s) => {
         const ls = by[s.id],
-          t = Math.round(ls.reduce((a, l) => a + l.cost, 0) * 100) / 100;
+          planned = sum(ls, (l) => l.cost),
+          now = sum(ls, paidCost),
+          cart = sum(
+            ls.filter((l) => shop.checked[l.p.id]),
+            paidCost,
+          ),
+          off = shop.off[s.id] || 0,
+          saved = r2(planned - now);
+        const offEd =
+          editing === "off:" + s.id
+            ? '<div class="ped"><label for="off-in">% off everything at ' +
+              esc(s.n) +
+              ' today</label><div class="row"><input id="off-in" type="number" min="0" max="100" step="1" inputmode="decimal" value="' +
+              (off || "") +
+              '"><button type="button" class="pri nf" data-osave="' +
+              s.id +
+              '">Save</button>' +
+              (off ? '<button type="button" class="ghost nf" data-oclear="' + s.id + '">No discount</button>' : "") +
+              '<button type="button" class="ghost nf" data-pcancel>Cancel</button></div><p class="mut sm">Items with a price you typed keep that price.</p></div>'
+            : "";
         return (
           '<div class="shop" style="--sc:' +
           s.c +
           '"><h2><span>' +
           esc(s.n) +
           '</span><span class="num">' +
-          money(t) +
-          "</span></h2>" +
-          ls
-            .map((l) => tick(l.p, fmtQty(l.qty) + " " + esc(qlabel(l.p.unit, l.u, l.qty)), money(l.cost)))
-            .join("") +
+          money(now) +
+          '</span></h2><div class="ssum"><span>In cart ' +
+          money(cart) +
+          (saved > 0.004 ? ' · <strong class="saved">saved ' + money(saved) + "</strong>" : "") +
+          '</span><button type="button" class="chip' +
+          (off ? " on" : "") +
+          '" data-off="' +
+          s.id +
+          '">' +
+          (off ? off + "% off today" : "% off today?") +
+          "</button></div>" +
+          offEd +
+          ls.map((l) => tick(l.p, fmtQty(l.qty) + " " + esc(qlabel(l.p.unit, l.u, l.qty)), l)).join("") +
           "</div>"
         );
       })
@@ -1627,19 +1738,21 @@
       h +=
         '<div class="shop" style="--sc:var(--mut)"><h2><span>No price yet</span></h2>' +
         unpriced
-          .map((r) =>
-            tick(r.p, fmtQty(cleanQty(r.it.qty)) + " " + esc(qlabel(r.p.unit, r.it.u, r.it.qty)), ""),
-          )
+          .map((r) => tick(r.p, fmtQty(cleanQty(r.it.qty)) + " " + esc(qlabel(r.p.unit, r.it.u, r.it.qty))))
           .join("") +
         "</div>";
     $("#shopOut").innerHTML = h;
-    // what was paid at each store, prefilled with the plan's subtotal (kept if already typed)
+    const ed = $("#ped-in") || $("#off-in");
+    if (ed) (ed.focus(), ed.select());
+    // what was paid at each store, prefilled with the ticked items there at today's prices (kept if typed).
+    // A store with nothing ticked starts empty, so a store you skipped isn't logged; its total is the placeholder.
     const keep = Object.fromEntries(
-      [...$("#paidRow").querySelectorAll("input")].map((i) => [i.dataset.paid, i.value]),
+      [...$("#paidRow").querySelectorAll("input[data-typed]")].map((i) => [i.dataset.paid, i.value]),
     );
     $("#paidRow").innerHTML = STORES.filter((s) => by[s.id])
       .map((s) => {
-        const t = Math.round(by[s.id].reduce((a, l) => a + l.cost, 0) * 100) / 100;
+        const t = sum(by[s.id], paidCost),
+          got = by[s.id].filter((l) => shop.checked[l.p.id]);
         return (
           '<div><label for="paid-' +
           s.id +
@@ -1649,8 +1762,12 @@
           s.id +
           '" data-paid="' +
           s.id +
-          '" type="number" min="0" step="0.01" inputmode="decimal" value="' +
-          esc(keep[s.id] ?? t.toFixed(2)) +
+          '" type="number" min="0" step="0.01" inputmode="decimal" placeholder="' +
+          t.toFixed(2) +
+          '"' +
+          (s.id in keep ? " data-typed" : "") +
+          ' value="' +
+          esc(keep[s.id] ?? (got.length ? sum(got, paidCost).toFixed(2) : "")) +
           '"></div>'
         );
       })
@@ -1664,6 +1781,45 @@
     saveState("shop");
     renderShop();
   });
+  const savePaid = (id) => {
+    const v = $("#ped-in").value.trim();
+    if (v === "" || !(+v >= 0)) return void $("#ped-in").focus();
+    shop.paid[id] = r2(+v);
+    shop.checked[id] = true; // you've just picked it up
+    editing = null;
+    saveState("shop");
+    renderShop();
+  };
+  const saveOff = (sid) => {
+    const v = +$("#off-in").value || 0;
+    if (v < 0 || v > 100) return void $("#off-in").focus();
+    if (v > 0) shop.off[sid] = r2(v);
+    else delete shop.off[sid];
+    editing = null;
+    saveState("shop");
+    renderShop();
+  };
+  $("#shopOut").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const d = b.dataset;
+    if (d.edit) editing = editing === d.edit ? null : d.edit;
+    else if (d.off) editing = editing === "off:" + d.off ? null : "off:" + d.off;
+    else if (d.psave) return savePaid(d.psave);
+    else if (d.osave) return saveOff(d.osave);
+    else if (d.pclear) (delete shop.paid[d.pclear], (editing = null), saveState("shop"));
+    else if (d.oclear) (delete shop.off[d.oclear], (editing = null), saveState("shop"));
+    else if ("pcancel" in d) editing = null;
+    else return;
+    renderShop();
+  });
+  $("#shopOut").addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && editing) return void ((editing = null), renderShop());
+    if (e.key !== "Enter") return;
+    if (e.target.id === "ped-in") savePaid(editing);
+    else if (e.target.id === "off-in") saveOff(editing.slice(4));
+  });
+  $("#paidRow").addEventListener("input", (e) => (e.target.dataset.typed = ""));
   $("#shopReset").onclick = () => {
     shop.checked = {};
     saveState("shop");
@@ -1679,13 +1835,13 @@
       const amount = Math.round((+inp.value || 0) * 100) / 100;
       if (!(amount > 0)) continue;
       const ls = lines.filter((l) => l.s === inp.dataset.paid),
-        planned = ls.reduce((a, l) => a + l.cost, 0) || 1;
+        planned = ls.reduce((a, l) => a + paidCost(l), 0) || 1;
       // split what was paid across categories in proportion to the plan
       const cats = {};
       ls.forEach(
         (l) =>
           (cats[l.p.category] =
-            Math.round(((cats[l.p.category] || 0) + (l.cost / planned) * amount) * 100) / 100),
+            Math.round(((cats[l.p.category] || 0) + (paidCost(l) / planned) * amount) * 100) / 100),
       );
       added.push({
         id: uid("t"),
@@ -1699,7 +1855,8 @@
     if (!added.length) return void (m.textContent = "Enter what you paid at a store first.");
     budget.trips.push(...added);
     saveState("budget");
-    shop.checked = {};
+    const saved = r2(lines.filter((l) => added.some((t) => t.store === l.s)).reduce((a, l) => a + l.cost - paidCost(l), 0));
+    shop = { checked: {}, paid: {}, off: {} };
     saveState("shop");
     if ($("#finClear").checked) {
       list.items = [];
@@ -1710,7 +1867,13 @@
     renderShop();
     renderBudget();
     const total = added.reduce((a, t) => a + t.amount, 0);
-    m.textContent = "Logged " + money(total) + " to your " + monthName(date.slice(0, 7)) + " budget.";
+    m.textContent =
+      "Logged " +
+      money(total) +
+      " to your " +
+      monthName(date.slice(0, 7)) +
+      " budget." +
+      (saved > 0.004 ? " Sale prices saved you " + money(saved) + "." : "");
   };
 
   // ---------- budget ----------
