@@ -165,6 +165,22 @@ test('[form] typing a new item in the shopping list while editing does not overw
     eq(await page.inputValue('#pqty'), '1', 'qty box reset');
   }));
 
+test('[form] egg boxes start each store on a dozen, and a price per single egg is flagged', () => withPage({}, async page => {
+  // shopper review bug A: Unit started on "each", so a $2.97 box became $35.64
+  await page.fill('#fname', 'Eggs dozen');
+  eq(await page.inputValue('#funit'), 'box12');
+  eq(await page.$$eval('#sforms select', e => [...new Set(e.map(x => x.value))]), ['dozen']);
+  await page.fill('#pr-walmart', '2.97'); await page.dispatchEvent('#pr-walmart', 'input');
+  eq(await text(page, '#rt-walmart'), '$2.97 per box of 12');
+  await page.selectOption('#su-walmart', 'each');
+  ok((await text(page, '#rt-walmart')).includes('priced as single eggs. If the price is for a box, set Unit to dozen.'), await text(page, '#rt-walmart'));
+  await page.selectOption('#su-walmart', 'dozen');
+  await page.fill('#pr-wegmans', '13'); await page.dispatchEvent('#pr-wegmans', 'input');
+  ok((await text(page, '#rt-wegmans')).includes('This is 4x the cheapest store.'), await text(page, '#rt-wegmans'));
+  await page.selectOption('#funit', 'box18');   // switching box sizes moves stores still on the old default
+  eq(await page.$$eval('#sforms select', e => [...new Set(e.map(x => x.value))]), ['box of 18']);
+}));
+
 test('[form] meat locks the other stores; fish keeps every store open', () => withPage({}, async page => {
   await page.fill('#fname', 'Chicken breasts');
   ok(await page.isVisible('#meatNote') && await page.isDisabled('#pr-walmart') && !(await page.isDisabled('#pr-zubaidah')));
@@ -313,11 +329,23 @@ test('[shop] the checklist follows the plan, one card per store, with qty, unit 
     await page.click('#shopReset'); eq((await stored(page)).shop.checked, {});
   }, { hash: '#shop' }));
 
+test('[shop] Paid at starts on the ticked items at each store; a store with nothing ticked starts empty', () => withPage(
+  { products: TRIP, list: TRIP_LIST }, async page => {
+    const paid = () => page.$$eval('#paidRow input', e => e.map(i => [i.dataset.paid, i.value, i.placeholder]));
+    eq(await paid(), [['walmart', '', '3.50'], ['zubaidah', '', '9.00'], ['alaqsa', '', '5.98']]);
+    await page.click('[data-tick="milk"]');
+    eq(await paid(), [['walmart', '3.50', '3.50'], ['zubaidah', '', '9.00'], ['alaqsa', '', '5.98']]);
+    await page.fill('#paid-walmart', '3.25');       // a typed amount survives more ticks
+    await page.click('[data-tick="egg"]');
+    eq(await paid(), [['walmart', '3.25', '3.50'], ['zubaidah', '', '9.00'], ['alaqsa', '5.98', '5.98']]);
+    await page.click('#finLog');                    // shopper review bug C: Zubaidah was skipped, so it isn't logged
+    eq((await stored(page)).budget.trips.map(t => [t.store, t.amount]), [['walmart', 3.25], ['alaqsa', 5.98]]);
+  }, { hash: '#shop' }));
+
 test('[shop] Log to budget saves one trip per store with what was paid, split by category, then clears ticks and the list', () => withPage(
   { products: TRIP, list: TRIP_LIST }, async page => {
-    await page.click('[data-tick="egg"]');
+    await page.click('[data-tick="egg"]'); await page.click('[data-tick="chk"]');
     await page.fill('#paid-alaqsa', '6.50');        // paid more than planned
-    await page.fill('#paid-walmart', '0');           // skipped Walmart
     await page.click('#finLog');
     const s = await stored(page);
     eq(s.budget.trips.map(t => [t.store, t.amount, t.cats]), [['zubaidah', 9, { Meats: 9 }], ['alaqsa', 6.5, { Dairy: 6.5 }]]);

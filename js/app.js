@@ -48,6 +48,9 @@
   const CMP = { lb: ["lb", 1], each: ["each", 1], box12: ["each", 12], box18: ["each", 18], gal: ["gal", 1] };
   const dim = (u) => (CMP[u] || CMP.each)[0];
   const UL = { lb: "lb", each: "piece", gal: "gal", box12: "box of 12", box18: "box of 18" };
+  // the pack unit a store's price starts on: the compare-by unit itself (a dozen for a box of 12), so a
+  // $2.97 box of eggs isn't read as $2.97 a single egg
+  const natU = (cmp) => (cmp === "box12" ? "dozen" : cmp === "box18" ? "box of 18" : SIZE[dim(cmp)][0][0]);
   // keyword -> [category, compare-by]; first match wins, so longer/more specific words come first
   // Fish and seafood are in Meats but are halal from any store, so they skip the Zubaidah-only rule
   const FISH =
@@ -911,6 +914,10 @@
 
   // ---------- product form ----------
   $("#fcat").innerHTML = CATS.map((c) => "<option>" + c + "</option>").join("");
+  const sizeOpts = () => {
+    const cmp = $("#funit").value;
+    return SIZE[dim(cmp)].map((x) => "<option" + (x[0] === natU(cmp) ? " selected" : "") + ">" + x[0] + "</option>").join("");
+  };
   function buildStoreForms() {
     const u = dim($("#funit").value);
     $("#sforms").innerHTML = STORES.map(
@@ -934,7 +941,7 @@
         '">Unit</label><select id="su-' +
         s.id +
         '">' +
-        SIZE[u].map((x) => "<option>" + x[0] + "</option>").join("") +
+        sizeOpts() +
         '</select></div></div><input class="vlab" id="vl-' +
         s.id +
         '" placeholder="Variety (optional), e.g. Honeycrisp" aria-label="Variety at ' +
@@ -955,7 +962,7 @@
     d.className = "mwrap";
     d.innerHTML =
       '<div class="row mrow"><div><input class="mpr" type="number" min="0" step="0.01" inputmode="decimal" aria-label="Price $" placeholder="Price $"></div><div><input class="msz" type="number" min="0" step="any" value="1" aria-label="Pack size"></div><div><select class="msu" aria-label="Unit">' +
-      SIZE[u].map((x) => "<option>" + x[0] + "</option>").join("") +
+      sizeOpts() +
       '</select></div><button type="button" class="x nf mrm" aria-label="Remove this size">✕</button></div><input class="vlab mlb" placeholder="Variety (optional)" aria-label="Variety">';
     $("#mo-" + sid).append(d);
     if (e) {
@@ -1053,6 +1060,19 @@
             ? '<span class="mut">Not used (halal)</span>'
             : '<span class="mut">No price</span>';
     });
+    // flag a rate that's probably a unit mistake: egg boxes priced per single egg, or 4x+ another store
+    const rs = STORES.map((s) => (meat && s.id !== "zubaidah" ? null : rate(p, s.id)));
+    const lo = Math.min(...rs.filter((r) => r > 0));
+    STORES.forEach((s, i) => {
+      const r = rs[i];
+      if (!(r > 0)) return;
+      let w = "";
+      const box = p.unit === "box12" || p.unit === "box18";
+      if (box && $("#su-" + s.id).value === "each" && (+$("#sz-" + s.id).value || 1) < 6)
+        w = "That's " + money(r) + " a " + UL[p.unit] + ", priced as single eggs. If the price is for a box, set Unit to " + natU(p.unit) + ".";
+      else if (r >= 4 * lo) w = "This is " + Math.floor(r / lo) + "x the cheapest store. Check the pack size and unit.";
+      if (w) $("#rt-" + s.id).insertAdjacentHTML("beforeend", '<div class="warn">' + esc(w) + "</div>");
+    });
   }
   function updLook() {
     const n = $("#fname").value.trim();
@@ -1071,9 +1091,16 @@
   let curDim = "lb",
     touched = { c: false, u: false },
     autoSet = false;
+  let curCmp = "lb";
   $("#funit").onchange = (e) => {
     if (e && e.isTrusted) touched.u = true;
+    const was = curCmp;
+    curCmp = $("#funit").value;
     if (dim($("#funit").value) === curDim) {
+      // same kind of unit (piece to box of 12): move each store still on the old default to the new one
+      document.querySelectorAll("#sforms select").forEach((x) => {
+        if (x.value === natU(was)) x.value = natU(curCmp);
+      });
       updRates();
       return;
     }
@@ -1194,6 +1221,7 @@
     $("#fcat").value = "Dairy";
     $("#funit").value = "lb";
     curDim = "lb";
+    curCmp = "lb";
     buildStoreForms();
     updLook();
     $("#formTitle").textContent = "Add a product to the price list";
@@ -1208,6 +1236,7 @@
     $("#fcat").value = p.category;
     $("#funit").value = p.unit;
     curDim = dim(p.unit);
+    curCmp = p.unit;
     buildStoreForms();
     STORES.forEach((s) => {
       const e = p.prices?.[s.id];
@@ -1633,13 +1662,16 @@
           .join("") +
         "</div>";
     $("#shopOut").innerHTML = h;
-    // what was paid at each store, prefilled with the plan's subtotal (kept if already typed)
+    // what was paid at each store, prefilled with the ticked items there (kept if typed). A store with
+    // nothing ticked starts empty, so a store you skipped isn't logged; its planned total is the placeholder.
     const keep = Object.fromEntries(
-      [...$("#paidRow").querySelectorAll("input")].map((i) => [i.dataset.paid, i.value]),
+      [...$("#paidRow").querySelectorAll("input[data-typed]")].map((i) => [i.dataset.paid, i.value]),
     );
+    const sum = (ls) => Math.round(ls.reduce((a, l) => a + l.cost, 0) * 100) / 100;
     $("#paidRow").innerHTML = STORES.filter((s) => by[s.id])
       .map((s) => {
-        const t = Math.round(by[s.id].reduce((a, l) => a + l.cost, 0) * 100) / 100;
+        const t = sum(by[s.id]),
+          got = by[s.id].filter((l) => shop.checked[l.p.id]);
         return (
           '<div><label for="paid-' +
           s.id +
@@ -1649,8 +1681,12 @@
           s.id +
           '" data-paid="' +
           s.id +
-          '" type="number" min="0" step="0.01" inputmode="decimal" value="' +
-          esc(keep[s.id] ?? t.toFixed(2)) +
+          '" type="number" min="0" step="0.01" inputmode="decimal" placeholder="' +
+          t.toFixed(2) +
+          '"' +
+          (s.id in keep ? " data-typed" : "") +
+          ' value="' +
+          esc(keep[s.id] ?? (got.length ? sum(got).toFixed(2) : "")) +
           '"></div>'
         );
       })
@@ -1664,6 +1700,7 @@
     saveState("shop");
     renderShop();
   });
+  $("#paidRow").addEventListener("input", (e) => (e.target.dataset.typed = ""));
   $("#shopReset").onclick = () => {
     shop.checked = {};
     saveState("shop");
