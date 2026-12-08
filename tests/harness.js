@@ -16,6 +16,7 @@ async function serve(route) {
   route.fulfill({ status: 200, contentType: TYPES[path.extname(file)] || 'application/octet-stream', body: fs.readFileSync(file) });
 }
 
+const NEUTRAL = { minBasket: 0, minSave: 0, trip: 0, maxStores: 3 };
 let browser;
 async function getBrowser() { return browser || (browser = await chromium.launch()); }
 async function closeBrowser() { if (browser) await browser.close(); browser = null; }
@@ -37,7 +38,9 @@ async function open(data = {}, opts = {}) {
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED|fonts/.test(m.text())) errors.push(m.text()); });
-  const seed = { products: data.products || [], list: data.list || { items: [] }, settings: data.settings || {} };
+  // tests that aren't about store rules seed neutral rules (no minimums, no trip cost) so they check prices only;
+  // pass settings: {} to get the app's real defaults ($25 basket, $5 savings, $5 trip, 3 stores)
+  const seed = { products: data.products || [], list: data.list || { items: [] }, settings: data.settings || NEUTRAL };
   // seed once per context: a reload shows what the app saved, never the seed again
   await page.addInitScript(s => { if (!localStorage.getItem('__seeded')) { localStorage.setItem('gco-v1', s); localStorage.setItem('__seeded', '1'); } }, JSON.stringify(seed));
   await page.goto(APP + (opts.hash || ''));
@@ -65,4 +68,4 @@ async function run() {
 function eq(a, b, msg) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error((msg || 'not equal') + `\n expected: ${JSON.stringify(b)}\n actual:   ${JSON.stringify(a)}`); }
 function ok(c, msg) { if (!c) throw new Error(msg || 'assertion failed'); }
 
-module.exports = { APP, open, P, stored, text, test, run, eq, ok, getBrowser, closeBrowser };
+module.exports = { NEUTRAL, APP, open, P, stored, text, test, run, eq, ok, getBrowser, closeBrowser };

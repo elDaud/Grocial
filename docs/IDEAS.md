@@ -7,6 +7,7 @@ Ideas collected while building the app, for future work. Move an idea to "In pro
 - **Price history:** keep every price update and flag deals such as "lowest in 3 months, stock up".
 - **Sale prices with end dates:** a sale price reverts to the regular price after its end date.
 - **Trip cost per store:** a separate cost for each store (Zubaidah may be farther than Walmart) instead of one cost for every extra store.
+- **Weekly vs. monthly mode:** for a big monthly stock-up, raise the minimums automatically.
 - **Spoilage warning:** flag when a big bag is cheaper per lb but more than you'd use before it spoils.
 
 ## Open questions
@@ -17,6 +18,7 @@ Ideas collected while building the app, for future work. Move an idea to "In pro
 - Share a list with family as plain text, e.g. for WhatsApp.
 
 ## Done
+- **Trip settings:** minimum basket and minimum savings per extra store, trip cost, a store limit and the Zubaidah meat stop, with a 1/2/3-store trade-off on the plan.
 - **Saved lists:** keep lists such as "Weekly staples" or "Ramadan", then load or add one with a tap.
 - **In-store mode:** a big-text checklist for each store; log what you paid to the budget when done.
 - **Monthly budget:** a monthly budget with spending by store, by category and over the last 6 months.
