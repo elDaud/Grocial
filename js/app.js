@@ -2,8 +2,9 @@
 // Sections, in order:
 //   units and sizes ...... stores, categories, size conversions, auto-detect rules (GUESS), shopping-list units
 //   storage .............. localStorage (outside Claude) or Claude's synced db; cleaning of saved data
-//   tabs ................. #plan / #prices routing
-//   optimizer ............ cheapest store per item across store subsets, trip cost, bag-to-bag matching
+//   tabs ................. #plan / #shop / #prices / #budget / #settings routing
+//   optimizer ............ cost of each line at each store (bag-to-bag matching); store choice is js/optimizer.js
+//   settings ............. sliders the optimizer reads: min basket, min savings, trip cost, store limit, Zubaidah stop
 //   list ................. shopping list: product, qty, unit, add/remove
 //   product form ......... add/edit a product, several sizes per store, auto-detect, halal/fish rules
 //   estimate with Claude . optional typical-price estimates (only inside Claude)
@@ -387,7 +388,7 @@
   }
 
   // ---------- tabs ----------
-  const VIEWS = ["plan", "shop", "prices", "budget"];
+  const VIEWS = ["plan", "shop", "prices", "budget", "settings"];
   function route() {
     const h = location.hash.slice(1),
       v = VIEWS.includes(h) ? h : "plan";
@@ -402,69 +403,157 @@
   addEventListener("hashchange", route);
 
   // ---------- optimizer ----------
+  // settings the optimizer reads (Settings tab); missing values fall back to the defaults
+  const OPT_DEF = { ...window.GrocialOpt.DEFAULTS, zubaidahFixed: true };
+  function optSettings() {
+    const o = {};
+    for (const k of ["minBasket", "minSave", "trip", "maxStores"]) {
+      const v = settings[k];
+      o[k] = v !== undefined && v !== null && v !== "" && isFinite(+v) ? +v : OPT_DEF[k];
+    }
+    o.zubaidahFixed = settings.zubaidahFixed !== false;
+    return o;
+  }
+  // the cost of one list line at every store; the choice of stores is made by GrocialOpt.planStores (js/optimizer.js)
   function optimize() {
     const rows = list.items
       .map((it) => ({ it, p: products.find((p) => p.id === it.id) }))
       .filter((r) => r.p && cleanQty(r.it.qty) > 0);
-    const trip = +settings.trip || 0;
-    const subsets = [];
-    for (let m = 1; m < 16; m++) subsets.push(STORES.filter((s, i) => (m >> i) & 1).map((s) => s.id));
-    function assign(sub) {
-      let total = 0,
-        miss = [];
-      const lines = rows.map(({ it, p }) => {
-        const o = qopt(p.unit, it.u),
-          bag = o[0].startsWith("bag:");
-        let best = null;
-        for (const s of sub) {
-          let r,
-            mw = null;
-          if (bag) {
-            const b = bagOffer(p, s, o[3]);
-            r = b ? b.r : null;
-            mw = b ? b.w : null;
-          } else r = rate(p, s);
-          if (r != null && (best == null || r < best.r)) best = { s, r, mw };
-        }
-        if (!best) {
-          miss.push(p.name);
-          return null;
-        }
-        const qty = cleanQty(it.qty),
-          ur = (best.r * o[3]) / (CMP[p.unit] || CMP.each)[1];
-        const cost = Math.round(ur * qty * 100 + 1e-7) / 100;
-        total += cost;
-        return {
+    const ids = STORES.map((s) => s.id);
+    const lineAt = rows.map(({ it, p }) => {
+      const o = qopt(p.unit, it.u),
+        bag = o[0].startsWith("bag:"),
+        qty = cleanQty(it.qty),
+        at = {};
+      for (const s of ids) {
+        let r,
+          mw = null;
+        if (bag) {
+          const b = bagOffer(p, s, o[3]);
+          r = b ? b.r : null;
+          mw = b ? b.w : null;
+        } else r = rate(p, s);
+        if (r == null) continue;
+        const ur = (r * o[3]) / (CMP[p.unit] || CMP.each)[1];
+        at[s] = {
           p,
           qty,
           u: o[0],
           ur,
-          s: best.s,
-          r: best.r,
-          mw: bag && Math.abs(best.mw - o[3]) >= 0.005 ? best.mw : null,
-          cost,
+          s,
+          r,
+          mw: bag && Math.abs(mw - o[3]) >= 0.005 ? mw : null,
+          cost: Math.round(ur * qty * 100 + 1e-7) / 100,
         };
-      });
-      return { sub, lines, total: Math.round(total * 100) / 100, miss };
-    }
-    const priced = rows.filter(({ p }) => STORES.some((s) => rate(p, s.id) != null));
-    const unpriced = rows.filter((r) => !priced.includes(r)).map((r) => r.p.name);
+      }
+      return at;
+    });
+    const pricedIdx = rows.map((r, i) => i).filter((i) => Object.keys(lineAt[i]).length);
+    const unpriced = rows.filter((r, i) => !pricedIdx.includes(i)).map((r) => r.p.name);
+    const os = optSettings();
+    const hasMeat = pricedIdx.some((i) => meatOnly(rows[i].p));
+    const res = window.GrocialOpt.planStores({
+      stores: ids,
+      items: pricedIdx.map((i) => ({ costs: Object.fromEntries(Object.entries(lineAt[i]).map(([s, l]) => [s, l.cost])) })),
+      fixed: os.zubaidahFixed && hasMeat ? ["zubaidah"] : [],
+      opts: os,
+    });
     let best = null;
-    for (const sub of subsets) {
-      const a = assign(sub);
-      if (a.miss.length > unpriced.length) continue;
-      const used = new Set(a.lines.filter(Boolean).map((l) => l.s));
-      const score = a.total + trip * Math.max(0, used.size - 1);
-      if (!best || score < best.score - 1e-9) best = { ...a, used, score };
+    if (res.chosen) {
+      const lines = rows.map(() => null);
+      pricedIdx.forEach((i, j) => (lines[i] = lineAt[i][res.chosen.pick[j]]));
+      best = {
+        lines,
+        total: res.chosen.total,
+        used: new Set(lines.filter(Boolean).map((l) => l.s)),
+        plan: res.chosen,
+      };
     }
-    const singles = STORES.map((s) => ({ s, a: assign([s.id]) })).filter(
-      (x) => x.a.miss.length === unpriced.length,
-    );
-    return { rows, best, unpriced, singles };
+    const singles = STORES.filter((s) => pricedIdx.every((i) => lineAt[i][s.id])).map((s) => ({
+      s,
+      a: { total: Math.round(pricedIdx.reduce((t, i) => t + lineAt[i][s.id].cost, 0) * 100) / 100 },
+    }));
+    return { rows, best, unpriced, singles, res, os };
   }
+  const sName = (id) => (STORES.find((s) => s.id === id) || { n: id }).n;
+  const dollars = (n) => (Math.abs(n - Math.round(n)) < 0.005 ? "$" + Math.round(n) : money(n));
+  // why a plan breaks the settings, in one short phrase
+  function whyNot(p, os) {
+    const v = p.violations[0];
+    if (v && v.why === "basket")
+      return esc(sName(v.store)) + " gets only " + money(v.basket) + " of items (minimum " + dollars(os.minBasket) + ")";
+    if (v) return esc(sName(v.store)) + " saves only " + money(v.save) + " (minimum " + dollars(os.minSave) + ")";
+    if (p.over) return "more than your " + os.maxStores + "-store limit";
+    return "";
+  }
+  // labels count every store you visit, the Zubaidah meat stop included, to match the plan's "2 stores"
+  const kLabel = (p) => p.stores.length + " store" + (p.stores.length === 1 ? "" : "s");
+  const planStoresLabel = (p) =>
+    p.stores.map((s) => esc(sName(s)) + (p.counted.includes(s) ? "" : " (meat stop)")).join(" + ");
+  // the trade-off table: the best plan for 1, 2, 3... stores, with trip costs, and which one the settings pick
+  function tradeoffHtml(res, os) {
+    if (!res.chosen) return "";
+    const ch = res.chosen;
+    const fixedNote = ch.stores.length > ch.counted.length ? " (the Zubaidah meat stop adds no trip cost)" : "";
+    let h =
+      '<div class="tradeoff"><h3>Fewer stores or lower price?</h3><p class="sm mut">' +
+      res.options
+        .map((o) => kLabel(o.plan) + ": " + money(o.plan.score))
+        .join(" · ") +
+      fixedNote +
+      '</p><div class="scroll"><table><tbody>' +
+      res.options
+        .map((o) => {
+          const p = o.plan;
+          let note;
+          if (o.chosen) note = '<span class="pick">Your plan</span>';
+          else if (!o.ok) note = "Skipped: " + whyNot(p, os);
+          else note = "Costs " + money(p.score - ch.score) + " more";
+          return (
+            '<tr class="' +
+            (o.chosen ? "on" : o.ok ? "" : "off") +
+            '"><td><strong>' +
+            kLabel(o.plan) +
+            '</strong><div class="sm mut">' +
+            planStoresLabel(p) +
+            '</div></td><td class="num">' +
+            money(p.total) +
+            (p.tripCost > 0 ? '<div class="sm mut">+ ' + money(p.tripCost) + " trips</div>" : "") +
+            '</td><td class="num"><strong>' +
+            money(p.score) +
+            '</strong></td><td class="sm">' +
+            note +
+            "</td></tr>"
+          );
+        })
+        .join("") +
+      "</tbody></table></div>";
+    if (res.relaxed)
+      h +=
+        '<div class="warn">Your list needs more than ' +
+        os.maxStores +
+        " store" +
+        (os.maxStores === 1 ? "" : "s") +
+        " to price every item, so the store limit was raised for this plan.</div>";
+    return h + "</div>";
+  }
+  const rulesHtml = (os) =>
+    '<p class="sm mut rules">Settings: an extra store needs ' +
+    dollars(os.minBasket) +
+    "+ of items and must save " +
+    dollars(os.minSave) +
+    "+; each extra stop counts as " +
+    dollars(os.trip) +
+    "; up to " +
+    os.maxStores +
+    " store" +
+    (os.maxStores === 1 ? "" : "s") +
+    (os.zubaidahFixed ? " plus Zubaidah for meat" : "") +
+    '. <a href="#settings">Change</a></p>';
   function renderPlan() {
     const el = $("#planOut");
-    const { rows, best, unpriced, singles } = optimize();
+    const { rows, best, unpriced, singles, res, os } = optimize();
+    renderSettingsPreview(res, os, rows.length);
     if (!rows.length) {
       el.innerHTML =
         '<div class="card"><p class="big" style="color:var(--mut)">$0.00</p><p class="mut">Add items to your list and the cheapest store for each one appears here, grouped into one receipt per store.</p></div>';
@@ -508,6 +597,7 @@
         ".</div>";
     if (meatMissing)
       h += '<div class="warn">Meat needs a Zubaidah price, since meat is halal-only from Zubaidah.</div>';
+    h += tradeoffHtml(res, os) + rulesHtml(os);
     h +=
       '<div class="receipts">' +
       STORES.filter((s) => byStore[s.id])
@@ -554,7 +644,7 @@
       "</div>";
     if (singles.length)
       h +=
-        '<h3 style="margin-top:20px">If you shop at one store only</h3><div class="scroll"><table><tbody>' +
+        '<h3 style="margin-top:20px">If you shop at one store only</h3><div class="scroll"><table class="singles"><tbody>' +
         singles
           .sort((a, b) => a.a.total - b.a.total)
           .map((x) => "<tr><td>" + esc(x.s.n) + '</td><td class="num">' + money(x.a.total) + "</td></tr>")
@@ -714,10 +804,46 @@
     renderList();
     saveList();
   };
-  $("#trip").oninput = (e) => {
-    settings.trip = +e.target.value;
-    $("#tripV").textContent = settings.trip;
+
+  // ---------- settings ----------
+  // sliders and the Zubaidah toggle; the optimizer reads them through optSettings()
+  const SLIDERS = ["minBasket", "minSave", "trip", "maxStores"];
+  function renderSettings() {
+    const os = optSettings();
+    for (const k of SLIDERS) {
+      $("#s-" + k).value = os[k];
+      $("#s-" + k + "V").textContent = os[k];
+    }
+    $("#s-zubaidahFixed").checked = os.zubaidahFixed;
+  }
+  function renderSettingsPreview(res, os, n) {
+    const el = $("#setPreview");
+    if (!el) return;
+    el.innerHTML = !n
+      ? '<p class="mut sm">Add items to your shopping list to see how these settings change your plan.</p>'
+      : res.chosen
+        ? tradeoffHtml(res, os)
+        : '<p class="mut sm">None of the items on your list have prices yet.</p>';
+  }
+  for (const k of SLIDERS)
+    $("#s-" + k).addEventListener("input", (e) => {
+      settings[k] = +e.target.value;
+      $("#s-" + k + "V").textContent = settings[k];
+      renderPlan();
+      renderShop();
+      saveSettings();
+    });
+  $("#s-zubaidahFixed").addEventListener("change", (e) => {
+    settings.zubaidahFixed = e.target.checked;
     renderPlan();
+    renderShop();
+    saveSettings();
+  });
+  $("#s-reset").onclick = () => {
+    for (const k of [...SLIDERS, "zubaidahFixed"]) delete settings[k];
+    renderSettings();
+    renderPlan();
+    renderShop();
     saveSettings();
   };
 
@@ -1664,8 +1790,7 @@
     renderPlan();
     renderCats();
     renderTable();
-    $("#trip").value = settings.trip || 0;
-    $("#tripV").textContent = settings.trip || 0;
+    renderSettings();
     if (document.activeElement !== $("#area")) $("#area").value = settings.area || "";
     renderSaved();
     renderShop();

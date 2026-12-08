@@ -2,7 +2,7 @@
 // Each case checks exact numbers or exact state, and most guard a bug that was found and fixed.
 // Run from the repo root (Node + the preinstalled Playwright/Chromium):
 //   node tests/regression.test.js            # everything (about 2 minutes)
-//   node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [storage] [ui]
+//   node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [settings] [storage] [ui]
 // Add one precise case for every new bug you fix; prefer extending a table-driven case over adding a new test.
 const { open, P, stored, text, test, run, eq, ok } = require('./harness');
 
@@ -18,7 +18,7 @@ const receipts = page => page.evaluate(() => {
   for (const r of document.querySelectorAll('#planOut .rcpt')) out.stores[r.querySelector('h3 span').textContent] = [...r.querySelectorAll('.ln')].map(l => l.querySelector('.mut').textContent + ' = ' + l.children[1].textContent);
   return out;
 });
-const singles = page => page.$$eval('#planOut table tr', trs => trs.map(t => t.cells[0].textContent + ' ' + t.cells[1].textContent));
+const singles = page => page.$$eval('#planOut table.singles tr', trs => trs.map(t => t.cells[0].textContent + ' ' + t.cells[1].textContent));
 async function addItem(page, name, qty, unit) {
   await page.fill('#pick', name);
   if (qty !== undefined) await page.fill('#pqty', String(qty));
@@ -81,7 +81,7 @@ test('[math] trip cost: $0 splits stores, savings banner is exact; a higher cost
     eq([r.total, Object.keys(r.stores)], ['$4.00', ['Walmart', 'Wegmans']]);
     ok((await plan(page)).includes('Saves $3.00 vs. only Walmart'));
     eq(await singles(page), ['Walmart $7.00'], 'Wegmans lacks C, so it is not a single-store option');
-    await page.click('summary:has-text("Trip settings")'); await page.fill('#trip', '4');
+    await page.goto(page.url().split('#')[0] + '#settings'); await page.fill('#s-trip', '4');
     r = await receipts(page);
     eq([r.total, Object.keys(r.stores)], ['$7.00', ['Walmart']]);
   }));
@@ -389,17 +389,77 @@ test('[table] delete needs two clicks, also after the table re-renders, and remo
   }, { hash: '#prices' }));
 
 // =====================================================================
+// [settings] store rules: the optimizer itself is unit-tested in tests/optimizer.test.js; these check the wiring
+// =====================================================================
+// Walmart has everything; Wegmans is $4 cheaper on cereal ($12 of items) and $8 cheaper on a big milk order ($30)
+const RULES = [P('m', 'Milk', 'Dairy', 'gal', { walmart: [4, 1, 'gal'], wegmans: [3, 1, 'gal'] }),
+  P('c', 'Cereal', 'Cereals', 'each', { walmart: [8, 1, 'each'], wegmans: [6, 1, 'each'] }),
+  P('r', 'Rice', 'Cereals', 'lb', { walmart: [1, 1, 'lb'], wegmans: [2, 1, 'lb'] }),
+  P('k', 'Chicken thighs', 'Meats', 'lb', { zubaidah: [3, 1, 'lb'] })];
+const settingsPage = page => page.goto(page.url().split('#')[0] + '#settings');
+
+test('[settings] defaults ($25 basket, $5 savings, $5 trip) keep a small saving at the main store and say why', () => withPage(
+  { settings: {}, products: RULES, list: { items: [{ id: 'c', qty: 2 }, { id: 'r', qty: 20 }] } }, async page => {
+    // split: Walmart $20 rice + Wegmans $12 cereal = $32; Walmart alone $36. Wegmans saves $4 on $12: under both minimums
+    let r = await receipts(page);
+    eq([r.total, Object.keys(r.stores)], ['$36.00', ['Walmart']]);
+    const t = await text(page, '#planOut .tradeoff');
+    ok(t.includes('1 store: $36.00 · 2 stores: $37.00'), t);
+    ok(t.includes('Skipped: Wegmans gets only $12.00 of items (minimum $25)'), t);
+    ok((await plan(page)).includes('an extra store needs $25+ of items and must save $5+; each extra stop counts as $5; up to 3 stores plus Zubaidah for meat'));
+    await settingsPage(page);
+    eq(await page.$$eval('.setcard input[type=range]', is => is.map(i => i.value)), ['25', '5', '5', '3']);
+    eq(await page.isChecked('#s-zubaidahFixed'), true);
+    ok((await text(page, '#setPreview')).includes('1 store: $36.00 · 2 stores: $37.00'), 'settings show the same trade-off');
+    // drop the rules and the split wins, live
+    await page.fill('#s-minBasket', '10'); await page.fill('#s-minSave', '4'); await page.fill('#s-trip', '0');
+    ok((await text(page, '#setPreview')).includes('2 stores: $32.00'));
+    await page.goto(page.url().split('#')[0] + '#plan');
+    r = await receipts(page);
+    eq([r.total, Object.keys(r.stores)], ['$32.00', ['Walmart', 'Wegmans']]);
+    await settingsPage(page); await page.fill('#s-minSave', '5');
+    eq(Object.keys((await receipts(page)).stores), ['Walmart'], '$4 saving is under a $5 minimum');
+    await page.click('#s-reset');
+    eq(await page.$$eval('.setcard input[type=range]', is => is.map(i => i.value)), ['25', '5', '5', '3']);
+    eq((await stored(page)).settings, {});
+  }));
+
+test('[settings] Zubaidah meat stop: free when on; a counted store with a trip cost when off', () => withPage(
+  { settings: { minBasket: 0, minSave: 0, trip: 5, maxStores: 1 }, products: RULES, list: { items: [{ id: 'm', qty: 10 }, { id: 'k', qty: 2 }] } }, async page => {
+    let r = await receipts(page);
+    eq([r.total, Object.keys(r.stores)], ['$36.00', ['Wegmans', 'Zubaidah']]);
+    ok((await text(page, '#planOut .tradeoff')).includes('2 stores: $36.00 (the Zubaidah meat stop adds no trip cost)'));
+    await settingsPage(page); await page.uncheck('#s-zubaidahFixed');
+    const t = await text(page, '#setPreview');
+    ok(t.includes('2 stores: $41.00'), t); // $36 + $5 trip for the second store
+    ok(t.includes('the store limit was raised'), 'meat forces a second store past the 1-store limit');
+  }));
+
+test('[settings] store limit and the in-store checklist follow the rules', () => withPage(
+  { settings: { minBasket: 0, minSave: 0, trip: 0, maxStores: 3 }, products: RULES, list: { items: [{ id: 'm', qty: 10 }, { id: 'r', qty: 20 }] } }, async page => {
+    eq(Object.keys((await receipts(page)).stores), ['Walmart', 'Wegmans']);
+    await settingsPage(page); await page.fill('#s-maxStores', '1');
+    eq(Object.keys((await receipts(page)).stores), ['Walmart']);
+    await page.goto(page.url().split('#')[0] + '#shop');
+    eq(await page.$$eval('#shopOut .shop h2 span:first-child', hs => hs.map(h => h.textContent)), ['Walmart']);
+  }));
+
+// =====================================================================
 // [storage] persistence and bad data
 // =====================================================================
-test('[storage] list, units, products, trip and area survive a reload', () => withPage({ products: FOODS }, async page => {
+test('[storage] list, units, products, store rules and area survive a reload', () => withPage({ products: FOODS }, async page => {
   await addItem(page, 'Eggs', 2, 'box of 18');
-  await page.click('summary:has-text("Trip settings")'); await page.fill('#trip', '5');
+  await page.goto(page.url().split('#')[0] + '#settings'); await page.fill('#s-trip', '7');
+  await page.fill('#s-minBasket', '40'); await page.uncheck('#s-zubaidahFixed');
   await prices(page); await page.fill('#area', '14623'); await page.press('#area', 'Tab');
   await page.waitForTimeout(1000);
   await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
   eq(await page.inputValue('#area'), '14623');
+  eq((await stored(page)).settings, { minBasket: 40, minSave: 0, trip: 7, maxStores: 3, zubaidahFixed: false, area: '14623' });
+  await page.goto(page.url().split('#')[0] + '#settings');
+  eq([await page.inputValue('#s-trip'), await page.inputValue('#s-minBasket'), await page.isChecked('#s-zubaidahFixed')], ['7', '40', false]);
   await page.goto(page.url().split('#')[0] + '#plan');
-  eq([await page.inputValue('#trip'), await page.inputValue('#slist select')], ['5', 'box of 18']);
+  eq(await page.inputValue('#slist select'), 'box of 18');
 }));
 
 test('[storage] corrupted saved data never stops the app from starting', async () => {

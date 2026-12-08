@@ -48,7 +48,8 @@
         </ul>
         <nav>
           <a href="#plan" id="t-plan">Plan<span class="long"> my shopping</span></a><a href="#shop" id="t-shop">In store</a
-          ><a href="#prices" id="t-prices">Price list</a><a href="#budget" id="t-budget">Budget</a>
+          ><a href="#prices" id="t-prices">Price list</a><a href="#budget" id="t-budget">Budget</a
+          ><a href="#settings" id="t-settings">Settings</a>
         </nav>
       </div>
     </header>
@@ -101,24 +102,6 @@
                 </p>
                 <p class="msg" id="slMsg" role="status"></p>
               </div>
-              <details>
-                <summary>Trip settings</summary>
-                <label for="trip" style="margin-top: 8px"
-                  >Cost of each extra store trip (gas and time): $<span id="tripV">0</span></label
-                >
-                <input
-                  id="trip"
-                  type="range"
-                  min="0"
-                  max="15"
-                  step="1"
-                  value="0"
-                  style="min-height: 30px; padding: 0"
-                />
-                <p class="sm mut">
-                  At $0 the plan picks the cheapest store for every item. Raise it to prefer fewer stores.
-                </p>
-              </details>
             </div>
             <div>
               <h2>Cheapest plan</h2>
@@ -308,8 +291,59 @@
           </div>
         </div>
       </section>
+
+      <section id="v-settings" class="band hide">
+        <div class="wrap">
+          <div class="grid">
+            <div class="card setcard">
+              <h2>Store rules</h2>
+              <p class="sm mut">
+                These rules decide when an extra store is worth the trip. The plan always uses one main store
+                (the one with most of your list) and adds another only when it passes every rule.
+              </p>
+              <label for="s-minBasket">Minimum basket per extra store: $<span id="s-minBasketV">25</span></label>
+              <input id="s-minBasket" type="range" min="0" max="60" step="5" value="25" />
+              <p class="sm mut">An extra store is used only if at least this much of your list is bought there.</p>
+
+              <label for="s-minSave">Minimum savings per extra store: $<span id="s-minSaveV">5</span></label>
+              <input id="s-minSave" type="range" min="0" max="20" step="1" value="5" />
+              <p class="sm mut">
+                An extra store is used only if it saves at least this much over buying those items at your
+                other stores.
+              </p>
+
+              <label for="s-trip">Cost of each extra trip (gas and time): $<span id="s-tripV">5</span></label>
+              <input id="s-trip" type="range" min="0" max="15" step="1" value="5" />
+              <p class="sm mut">Added to the price of every plan for each extra store, so fewer trips can win.</p>
+
+              <label for="s-maxStores">Most stores in one trip: <span id="s-maxStoresV">3</span></label>
+              <input id="s-maxStores" type="range" min="1" max="3" step="1" value="3" />
+              <p class="sm mut">Not counting the Zubaidah meat stop when the option below is on.</p>
+
+              <label class="chk"
+                ><input type="checkbox" id="s-zubaidahFixed" checked /> Zubaidah is a fixed stop when my list has
+                meat</label
+              >
+              <p class="sm mut">
+                Halal meat only comes from Zubaidah, so you go there anyway. When this is on, Zubaidah adds no
+                trip cost, has no minimums and doesn't count toward the store limit, and anything else that's
+                cheapest there is bought there too. Turn it off to treat Zubaidah like any other store.
+              </p>
+              <p class="sm mut">Rules don't apply to a store that is the only one with a price for an item.</p>
+              <div class="row" style="margin-top: 10px">
+                <button class="ghost nf" id="s-reset">Reset to defaults ($25, $5, $5, 3 stores)</button>
+              </div>
+            </div>
+            <div>
+              <h2>Your list with these rules</h2>
+              <div id="setPreview"></div>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
 
+    <script src="js/optimizer.js"></script>
     <script src="js/app.js"></script>
   </body>
 </html>

@@ -699,3 +699,47 @@ header.band {
 .storechips .mut {
   font-weight: 400;
 }
+
+/* settings: sliders */
+.setcard input[type="range"] {
+  accent-color: var(--ink);
+  min-height: 30px;
+  padding: 0;
+  width: 100%;
+}
+.setcard label {
+  margin-top: 16px;
+}
+.setcard .chk {
+  margin-top: 20px;
+  font-weight: 700;
+}
+/* plan: trade-off between fewer stores and lower price */
+.tradeoff {
+  margin: 14px 0 6px;
+}
+.tradeoff h3 {
+  margin-bottom: 2px;
+}
+.tradeoff table {
+  margin-top: 6px;
+}
+.tradeoff tr.on td {
+  background: color-mix(in srgb, var(--ok) 10%, transparent);
+}
+.tradeoff tr.off td {
+  color: var(--mut);
+}
+.tradeoff .pick {
+  font-weight: 700;
+  color: var(--ok);
+}
+.rules a {
+  font-weight: 700;
+}
+/* five tabs fit on a phone */
+@media (max-width: 420px) {
+  nav a {
+    padding: 10px 8px;
+  }
+}

@@ -6,7 +6,14 @@ Grocial is a grocery cost optimizer. It compares prices across Walmart, Wegmans,
 
 - **Plan my shopping:** build a shopping list and get the cheapest store for each item, grouped into one receipt per store.
   - It shows your total, how much you save compared with the cheapest single store, and what the list costs at each store on its own.
-  - A trip-cost slider adds a cost for each extra store, so you can choose fewer trips over the lowest price.
+  - A "Fewer stores or lower price?" table shows the best plan with 1, 2, 3 or 4 stores, trip costs included, which one your settings pick, and why the others were skipped.
+- **Settings:** rules for when an extra store is worth the trip.
+  - Minimum basket per extra store (default $25): a second or third store is used only if this much of your list is bought there.
+  - Minimum savings per extra store (default $5): a store is used only if it saves at least this much over buying those items at your other stores.
+  - Trip cost per extra store (default $5), for gas and time.
+  - Most stores in one trip (1 to 3, default 3).
+  - Zubaidah as a fixed stop when the list has meat (default on): no trip cost, no minimums, and it doesn't count toward the limit.
+  - A store that is the only one with a price for an item is always used.
 - **Units:** type a product, enter the quantity and pick a unit. The unit starts on the product's usual one and lists every size that fits:
   - eggs: boxes of 12, 14, 18 or 30, or single eggs
   - weight: lb, oz, kg or g
@@ -38,8 +45,10 @@ Grocial is a grocery cost optimizer. It compares prices across Walmart, Wegmans,
 index.html               page markup
 css/app.css              styles
 js/app.js                app logic (sections listed at the top of the file)
+js/optimizer.js          picks the stores: one pure function, planStores, used by the app and the tests
 tests/harness.js         Playwright helpers for the tests
-tests/regression.test.js the regression suite
+tests/regression.test.js the regression suite (Playwright)
+tests/optimizer.test.js  unit tests for planStores (Node only, under a second)
 docs/IDEAS.md            ideas and roadmap
 ```
 
@@ -55,7 +64,7 @@ There is no build step and there are no dependencies.
 
 ## Testing
 
-`tests/regression.test.js` is a small suite of precise cases (36) for the behaviour that matters most:
+`tests/regression.test.js` is a small suite of precise cases (39) for the behaviour that matters most:
 - unit conversion and totals
 - the halal rule
 - auto-detect
@@ -66,6 +75,7 @@ There is no build step and there are no dependencies.
 - the in-store checklist
 - the budget
 - the price list
+- the Settings tab
 - storage and bad data
 - layout
 
@@ -73,7 +83,8 @@ Each case checks exact numbers or exact state. Run it after every change:
 
 ```
 node tests/regression.test.js            # everything, about 2 minutes
-node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [storage] [ui]
+node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [settings] [storage] [ui]
+node tests/optimizer.test.js             # the store-choice rules (planStores), under a second
 ```
 
 It needs Node and Playwright with Chromium. Add one precise case for each new bug you fix.
@@ -88,7 +99,7 @@ It needs Node and Playwright with Chromium. Add one precise case for each new bu
 - **`state/list`** stores `{ items: [{ id, qty, u? }] }`.
   - `u` is the size bought, such as `box of 18`, `qt` or `bag:4` (a 4 lb bag).
   - It is left out when it is the product's default unit.
-- **`state/settings`** stores `{ trip, area }`.
+- **`state/settings`** stores `{ minBasket, minSave, trip, maxStores, zubaidahFixed, area }`. A missing rule uses its default.
 - **`state/saved`** stores `{ lists: [{ id, name, items, at }] }`, where `items` has the same shape as the shopping list.
 - **`state/shop`** stores `{ checked: { productId: true } }`, the in-store ticks.
 - **`state/budget`** stores `{ monthly, trips: [{ id, date, store, amount, note, cats? }] }`.
