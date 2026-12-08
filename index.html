@@ -298,26 +298,26 @@
             <div class="card setcard">
               <h2>Store rules</h2>
               <p class="sm mut">
-                These rules decide when an extra store is worth the trip. The plan always uses one main store
+                These rules decide when an extra store is worth the trip. Untick a rule to turn it off. The plan always uses one main store
                 (the one with most of your list) and adds another only when it passes every rule.
               </p>
-              <label for="s-minBasket">Minimum basket per extra store: $<span id="s-minBasketV">25</span></label>
-              <input id="s-minBasket" type="range" min="0" max="60" step="5" value="25" />
+              <label class="chk rule"><input type="checkbox" id="u-minBasket" checked /> Minimum basket per extra store: <span id="s-minBasketV">$25</span></label>
+              <input id="s-minBasket" type="range" min="0" max="60" step="5" value="25" aria-label="Minimum basket per extra store" />
               <p class="sm mut">An extra store is used only if at least this much of your list is bought there.</p>
 
-              <label for="s-minSave">Minimum savings per extra store: $<span id="s-minSaveV">5</span></label>
-              <input id="s-minSave" type="range" min="0" max="20" step="1" value="5" />
+              <label class="chk rule"><input type="checkbox" id="u-minSave" checked /> Minimum savings per extra store: <span id="s-minSaveV">$5.00</span></label>
+              <input id="s-minSave" type="range" min="0" max="20" step="0.5" value="5" aria-label="Minimum savings per extra store" />
               <p class="sm mut">
                 An extra store is used only if it saves at least this much over buying those items at your
                 other stores.
               </p>
 
-              <label for="s-trip">Cost of each extra trip (gas and time): $<span id="s-tripV">5</span></label>
-              <input id="s-trip" type="range" min="0" max="15" step="1" value="5" />
+              <label class="chk rule"><input type="checkbox" id="u-trip" checked /> Cost of each extra trip (gas and time): <span id="s-tripV">$5</span></label>
+              <input id="s-trip" type="range" min="0" max="15" step="1" value="5" aria-label="Cost of each extra trip" />
               <p class="sm mut">Added to the price of every plan for each extra store, so fewer trips can win.</p>
 
-              <label for="s-maxStores">Most stores in one trip: <span id="s-maxStoresV">3</span></label>
-              <input id="s-maxStores" type="range" min="1" max="3" step="1" value="3" />
+              <label class="chk rule"><input type="checkbox" id="u-maxStores" checked /> Most stores in one trip: <span id="s-maxStoresV">3</span></label>
+              <input id="s-maxStores" type="range" min="1" max="3" step="1" value="3" aria-label="Most stores in one trip" />
               <p class="sm mut">Not counting the Zubaidah meat stop when the option below is on.</p>
 
               <label class="chk"
@@ -331,7 +331,7 @@
               </p>
               <p class="sm mut">Rules don't apply to a store that is the only one with a price for an item.</p>
               <div class="row" style="margin-top: 10px">
-                <button class="ghost nf" id="s-reset">Reset to defaults ($25, $5, $5, 3 stores)</button>
+                <button class="ghost nf" id="s-reset">Reset to defaults (all on: $25, $5, $5, 3 stores)</button>
               </div>
             </div>
             <div>

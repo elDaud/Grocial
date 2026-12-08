@@ -405,12 +405,18 @@
   // ---------- optimizer ----------
   // settings the optimizer reads (Settings tab); missing values fall back to the defaults
   const OPT_DEF = { ...window.GrocialOpt.DEFAULTS, zubaidahFixed: true };
+  const RULES = ["minBasket", "minSave", "trip", "maxStores"];
+  // a rule that is ticked off (settings.on[k] === false) has no effect: no minimum, no trip cost, no store limit
+  const RULE_OFF = { minBasket: 0, minSave: 0, trip: 0, maxStores: STORES.length };
+  const ruleOn = (k) => !(settings.on && settings.on[k] === false);
+  function ruleValue(k) {
+    const v = settings[k];
+    return v !== undefined && v !== null && v !== "" && isFinite(+v) ? +v : OPT_DEF[k];
+  }
   function optSettings() {
     const o = {};
-    for (const k of ["minBasket", "minSave", "trip", "maxStores"]) {
-      const v = settings[k];
-      o[k] = v !== undefined && v !== null && v !== "" && isFinite(+v) ? +v : OPT_DEF[k];
-    }
+    for (const k of RULES) o[k] = ruleOn(k) ? ruleValue(k) : RULE_OFF[k];
+    o.on = Object.fromEntries(RULES.map((k) => [k, ruleOn(k)]));
     o.zubaidahFixed = settings.zubaidahFixed !== false;
     return o;
   }
@@ -537,19 +543,21 @@
         " to price every item, so the store limit was raised for this plan.</div>";
     return h + "</div>";
   }
-  const rulesHtml = (os) =>
-    '<p class="sm mut rules">Settings: an extra store needs ' +
-    dollars(os.minBasket) +
-    "+ of items and must save " +
-    dollars(os.minSave) +
-    "+; each extra stop counts as " +
-    dollars(os.trip) +
-    "; up to " +
-    os.maxStores +
-    " store" +
-    (os.maxStores === 1 ? "" : "s") +
-    (os.zubaidahFixed ? " plus Zubaidah for meat" : "") +
-    '. <a href="#settings">Change</a></p>';
+  // one line on the plan listing the rules that are on
+  function rulesHtml(os) {
+    const parts = [];
+    if (os.on.minBasket) parts.push("an extra store needs " + dollars(os.minBasket) + "+ of items");
+    if (os.on.minSave) parts.push("an extra store must save " + dollars(os.minSave) + "+");
+    if (os.on.trip) parts.push("each extra stop counts as " + dollars(os.trip));
+    if (os.on.maxStores)
+      parts.push("up to " + os.maxStores + " store" + (os.maxStores === 1 ? "" : "s") + (os.zubaidahFixed ? " plus Zubaidah for meat" : ""));
+    else if (os.zubaidahFixed) parts.push("Zubaidah is a fixed meat stop");
+    return (
+      '<p class="sm mut rules">Settings: ' +
+      (parts.length ? parts.join("; ") : "no store rules, so every item goes to its cheapest store") +
+      '. <a href="#settings">Change</a></p>'
+    );
+  }
   function renderPlan() {
     const el = $("#planOut");
     const { rows, best, unpriced, singles, res, os } = optimize();
@@ -807,14 +815,18 @@
 
   // ---------- settings ----------
   // sliders and the Zubaidah toggle; the optimizer reads them through optSettings()
-  const SLIDERS = ["minBasket", "minSave", "trip", "maxStores"];
+  const SLIDERS = RULES;
+  const showRule = (k, v) => (k === "maxStores" ? String(v) : k === "minSave" ? money(v) : dollars(v));
   function renderSettings() {
-    const os = optSettings();
     for (const k of SLIDERS) {
-      $("#s-" + k).value = os[k];
-      $("#s-" + k + "V").textContent = os[k];
+      const v = ruleValue(k),
+        on = ruleOn(k);
+      $("#s-" + k).value = v;
+      $("#s-" + k).disabled = !on;
+      $("#s-" + k + "V").textContent = on ? showRule(k, v) : "off";
+      $("#u-" + k).checked = on;
     }
-    $("#s-zubaidahFixed").checked = os.zubaidahFixed;
+    $("#s-zubaidahFixed").checked = settings.zubaidahFixed !== false;
   }
   function renderSettingsPreview(res, os, n) {
     const el = $("#setPreview");
@@ -828,7 +840,17 @@
   for (const k of SLIDERS)
     $("#s-" + k).addEventListener("input", (e) => {
       settings[k] = +e.target.value;
-      $("#s-" + k + "V").textContent = settings[k];
+      $("#s-" + k + "V").textContent = showRule(k, settings[k]);
+      renderPlan();
+      renderShop();
+      saveSettings();
+    });
+  for (const k of SLIDERS)
+    $("#u-" + k).addEventListener("change", (e) => {
+      settings.on = { ...(settings.on || {}), [k]: e.target.checked };
+      if (e.target.checked) delete settings.on[k];
+      if (!Object.keys(settings.on).length) delete settings.on;
+      renderSettings();
       renderPlan();
       renderShop();
       saveSettings();
@@ -840,7 +862,7 @@
     saveSettings();
   });
   $("#s-reset").onclick = () => {
-    for (const k of [...SLIDERS, "zubaidahFixed"]) delete settings[k];
+    for (const k of [...SLIDERS, "zubaidahFixed", "on"]) delete settings[k];
     renderSettings();
     renderPlan();
     renderShop();

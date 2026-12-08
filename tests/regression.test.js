@@ -406,7 +406,7 @@ test('[settings] defaults ($25 basket, $5 savings, $5 trip) keep a small saving 
     const t = await text(page, '#planOut .tradeoff');
     ok(t.includes('1 store: $36.00 · 2 stores: $37.00'), t);
     ok(t.includes('Skipped: Wegmans gets only $12.00 of items (minimum $25)'), t);
-    ok((await plan(page)).includes('an extra store needs $25+ of items and must save $5+; each extra stop counts as $5; up to 3 stores plus Zubaidah for meat'));
+    ok((await plan(page)).includes('Settings: an extra store needs $25+ of items; an extra store must save $5+; each extra stop counts as $5; up to 3 stores plus Zubaidah for meat.'));
     await settingsPage(page);
     eq(await page.$$eval('.setcard input[type=range]', is => is.map(i => i.value)), ['25', '5', '5', '3']);
     eq(await page.isChecked('#s-zubaidahFixed'), true);
@@ -422,6 +422,32 @@ test('[settings] defaults ($25 basket, $5 savings, $5 trip) keep a small saving 
     await page.click('#s-reset');
     eq(await page.$$eval('.setcard input[type=range]', is => is.map(i => i.value)), ['25', '5', '5', '3']);
     eq((await stored(page)).settings, {});
+  }));
+
+test('[settings] each rule can be ticked off; savings moves in 50-cent steps', () => withPage(
+  { settings: {}, products: RULES, list: { items: [{ id: 'c', qty: 2 }, { id: 'r', qty: 20 }] } }, async page => {
+    // Wegmans: $12 of items, saves $4. Defaults keep Walmart only
+    await settingsPage(page);
+    eq(await page.getAttribute('#s-minSave', 'step'), '0.5');
+    await page.fill('#s-minSave', '4.5'); eq(await text(page, '#s-minSaveV'), '$4.50');
+    await page.fill('#s-minSave', '5');
+    await page.uncheck('#u-minBasket');
+    eq([await page.isDisabled('#s-minBasket'), await text(page, '#s-minBasketV')], [true, 'off']);
+    ok((await text(page, '#setPreview')).includes('Skipped: Wegmans saves only $4.00 (minimum $5)'), 'savings rule still on');
+    await page.uncheck('#u-minSave');
+    ok((await text(page, '#setPreview')).includes('Costs $1.00 more'), 'now only the $5 trip cost keeps Walmart alone');
+    await page.uncheck('#u-trip');
+    let r = await receipts(page);
+    eq([r.total, Object.keys(r.stores)], ['$32.00', ['Walmart', 'Wegmans']]);
+    await page.uncheck('#u-maxStores');
+    ok((await plan(page)).includes('Settings: Zubaidah is a fixed meat stop.'), await plan(page));
+    eq((await stored(page)).settings, { minSave: 5, on: { minBasket: false, minSave: false, trip: false, maxStores: false } });
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
+    eq(await page.$$eval('.rule input', is => is.map(i => i.checked)), [false, false, false, false]);
+    await page.check('#u-trip');
+    eq(Object.keys((await receipts(page)).stores), ['Walmart'], 'trip cost back on: $32 + $5 > $36');
+    await page.click('#s-reset');
+    eq([await page.$$eval('.rule input', is => is.map(i => i.checked)), (await stored(page)).settings], [[true, true, true, true], {}]);
   }));
 
 test('[settings] Zubaidah meat stop: free when on; a counted store with a trip cost when off', () => withPage(

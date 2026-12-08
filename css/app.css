@@ -743,3 +743,10 @@ header.band {
     padding: 10px 8px;
   }
 }
+.setcard .chk.rule {
+  margin-top: 18px;
+  font-weight: 700;
+}
+.setcard input[type="range"]:disabled {
+  opacity: 0.35;
+}

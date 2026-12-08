@@ -7,9 +7,9 @@ Grocial is a grocery cost optimizer. It compares prices across Walmart, Wegmans,
 - **Plan my shopping:** build a shopping list and get the cheapest store for each item, grouped into one receipt per store.
   - It shows your total, how much you save compared with the cheapest single store, and what the list costs at each store on its own.
   - A "Fewer stores or lower price?" table shows the best plan with 1, 2, 3 or 4 stores, trip costs included, which one your settings pick, and why the others were skipped.
-- **Settings:** rules for when an extra store is worth the trip.
+- **Settings:** rules for when an extra store is worth the trip. Each rule has a checkbox to turn it off.
   - Minimum basket per extra store (default $25): a second or third store is used only if this much of your list is bought there.
-  - Minimum savings per extra store (default $5): a store is used only if it saves at least this much over buying those items at your other stores.
+  - Minimum savings per extra store (default $5, in 50-cent steps): a store is used only if it saves at least this much over buying those items at your other stores.
   - Trip cost per extra store (default $5), for gas and time.
   - Most stores in one trip (1 to 3, default 3).
   - Zubaidah as a fixed stop when the list has meat (default on): no trip cost, no minimums, and it doesn't count toward the limit.
@@ -64,7 +64,7 @@ There is no build step and there are no dependencies.
 
 ## Testing
 
-`tests/regression.test.js` is a small suite of precise cases (39) for the behaviour that matters most:
+`tests/regression.test.js` is a small suite of precise cases (40) for the behaviour that matters most:
 - unit conversion and totals
 - the halal rule
 - auto-detect
@@ -99,7 +99,7 @@ It needs Node and Playwright with Chromium. Add one precise case for each new bu
 - **`state/list`** stores `{ items: [{ id, qty, u? }] }`.
   - `u` is the size bought, such as `box of 18`, `qt` or `bag:4` (a 4 lb bag).
   - It is left out when it is the product's default unit.
-- **`state/settings`** stores `{ minBasket, minSave, trip, maxStores, zubaidahFixed, area }`. A missing rule uses its default.
+- **`state/settings`** stores `{ minBasket, minSave, trip, maxStores, on?, zubaidahFixed, area }`. A missing rule uses its default; `on: { trip: false }` turns a rule off.
 - **`state/saved`** stores `{ lists: [{ id, name, items, at }] }`, where `items` has the same shape as the shopping list.
 - **`state/shop`** stores `{ checked: { productId: true } }`, the in-store ticks.
 - **`state/budget`** stores `{ monthly, trips: [{ id, date, store, amount, note, cats? }] }`.
