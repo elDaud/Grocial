@@ -18,7 +18,7 @@ Ideas collected while building the app, for future work. Move an idea to "In pro
 - Share a list with family as plain text, e.g. for WhatsApp.
 
 ## Done
-- **Settings tab:** minimum basket and minimum savings per extra store, trip cost, a store limit and the Zubaidah meat stop, with a 1/2/3-store trade-off on the plan.
+- **Trip settings:** minimum basket and minimum savings per extra store, trip cost, a store limit and the Zubaidah meat stop, with a 1/2/3-store trade-off on the plan.
 - **Saved lists:** keep lists such as "Weekly staples" or "Ramadan", then load or add one with a tap.
 - **In-store mode:** a big-text checklist for each store; log what you paid to the budget when done.
 - **Monthly budget:** a monthly budget with spending by store, by category and over the last 6 months.

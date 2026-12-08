@@ -2,9 +2,9 @@
 // Sections, in order:
 //   units and sizes ...... stores, categories, size conversions, auto-detect rules (GUESS), shopping-list units
 //   storage .............. localStorage (outside Claude) or Claude's synced db; cleaning of saved data
-//   tabs ................. #plan / #shop / #prices / #budget / #settings routing
+//   tabs ................. #plan / #shop / #prices / #budget routing; #trips opens Trip settings on the plan
 //   optimizer ............ cost of each line at each store (bag-to-bag matching); store choice is js/optimizer.js
-//   settings ............. sliders the optimizer reads: min basket, min savings, trip cost, store limit, Zubaidah stop
+//   settings ............. Trip settings: sliders the optimizer reads: min basket, min savings, trip cost, store limit, Zubaidah stop
 //   list ................. shopping list: product, qty, unit, add/remove
 //   product form ......... add/edit a product, several sizes per store, auto-detect, halal/fish rules
 //   estimate with Claude . optional typical-price estimates (only inside Claude)
@@ -388,7 +388,7 @@
   }
 
   // ---------- tabs ----------
-  const VIEWS = ["plan", "shop", "prices", "budget", "settings"];
+  const VIEWS = ["plan", "shop", "prices", "budget"];
   function route() {
     const h = location.hash.slice(1),
       v = VIEWS.includes(h) ? h : "plan";
@@ -397,10 +397,20 @@
       $("#v-" + x).classList.toggle("hide", v !== x);
       $("#t-" + x).classList.toggle("on", v === x);
     }
+    if (h === "trips") {
+      $("#tripSettings").open = true;
+      $("#tripSettings").scrollIntoView({ block: "start" });
+    }
     if (v === "shop") renderShop();
     if (v === "budget") renderBudget();
   }
   addEventListener("hashchange", route);
+  // "Change" next to the rules opens Trip settings, also when the address already ends in #trips
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest('a[href="#trips"]') || location.hash !== "#trips") return;
+    $("#tripSettings").open = true;
+    $("#tripSettings").scrollIntoView({ block: "start" });
+  });
 
   // ---------- optimizer ----------
   // settings the optimizer reads (Settings tab); missing values fall back to the defaults
@@ -555,13 +565,12 @@
     return (
       '<p class="sm mut rules">Settings: ' +
       (parts.length ? parts.join("; ") : "no store rules, so every item goes to its cheapest store") +
-      '. <a href="#settings">Change</a></p>'
+      '. <a href="#trips">Change</a></p>'
     );
   }
   function renderPlan() {
     const el = $("#planOut");
     const { rows, best, unpriced, singles, res, os } = optimize();
-    renderSettingsPreview(res, os, rows.length);
     if (!rows.length) {
       el.innerHTML =
         '<div class="card"><p class="big" style="color:var(--mut)">$0.00</p><p class="mut">Add items to your list and the cheapest store for each one appears here, grouped into one receipt per store.</p></div>';
@@ -827,15 +836,6 @@
       $("#u-" + k).checked = on;
     }
     $("#s-zubaidahFixed").checked = settings.zubaidahFixed !== false;
-  }
-  function renderSettingsPreview(res, os, n) {
-    const el = $("#setPreview");
-    if (!el) return;
-    el.innerHTML = !n
-      ? '<p class="mut sm">Add items to your shopping list to see how these settings change your plan.</p>'
-      : res.chosen
-        ? tradeoffHtml(res, os)
-        : '<p class="mut sm">None of the items on your list have prices yet.</p>';
   }
   for (const k of SLIDERS)
     $("#s-" + k).addEventListener("input", (e) => {

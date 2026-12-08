@@ -7,7 +7,7 @@ Grocial is a grocery cost optimizer. It compares prices across Walmart, Wegmans,
 - **Plan my shopping:** build a shopping list and get the cheapest store for each item, grouped into one receipt per store.
   - It shows your total, how much you save compared with the cheapest single store, and what the list costs at each store on its own.
   - A "Fewer stores or lower price?" table shows the best plan with 1, 2, 3 or 4 stores, trip costs included, which one your settings pick, and why the others were skipped.
-- **Settings:** rules for when an extra store is worth the trip. Each rule has a checkbox to turn it off.
+- **Trip settings** (a dropdown under the shopping list): rules for when an extra store is worth the trip. Each rule has a checkbox to turn it off.
   - Minimum basket per extra store (default $25): a second or third store is used only if this much of your list is bought there.
   - Minimum savings per extra store (default $5, in 50-cent steps): a store is used only if it saves at least this much over buying those items at your other stores.
   - Trip cost per extra store (default $5), for gas and time.
@@ -75,7 +75,7 @@ There is no build step and there are no dependencies.
 - the in-store checklist
 - the budget
 - the price list
-- the Settings tab
+- trip settings
 - storage and bad data
 - layout
 
