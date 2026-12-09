@@ -379,6 +379,13 @@
           amount: Math.round(+t.amount * 100) / 100,
           note: String(t.note || ""),
           ...(t.cats && typeof t.cats === "object" ? { cats: t.cats } : {}),
+          ...(Array.isArray(t.items)
+            ? {
+                items: t.items
+                  .filter((x) => x && isFinite(+x.a))
+                  .map((x) => ({ n: String(x.n || ""), c: String(x.c || "Other"), a: Math.round(+x.a * 100) / 100 })),
+              }
+            : {}),
         })),
     };
   }
@@ -1882,6 +1889,13 @@
           (cats[l.p.category] =
             Math.round(((cats[l.p.category] || 0) + (paidCost(l) / planned) * amount) * 100) / 100),
       );
+      // the items bought, each scaled so they add up to what was paid (the last one takes the rounding)
+      let left = amount;
+      const items = ls.map((l, i) => {
+        const a = i === ls.length - 1 ? r2(left) : r2((paidCost(l) / planned) * amount);
+        left -= a;
+        return { n: l.p.name, c: l.p.category, a };
+      });
       added.push({
         id: uid("t"),
         date,
@@ -1889,6 +1903,7 @@
         amount,
         note: "From in-store checklist",
         cats,
+        items,
       });
     }
     if (!added.length) return void (m.textContent = "Enter what you paid at a store first.");
@@ -2018,16 +2033,21 @@
     $("#bTrips tbody").innerHTML = trips
       .map(
         (t) =>
-          "<tr><td>" +
+          '<tr><td class="nowrap">' +
           esc(t.date.slice(5).replace("-", "/")) +
           "</td><td>" +
           esc(storeName(t.store)) +
           (t.note ? '<span class="src">' + esc(t.note) + "</span>" : "") +
           '</td><td class="num">' +
           money(t.amount) +
-          '</td><td class="num"><button class="x" data-trip="' +
+          '</td><td class="num nowrap"><button class="x" data-tedit="' +
           esc(t.id) +
-          '" aria-label="Delete trip">✕</button></td></tr>',
+          '" aria-label="Edit trip" aria-expanded="' +
+          (tripEdit === t.id) +
+          '">✎</button> <button class="x" data-trip="' +
+          esc(t.id) +
+          '" aria-label="Delete trip">✕</button></td></tr>' +
+          (tripEdit === t.id ? tripEditor(t) : ""),
       )
       .join("");
   }
@@ -2062,7 +2082,89 @@
     renderBudget();
     m.textContent = "Added " + money(amount) + " at " + storeName($("#tStore").value) + ".";
   };
+  // ---- edit a logged trip: date, store, note and its entries (items bought, tax, extras) ----
+  let tripEdit = null; // id of the trip whose editor is open
+  const ECATS = [...CATS, "Tax", "Other"];
+  const entriesOf = (t) =>
+    t.items && t.items.length
+      ? t.items
+      : t.cats && Object.keys(t.cats).length
+        ? Object.entries(t.cats).map(([c, a]) => ({ n: c, c, a }))
+        : [{ n: t.note || "Trip", c: "Not split", a: t.amount }];
+  const entryRow = (x) => {
+    const cats = ECATS.includes(x.c) ? ECATS : [...ECATS, x.c];
+    return (
+      '<div class="erow"><input class="en" aria-label="Item" value="' +
+      esc(x.n) +
+      '"><select class="ec" aria-label="Category">' +
+      cats.map((c) => "<option" + (c === x.c ? " selected" : "") + ">" + esc(c) + "</option>").join("") +
+      '</select><input class="ea" type="number" step="0.01" inputmode="decimal" aria-label="Amount $" value="' +
+      (x.a === "" ? "" : (+x.a).toFixed(2)) +
+      '"><button type="button" class="x" data-erm aria-label="Remove this entry">✕</button></div>'
+    );
+  };
+  function tripEditor(t) {
+    return (
+      '<tr class="tedit"><td colspan="4"><div class="ped"><div class="row"><div><label for="te-date">Date</label><input id="te-date" type="date" value="' +
+      esc(t.date) +
+      '"></div><div><label for="te-store">Store</label><select id="te-store">' +
+      $("#tStore").innerHTML.replace('value="' + t.store + '"', 'value="' + t.store + '" selected') +
+      '</select></div><div style="flex:2 1 160px"><label for="te-note">Note</label><input id="te-note" value="' +
+      esc(t.note) +
+      '"></div></div><h4>Entries</h4><div id="te-rows">' +
+      entriesOf(t).map(entryRow).join("") +
+      '</div><button type="button" class="linkb" data-eadd>+ Add tax or an extra item</button><p class="tetot">Total <strong id="te-total"></strong></p><div class="row"><button type="button" class="pri nf" data-esave="' +
+      esc(t.id) +
+      '">Save trip</button><button type="button" class="ghost nf" data-ecancel>Cancel</button></div><p class="msg" id="te-msg" role="status"></p></div></td></tr>'
+    );
+  }
+  const readEntries = () =>
+    [...document.querySelectorAll("#te-rows .erow")].map((r) => ({
+      n: r.querySelector(".en").value.trim(),
+      c: r.querySelector(".ec").value,
+      a: r.querySelector(".ea").value.trim(),
+    }));
+  const updTripTotal = () => {
+    if (!$("#te-total")) return;
+    $("#te-total").textContent = money(Math.round(readEntries().reduce((s, x) => s + (+x.a || 0), 0) * 100) / 100);
+  };
+  function saveTrip(id) {
+    const t = budget.trips.find((x) => x.id === id),
+      m = $("#te-msg");
+    if (!t) return;
+    const es = readEntries().filter((x) => x.a !== "" && +x.a !== 0);
+    if (es.some((x) => !isFinite(+x.a))) return void (m.textContent = "Check the amounts.");
+    const items = es.map((x) => ({ n: x.n || x.c, c: x.c, a: Math.round(+x.a * 100) / 100 })),
+      amount = Math.round(items.reduce((s, x) => s + x.a, 0) * 100) / 100,
+      date = $("#te-date").value;
+    if (!(amount > 0)) return void (m.textContent = "A trip needs a total above $0. To remove it, use ✕.");
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return void (m.textContent = "Pick the date of the trip.");
+    const cats = {};
+    for (const x of items) cats[x.c] = Math.round(((cats[x.c] || 0) + x.a) * 100) / 100;
+    Object.assign(t, { date, store: $("#te-store").value, note: $("#te-note").value.trim(), amount, items });
+    if (Object.keys(cats).length === 1 && cats["Not split"] != null) (delete t.cats, delete t.items);
+    else t.cats = cats;
+    tripEdit = null;
+    bMonth = date.slice(0, 7);
+    saveState("budget");
+    renderBudget();
+  }
+  $("#bTrips").addEventListener("input", updTripTotal);
   $("#bTrips").addEventListener("click", (e) => {
+    const d = e.target.closest("button")?.dataset || {};
+    if (d.tedit) {
+      tripEdit = tripEdit === d.tedit ? null : d.tedit;
+      renderBudget();
+      return updTripTotal();
+    }
+    if ("eadd" in d) {
+      $("#te-rows").insertAdjacentHTML("beforeend", entryRow({ n: "Tax", c: "Tax", a: "" }));
+      $("#te-rows .erow:last-child .ea").focus();
+      return;
+    }
+    if ("erm" in d) return void (e.target.closest(".erow").remove(), updTripTotal());
+    if (d.esave) return saveTrip(d.esave);
+    if ("ecancel" in d) return void ((tripEdit = null), renderBudget());
     const b = e.target.closest("[data-trip]");
     if (!b) return;
     if (b.textContent !== "Delete?") {

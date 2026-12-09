@@ -859,3 +859,48 @@ button.info[aria-expanded="true"] {
 .nowrap {
   white-space: nowrap;
 }
+/* logged-trip editor */
+/* an entry: name on its own line, then category, amount and remove (one line from 560px up) */
+.erow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px 40px;
+  gap: 6px;
+  align-items: center;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.erow .en {
+  grid-column: 1 / -1;
+}
+@media (min-width: 560px) {
+  .erow {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) 96px 40px;
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+  .erow .en {
+    grid-column: auto;
+  }
+}
+.tedit .row > div {
+  flex: 1 1 140px;
+}
+.tedit .ped input,
+.tedit select {
+  width: 100%;
+  max-width: none;
+  font-size: 16px;
+  min-width: 0;
+}
+.tedit td {
+  padding-top: 0;
+}
+.tedit h4 {
+  margin: 10px 0 6px;
+  font-size: 14px;
+}
+.tetot {
+  margin: 8px 0;
+  text-align: end;
+}
