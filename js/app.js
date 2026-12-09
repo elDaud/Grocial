@@ -1618,6 +1618,7 @@
     const done = rows.filter((r) => shop.checked[r.p.id]).length;
     $("#shopReset").classList.toggle("hide", !done);
     $("#finish").classList.toggle("hide", !lines.length);
+    $("#shopHint").classList.toggle("hide", !lines.length);
     if (!rows.length) {
       $("#shopProg").textContent = "";
       $("#shopOut").innerHTML =
@@ -1629,7 +1630,7 @@
       " of " +
       plural(rows.length, "item") +
       " in your cart" +
-      (done === rows.length ? ". All done!" : ". Tap a price to enter a sale price.");
+      (done === rows.length ? ". All done!" : ".");
     const sum = (ls, f) => r2(ls.reduce((a, l) => a + f(l), 0));
     const tick = (p, sub, l) => {
       const on = !!shop.checked[p.id];

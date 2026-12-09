@@ -321,10 +321,11 @@ test('[shop] the checklist follows the plan, one card per store, with qty, unit 
   { products: TRIP, list: TRIP_LIST }, async page => {
     const cards = () => page.$$eval('#shopOut .shop', cs => cs.map(c => [c.querySelector('h2').innerText.replace(/\s+/g, ' '), [...c.querySelectorAll('.tick')].map(t => t.innerText.replace(/\s+/g, ' '))]));
     eq(await cards(), [['Walmart $3.50', ['Whole milk $3.50 1 gal']], ['Zubaidah $9.00', ['Chicken thighs $9.00 3 lb']], ['Al-Aqsa $5.98', ['Eggs $5.98 2 boxes of 12']], ['No price yet', ['Saffron 1 lb']]]);
-    eq(await text(page, '#shopProg'), '0 of 4 items in your cart. Tap a price to enter a sale price.');
+    eq(await text(page, '#shopProg'), '0 of 4 items in your cart.');
+    ok((await text(page, '#shopHint')).startsWith('Price different in the store? Tap any price to enter what you paid'), await text(page, '#shopHint'));
     await page.click('[data-tick="egg"]'); await page.click('[data-tick="x"]');
     await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
-    eq(await text(page, '#shopProg'), '2 of 4 items in your cart. Tap a price to enter a sale price.');
+    eq(await text(page, '#shopProg'), '2 of 4 items in your cart.');
     eq(await page.$$eval('#shopOut .tick.done .tn', e => e.map(x => x.textContent)), ['Eggs', 'Saffron']);
     await page.click('#shopReset'); eq((await stored(page)).shop.checked, {});
   }, { hash: '#shop' }));
@@ -352,6 +353,7 @@ test('[shop] Log to budget saves one trip per store with what was paid, split by
     eq([s.shop.checked, s.list.items], [{}, []]);
     ok((await text(page, '#finMsg')).startsWith('Logged $15.50'), await text(page, '#finMsg'));
     ok((await text(page, '#shopOut')).includes('Your shopping list is empty'));
+    eq(await page.isVisible('#shopHint'), false, 'no price hint on an empty list');
   }, { hash: '#shop' }));
 
 test('[shop] a sale price paid in the store changes the trip and the budget, never the price list', () => withPage(
