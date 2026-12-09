@@ -321,10 +321,11 @@ test('[shop] the checklist follows the plan, one card per store, with qty, unit 
   { products: TRIP, list: TRIP_LIST }, async page => {
     const cards = () => page.$$eval('#shopOut .shop', cs => cs.map(c => [c.querySelector('h2').innerText.replace(/\s+/g, ' '), [...c.querySelectorAll('.tick')].map(t => t.innerText.replace(/\s+/g, ' '))]));
     eq(await cards(), [['Walmart $3.50', ['Whole milk $3.50 1 gal']], ['Zubaidah $9.00', ['Chicken thighs $9.00 3 lb']], ['Al-Aqsa $5.98', ['Eggs $5.98 2 boxes of 12']], ['No price yet', ['Saffron 1 lb']]]);
-    eq(await text(page, '#shopProg'), '0 of 4 items in your cart. Tap a price to enter a sale price.');
+    eq(await text(page, '#shopProg'), '0 of 4 items in your cart.');
+    ok((await text(page, '#shopHint')).startsWith('Price different today? Tap it to enter what you paid.'), await text(page, '#shopHint'));
     await page.click('[data-tick="egg"]'); await page.click('[data-tick="x"]');
     await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
-    eq(await text(page, '#shopProg'), '2 of 4 items in your cart. Tap a price to enter a sale price.');
+    eq(await text(page, '#shopProg'), '2 of 4 items in your cart.');
     eq(await page.$$eval('#shopOut .tick.done .tn', e => e.map(x => x.textContent)), ['Eggs', 'Saffron']);
     await page.click('#shopReset'); eq((await stored(page)).shop.checked, {});
   }, { hash: '#shop' }));
@@ -342,16 +343,19 @@ test('[shop] Paid at starts on the ticked items at each store; a store with noth
     eq((await stored(page)).budget.trips.map(t => [t.store, t.amount]), [['walmart', 3.25], ['alaqsa', 5.98]]);
   }, { hash: '#shop' }));
 
-test('[shop] Log to budget saves one trip per store with what was paid, split by category, then clears ticks and the list', () => withPage(
+test('[shop] Log to budget saves one trip per store with what was paid, split by category, then clears ticks and removes the bought items', () => withPage(
   { products: TRIP, list: TRIP_LIST }, async page => {
     await page.click('[data-tick="egg"]'); await page.click('[data-tick="chk"]');
     await page.fill('#paid-alaqsa', '6.50');        // paid more than planned
     await page.click('#finLog');
     const s = await stored(page);
     eq(s.budget.trips.map(t => [t.store, t.amount, t.cats]), [['zubaidah', 9, { Meats: 9 }], ['alaqsa', 6.5, { Dairy: 6.5 }]]);
-    eq([s.shop.checked, s.list.items], [{}, []]);
+    eq([s.shop.checked, s.list.items.map(i => i.id)], [{}, ['milk', 'x']], 'unbought milk and saffron stay on the list');
     ok((await text(page, '#finMsg')).startsWith('Logged $15.50'), await text(page, '#finMsg'));
+    ok((await text(page, '#finish')).includes('Remove the items I bought from my list'));
+    await page.click('[data-tick="milk"]'); await page.click('[data-tick="x"]'); await page.click('#finLog');
     ok((await text(page, '#shopOut')).includes('Your shopping list is empty'));
+    eq(await page.isVisible('#shopHint'), false, 'no price hint on an empty list');
   }, { hash: '#shop' }));
 
 test('[shop] a sale price paid in the store changes the trip and the budget, never the price list', () => withPage(
@@ -369,8 +373,9 @@ test('[shop] a sale price paid in the store changes the trip and the budget, nev
     await page.click('[data-off="alaqsa"]');
     await page.fill('#off-in', '10'); await page.click('[data-osave="alaqsa"]');
     c = await card('alaqsa');
-    ok(c.startsWith('Al-Aqsa $5.38 In cart $0.00 · saved $0.60 10% off today'), c);
+    ok(c.startsWith('Al-Aqsa $5.38 In cart $0.00 10% off today'), c);   // nothing ticked yet, so nothing saved yet
     await page.click('[data-tick="egg"]');
+    ok((await card('alaqsa')).startsWith('Al-Aqsa $5.38 In cart $5.38 · saved $0.60'), await card('alaqsa'));
     eq(await page.$$eval('#paidRow input', e => e.map(i => [i.dataset.paid, i.value])), [['walmart', '2.99'], ['zubaidah', ''], ['alaqsa', '5.38']]);
     // a reload keeps the sale prices
     await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
@@ -387,6 +392,77 @@ test('[shop] a sale price paid in the store changes the trip and the budget, nev
     eq(s.products, before, 'price list untouched');
     eq([s.shop.paid, s.shop.off], [{}, {}], 'sale prices end with the trip');
   }, { hash: '#shop' }));
+
+const MIX = [P('milk', 'Whole milk', 'Dairy', 'gal', { walmart: [3.5, 1, 'gal'] }), P('rice', 'Basmati rice', 'Cereals', 'lb', { walmart: [10, 1, 'lb'] }),
+  P('tom', 'Tomatoes', 'Vegetables', 'lb', { walmart: [4, 1, 'lb'] })];
+test('[shop] savings and the budget split count only ticked items; % off over 100 is refused with a message', () => withPage(
+  { products: MIX, list: { items: [{ id: 'milk', qty: 1 }, { id: 'rice', qty: 1 }, { id: 'tom', qty: 1 }] } }, async page => {
+    await page.click('[data-off="walmart"]');
+    await page.fill('#off-in', '150'); await page.click('[data-osave="walmart"]');
+    eq(await text(page, '#off-msg'), 'Enter a % from 0 to 100.');
+    await page.fill('#off-in', '10'); await page.press('#off-in', 'Enter');
+    await page.click('[data-tick="milk"]');
+    const card = (await page.locator('.shop').first().innerText()).replace(/\s+/g, ' ');
+    ok(card.startsWith('Walmart $15.75 In cart $3.15 · saved $0.35'), card);   // shopper review round 2, bug 1
+    await page.click('[data-info="i-saved-walmart"]');
+    ok((await text(page, '#i-saved-walmart')).startsWith("Saved vs. regular prices on the items you've ticked"));
+    eq(await page.inputValue('#paid-walmart'), '3.15');
+    await page.click('#finLog');
+    const s = await stored(page);
+    eq(s.budget.trips.map(t => [t.store, t.amount, t.cats]), [['walmart', 3.15, { Dairy: 3.15 }]]);   // bug 2: no rice or tomatoes
+    ok((await text(page, '#finMsg')).endsWith('Sale prices saved you $0.35.'), await text(page, '#finMsg'));
+  }, { hash: '#shop' }));
+
+test('[shop] the price editor asks for the total paid, not the per-unit price', () => withPage(
+  { products: MIX, list: { items: [{ id: 'tom', qty: 2 }] } }, async page => {
+    await page.click('[data-edit="tom"]');
+    eq(await text(page, 'label[for="ped-in"]'), 'Total you paid for 2 lb (not the per-lb price) $');
+  }, { hash: '#shop' }));
+
+test('[budget] a logged trip can be edited: remove a wrong item, add tax, change the amount of a manual trip', () => withPage(
+  { products: MIX, list: { items: [{ id: 'milk', qty: 1 }, { id: 'rice', qty: 1 }, { id: 'tom', qty: 1 }] } }, async page => {
+    await page.click('[data-tick="milk"]'); await page.click('[data-tick="rice"]');
+    await page.fill('#paid-walmart', '13.50'); await page.click('#finLog');
+    let t = (await stored(page)).budget.trips[0];
+    eq([t.amount, t.items], [13.5, [{ n: 'Whole milk', c: 'Dairy', a: 3.5 }, { n: 'Basmati rice', c: 'Cereals', a: 10 }]]);
+    await page.goto(page.url().split('#')[0] + '#budget');
+    await page.click(`[data-tedit="${t.id}"]`);
+    const rows = () => page.$$eval('#te-rows .erow', rs => rs.map(r => [r.querySelector('.en').value, r.querySelector('.ec').value, r.querySelector('.ea').value]));
+    eq(await rows(), [['Whole milk', 'Dairy', '3.50'], ['Basmati rice', 'Cereals', '10.00']]);
+    eq(await text(page, '#te-total'), '$13.50');
+    await page.click('#te-rows .erow:nth-child(2) [data-erm]');            // rice was added by mistake
+    await page.click('[data-eadd]'); await page.fill('#te-rows .erow:last-child .ea', '0.28');
+    eq(await text(page, '#te-total'), '$3.78');
+    await page.click(`[data-esave="${t.id}"]`);
+    t = (await stored(page)).budget.trips[0];
+    eq([t.amount, t.cats, t.items.map(x => x.n)], [3.78, { Dairy: 3.5, Tax: 0.28 }, ['Whole milk', 'Tax']]);
+    ok((await text(page, '#bSum')).includes('Tax'), await text(page, '#bSum'));
+    // a trip typed by hand: one "Not split" entry; change its amount and store
+    await page.fill('#tAmt', '20'); await page.click('#tAdd');
+    const m = (await stored(page)).budget.trips[1];
+    await page.click(`[data-tedit="${m.id}"]`);
+    eq(await rows(), [['Trip', 'Not split', '20.00']]);
+    await page.fill('#te-rows .ea', '22.40'); await page.selectOption('#te-store', 'alaqsa');
+    await page.click(`[data-esave="${m.id}"]`);
+    const m2 = (await stored(page)).budget.trips[1];
+    eq([m2.amount, m2.store, m2.cats, m2.items], [22.4, 'alaqsa', undefined, undefined]);
+    // emptying a trip is refused; delete is the way to remove it
+    await page.click(`[data-tedit="${m.id}"]`); await page.click('#te-rows [data-erm]'); await page.click(`[data-esave="${m.id}"]`);
+    ok((await text(page, '#te-msg')).startsWith('A trip needs a total above $0.'));
+  }, { hash: '#shop' }));
+
+test('[ui] (i) buttons open and close their help text', () => withPage({ products: MIX }, async page => {
+  eq(await page.isVisible('#i-cmp'), false);
+  await page.click('[data-info="i-cmp"]');
+  ok((await text(page, '#i-cmp')).startsWith('How stores are compared.'));
+  eq(await page.getAttribute('[data-info="i-cmp"]', 'aria-expanded'), 'true');
+  await page.click('[data-info="i-cmp"]');
+  eq(await page.isVisible('#i-cmp'), false);
+  const box = await page.locator('[data-info="i-cmp"]').boundingBox();
+  ok(box.width >= 44 && box.height >= 44, JSON.stringify(box));
+  await page.click('#tripSettings summary'); await page.click('[data-info="i-zub"]');
+  ok((await text(page, '#i-zub')).startsWith('Halal meat only comes from Zubaidah'));
+}));
 
 // =====================================================================
 // [budget] monthly budget
@@ -419,7 +495,7 @@ test('[budget] log a trip by hand, see it under its month, delete it with two cl
   await page.fill('#tAmt', ''); await page.click('#tAdd'); ok((await text(page, '#tMsg')).includes('Enter the amount'));
   await page.fill('#tDate', lm + '-15'); await page.selectOption('#tStore', 'other'); await page.fill('#tAmt', '42.5'); await page.fill('#tNote', 'Eid groceries'); await page.click('#tAdd');
   eq((await stored(page)).budget.trips.map(t => [t.date, t.store, t.amount, t.note]), [[lm + '-15', 'other', 42.5, 'Eid groceries']]);
-  eq(await page.$$eval('#bTrips tr', r => r.map(x => x.innerText.replace(/\s+/g, ' ').trim())), [lm.slice(5) + '/15 Other storeEid groceries $42.50 ✕'.replace('storeEid', 'store Eid')]);
+  eq(await page.$$eval('#bTrips tr', r => r.map(x => x.innerText.replace(/\s+/g, ' ').trim())), [lm.slice(5) + '/15 Other storeEid groceries $42.50 ✎ ✕'.replace('storeEid', 'store Eid')]);
   await page.click('#bNext');
   eq(await page.$$eval('#bTrips tr', r => r.length), 0, 'this month has no trips');
   await page.click('#bPrev');

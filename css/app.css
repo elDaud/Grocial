@@ -612,7 +612,7 @@ nav a {
   color: var(--mut);
   margin-bottom: 6px;
 }
-.saved {
+.svd {
   color: var(--ok);
 }
 .ped {
@@ -809,4 +809,98 @@ header.band {
 .mwrap + .mwrap,
 .mwrap {
   margin-top: 8px;
+}
+.hint {
+  border-inline-start: 4px solid var(--ok);
+  background: var(--card);
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 14px;
+  margin: 0 0 14px;
+}
+/* (i) help buttons: a 44px tap target around a small round "i"; the text opens inline below */
+button.info {
+  min-height: 44px;
+  min-width: 44px;
+  margin: -12px -8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  vertical-align: middle;
+  font: italic 700 13px/1 Georgia, serif;
+  color: var(--mut);
+  position: relative;
+}
+button.info::before {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 20px;
+  height: 20px;
+  transform: translate(-50%, -50%);
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+button.info[aria-expanded="true"] {
+  color: var(--ink);
+}
+.infotext {
+  background: var(--card);
+  border-inline-start: 3px solid var(--line);
+  border-radius: 4px;
+  padding: 6px 10px;
+  margin: 4px 0 8px;
+}
+.lwi {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.nowrap {
+  white-space: nowrap;
+}
+/* logged-trip editor */
+/* an entry: name on its own line, then category, amount and remove (one line from 560px up) */
+.erow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px 40px;
+  gap: 6px;
+  align-items: center;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.erow .en {
+  grid-column: 1 / -1;
+}
+@media (min-width: 560px) {
+  .erow {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1.2fr) 96px 40px;
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+  .erow .en {
+    grid-column: auto;
+  }
+}
+.tedit .row > div {
+  flex: 1 1 140px;
+}
+.tedit .ped input,
+.tedit select {
+  width: 100%;
+  max-width: none;
+  font-size: 16px;
+  min-width: 0;
+}
+.tedit td {
+  padding-top: 0;
+}
+.tedit h4 {
+  margin: 10px 0 6px;
+  font-size: 14px;
+}
+.tetot {
+  margin: 8px 0;
+  text-align: end;
 }

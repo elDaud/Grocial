@@ -95,6 +95,7 @@
                   </div>
                   <button class="nf" id="slSave">Save list</button>
                 </div>
+                <p class="mut sm hide" id="slHelp">Load replaces your list; + Add adds these items to it.</p>
                 <ul class="list sl" id="savedLists"></ul>
                 <p class="mut sm" id="savedEmpty">
                   No saved lists yet. Build a list, name it and save it to reuse it any week.
@@ -103,39 +104,38 @@
               </div>
               <details class="setcard" id="tripSettings">
                 <summary>Trip settings</summary>
-                <p class="sm mut">
-                  These rules decide when an extra store is worth the trip. Untick a rule to turn it off. The plan always uses one main store
-                  (the one with most of your list) and adds another only when it passes every rule.
+                <p class="sm mut">When an extra store is worth the trip. Untick a rule to turn it off. <button type="button" class="info" data-info="i-trip" aria-expanded="false" aria-controls="i-trip" aria-label="About Trip settings">i</button></p>
+                <p class="sm infotext" id="i-trip" hidden>
+                  The plan uses one main store (the one with most of your list) and adds another only when it passes every rule.
+                  Rules don't apply to a store that is the only one with a price for an item. Defaults: all on, $25 basket, $5
+                  savings, $5 trip, 3 stores.
                 </p>
                 <label class="chk rule"><input type="checkbox" id="u-minBasket" checked /> Minimum basket per extra store: <span id="s-minBasketV">$25</span></label>
                 <input id="s-minBasket" type="range" min="0" max="60" step="5" value="25" aria-label="Minimum basket per extra store" />
-                <p class="sm mut">An extra store is used only if at least this much of your list is bought there.</p>
+                <p class="sm mut">Skip a store unless you'd buy this much there.</p>
 
                 <label class="chk rule"><input type="checkbox" id="u-minSave" checked /> Minimum savings per extra store: <span id="s-minSaveV">$5.00</span></label>
                 <input id="s-minSave" type="range" min="0" max="20" step="0.5" value="5" aria-label="Minimum savings per extra store" />
-                <p class="sm mut">
-                  An extra store is used only if it saves at least this much over buying those items at your
-                  other stores.
-                </p>
+                <p class="sm mut">Skip a store unless it saves this much over your other stores.</p>
 
                 <label class="chk rule"><input type="checkbox" id="u-trip" checked /> Cost of each extra trip (gas and time): <span id="s-tripV">$5</span></label>
                 <input id="s-trip" type="range" min="0" max="15" step="1" value="5" aria-label="Cost of each extra trip" />
-                <p class="sm mut">Added to the price of every plan for each extra store, so fewer trips can win.</p>
+                <p class="sm mut">Added for each extra store, so fewer trips can win.</p>
 
                 <label class="chk rule"><input type="checkbox" id="u-maxStores" checked /> Most stores in one trip: <span id="s-maxStoresV">3</span></label>
                 <input id="s-maxStores" type="range" min="1" max="3" step="1" value="3" aria-label="Most stores in one trip" />
-                <p class="sm mut">Not counting the Zubaidah meat stop when the option below is on.</p>
+                <p class="sm mut">Not counting the Zubaidah meat stop.</p>
 
                 <label class="chk"
                   ><input type="checkbox" id="s-zubaidahFixed" checked /> Zubaidah is a fixed stop when my list has
                   meat</label
                 >
-                <p class="sm mut">
-                  Halal meat only comes from Zubaidah, so you go there anyway. When this is on, Zubaidah adds no
-                  trip cost, has no minimums and doesn't count toward the store limit, and anything else that's
-                  cheapest there is bought there too. Turn it off to treat Zubaidah like any other store.
+                <p class="sm mut">You go there for halal meat anyway. <button type="button" class="info" data-info="i-zub" aria-expanded="false" aria-controls="i-zub" aria-label="About the Zubaidah stop">i</button></p>
+                <p class="sm infotext" id="i-zub" hidden>
+                  Halal meat only comes from Zubaidah, so you go anyway. It adds no trip cost, has no minimums and doesn't count
+                  toward the store limit, and anything else that's cheapest there is bought there too. Turn it off to treat
+                  Zubaidah like any other store.
                 </p>
-                <p class="sm mut">Rules don't apply to a store that is the only one with a price for an item. Defaults: all on, $25 basket, $5 savings, $5 trip, 3 stores.</p>
                 <div class="row" style="margin-top: 10px">
                   <button class="ghost nf" id="s-reset">Reset to defaults</button>
                 </div>
@@ -162,7 +162,7 @@
                 ><select id="fcat"></select>
               </div>
               <div>
-                <label for="funit">Compare by</label
+                <label for="funit" class="lwi">Compare by <button type="button" class="info" data-info="i-cmp" aria-expanded="false" aria-controls="i-cmp" aria-label="About Compare by">i</button></label
                 ><select id="funit">
                   <option value="lb">per lb (weight)</option>
                   <option value="each">per piece</option>
@@ -172,6 +172,7 @@
                 </select>
               </div>
             </div>
+            <p class="sm infotext" id="i-cmp" hidden>How stores are compared. Pick per piece for things sold in packs, like bread.</p>
             <p class="sm mut" id="guessNote" style="margin: 6px 0 0; min-height: 20px"></p>
             <div class="links" id="look"></div>
             <div class="warn hide" id="meatNote">
@@ -251,6 +252,9 @@
             </div>
             <button class="ghost nf" id="shopReset">Untick all</button>
           </div>
+          <p class="hint hide" id="shopHint">
+            <strong>Price different today?</strong> Tap it to enter what you paid. Your price list won't change.
+          </p>
           <div id="shopOut"></div>
           <div class="card hide" id="finish">
             <h2>Done shopping?</h2>
@@ -259,7 +263,7 @@
             </p>
             <div class="row" id="paidRow"></div>
             <label class="chk"
-              ><input type="checkbox" id="finClear" checked /> Also clear my shopping list</label
+              ><input type="checkbox" id="finClear" checked /> Remove the items I bought from my list</label
             >
             <div class="row" style="margin-top: 10px">
               <button class="pri nf" id="finLog">Log to budget</button>

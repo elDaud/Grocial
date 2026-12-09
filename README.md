@@ -35,6 +35,7 @@ Grocial is a grocery cost optimizer. It compares prices across Walmart, Wegmans,
   - spending by store and by category
   - the last 6 months
   - Trips can also be logged by hand.
+  - Any logged trip can be edited (✎): change the date, store or note, remove an item that was logged by mistake, or add tax or an extra item. The total and the category split follow the entries. ✕ deletes the whole trip.
 - **Price list:** every product and price, with search, category filters and the cheapest rate highlighted. Each row can be edited, deleted or added to your list.
 - **Halal meat:** products in Meats only use Zubaidah's price. Fish and seafood are halal from any store and are compared everywhere.
 - **Store links and estimates:**
