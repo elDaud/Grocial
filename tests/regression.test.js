@@ -322,7 +322,7 @@ test('[shop] the checklist follows the plan, one card per store, with qty, unit 
     const cards = () => page.$$eval('#shopOut .shop', cs => cs.map(c => [c.querySelector('h2').innerText.replace(/\s+/g, ' '), [...c.querySelectorAll('.tick')].map(t => t.innerText.replace(/\s+/g, ' '))]));
     eq(await cards(), [['Walmart $3.50', ['Whole milk $3.50 1 gal']], ['Zubaidah $9.00', ['Chicken thighs $9.00 3 lb']], ['Al-Aqsa $5.98', ['Eggs $5.98 2 boxes of 12']], ['No price yet', ['Saffron 1 lb']]]);
     eq(await text(page, '#shopProg'), '0 of 4 items in your cart.');
-    ok((await text(page, '#shopHint')).startsWith('Price different in the store? Tap any price to enter what you paid'), await text(page, '#shopHint'));
+    ok((await text(page, '#shopHint')).startsWith('Price different today? Tap it to enter what you paid.'), await text(page, '#shopHint'));
     await page.click('[data-tick="egg"]'); await page.click('[data-tick="x"]');
     await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
     eq(await text(page, '#shopProg'), '2 of 4 items in your cart.');
@@ -343,15 +343,17 @@ test('[shop] Paid at starts on the ticked items at each store; a store with noth
     eq((await stored(page)).budget.trips.map(t => [t.store, t.amount]), [['walmart', 3.25], ['alaqsa', 5.98]]);
   }, { hash: '#shop' }));
 
-test('[shop] Log to budget saves one trip per store with what was paid, split by category, then clears ticks and the list', () => withPage(
+test('[shop] Log to budget saves one trip per store with what was paid, split by category, then clears ticks and removes the bought items', () => withPage(
   { products: TRIP, list: TRIP_LIST }, async page => {
     await page.click('[data-tick="egg"]'); await page.click('[data-tick="chk"]');
     await page.fill('#paid-alaqsa', '6.50');        // paid more than planned
     await page.click('#finLog');
     const s = await stored(page);
     eq(s.budget.trips.map(t => [t.store, t.amount, t.cats]), [['zubaidah', 9, { Meats: 9 }], ['alaqsa', 6.5, { Dairy: 6.5 }]]);
-    eq([s.shop.checked, s.list.items], [{}, []]);
+    eq([s.shop.checked, s.list.items.map(i => i.id)], [{}, ['milk', 'x']], 'unbought milk and saffron stay on the list');
     ok((await text(page, '#finMsg')).startsWith('Logged $15.50'), await text(page, '#finMsg'));
+    ok((await text(page, '#finish')).includes('Remove the items I bought from my list'));
+    await page.click('[data-tick="milk"]'); await page.click('[data-tick="x"]'); await page.click('#finLog');
     ok((await text(page, '#shopOut')).includes('Your shopping list is empty'));
     eq(await page.isVisible('#shopHint'), false, 'no price hint on an empty list');
   }, { hash: '#shop' }));
@@ -371,8 +373,9 @@ test('[shop] a sale price paid in the store changes the trip and the budget, nev
     await page.click('[data-off="alaqsa"]');
     await page.fill('#off-in', '10'); await page.click('[data-osave="alaqsa"]');
     c = await card('alaqsa');
-    ok(c.startsWith('Al-Aqsa $5.38 In cart $0.00 · saved $0.60 10% off today'), c);
+    ok(c.startsWith('Al-Aqsa $5.38 In cart $0.00 10% off today'), c);   // nothing ticked yet, so nothing saved yet
     await page.click('[data-tick="egg"]');
+    ok((await card('alaqsa')).startsWith('Al-Aqsa $5.38 In cart $5.38 · saved $0.60'), await card('alaqsa'));
     eq(await page.$$eval('#paidRow input', e => e.map(i => [i.dataset.paid, i.value])), [['walmart', '2.99'], ['zubaidah', ''], ['alaqsa', '5.38']]);
     // a reload keeps the sale prices
     await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
@@ -389,6 +392,45 @@ test('[shop] a sale price paid in the store changes the trip and the budget, nev
     eq(s.products, before, 'price list untouched');
     eq([s.shop.paid, s.shop.off], [{}, {}], 'sale prices end with the trip');
   }, { hash: '#shop' }));
+
+const MIX = [P('milk', 'Whole milk', 'Dairy', 'gal', { walmart: [3.5, 1, 'gal'] }), P('rice', 'Basmati rice', 'Cereals', 'lb', { walmart: [10, 1, 'lb'] }),
+  P('tom', 'Tomatoes', 'Vegetables', 'lb', { walmart: [4, 1, 'lb'] })];
+test('[shop] savings and the budget split count only ticked items; % off over 100 is refused with a message', () => withPage(
+  { products: MIX, list: { items: [{ id: 'milk', qty: 1 }, { id: 'rice', qty: 1 }, { id: 'tom', qty: 1 }] } }, async page => {
+    await page.click('[data-off="walmart"]');
+    await page.fill('#off-in', '150'); await page.click('[data-osave="walmart"]');
+    eq(await text(page, '#off-msg'), 'Enter a % from 0 to 100.');
+    await page.fill('#off-in', '10'); await page.press('#off-in', 'Enter');
+    await page.click('[data-tick="milk"]');
+    const card = (await page.locator('.shop').first().innerText()).replace(/\s+/g, ' ');
+    ok(card.startsWith('Walmart $15.75 In cart $3.15 · saved $0.35'), card);   // shopper review round 2, bug 1
+    await page.click('[data-info="i-saved-walmart"]');
+    ok((await text(page, '#i-saved-walmart')).startsWith("Saved vs. regular prices on the items you've ticked"));
+    eq(await page.inputValue('#paid-walmart'), '3.15');
+    await page.click('#finLog');
+    const s = await stored(page);
+    eq(s.budget.trips.map(t => [t.store, t.amount, t.cats]), [['walmart', 3.15, { Dairy: 3.15 }]]);   // bug 2: no rice or tomatoes
+    ok((await text(page, '#finMsg')).endsWith('Sale prices saved you $0.35.'), await text(page, '#finMsg'));
+  }, { hash: '#shop' }));
+
+test('[shop] the price editor asks for the total paid, not the per-unit price', () => withPage(
+  { products: MIX, list: { items: [{ id: 'tom', qty: 2 }] } }, async page => {
+    await page.click('[data-edit="tom"]');
+    eq(await text(page, 'label[for="ped-in"]'), 'Total you paid for 2 lb (not the per-lb price) $');
+  }, { hash: '#shop' }));
+
+test('[ui] (i) buttons open and close their help text', () => withPage({ products: MIX }, async page => {
+  eq(await page.isVisible('#i-cmp'), false);
+  await page.click('[data-info="i-cmp"]');
+  ok((await text(page, '#i-cmp')).startsWith('How stores are compared.'));
+  eq(await page.getAttribute('[data-info="i-cmp"]', 'aria-expanded'), 'true');
+  await page.click('[data-info="i-cmp"]');
+  eq(await page.isVisible('#i-cmp'), false);
+  const box = await page.locator('[data-info="i-cmp"]').boundingBox();
+  ok(box.width >= 44 && box.height >= 44, JSON.stringify(box));
+  await page.click('#tripSettings summary'); await page.click('[data-info="i-zub"]');
+  ok((await text(page, '#i-zub')).startsWith('Halal meat only comes from Zubaidah'));
+}));
 
 // =====================================================================
 // [budget] monthly budget

@@ -612,7 +612,7 @@ nav a {
   color: var(--mut);
   margin-bottom: 6px;
 }
-.saved {
+.svd {
   color: var(--ok);
 }
 .ped {
@@ -817,4 +817,45 @@ header.band {
   padding: 8px 12px;
   font-size: 14px;
   margin: 0 0 14px;
+}
+/* (i) help buttons: a 44px tap target around a small round "i"; the text opens inline below */
+button.info {
+  min-height: 44px;
+  min-width: 44px;
+  margin: -12px -8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  vertical-align: middle;
+  font: italic 700 13px/1 Georgia, serif;
+  color: var(--mut);
+  position: relative;
+}
+button.info::before {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 20px;
+  height: 20px;
+  transform: translate(-50%, -50%);
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+button.info[aria-expanded="true"] {
+  color: var(--ink);
+}
+.infotext {
+  background: var(--card);
+  border-inline-start: 3px solid var(--line);
+  border-radius: 4px;
+  padding: 6px 10px;
+  margin: 4px 0 8px;
+}
+.lwi {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.nowrap {
+  white-space: nowrap;
 }
