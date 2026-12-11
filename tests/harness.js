@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
 const ROOT = path.resolve(__dirname, '..');
 const ORIGIN = 'http://grocial.test';
 const APP = ORIGIN + '/index.html';
-const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png' };
+const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png', '.json': 'application/json' };
 async function serve(route) {
   const rel = decodeURIComponent(new URL(route.request().url()).pathname);
   const file = path.join(ROOT, rel);
@@ -34,6 +34,10 @@ async function open(data = {}, opts = {}) {
   const ctx = await b.newContext({ viewport: opts.viewport || { width: 1280, height: 900 } });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await ctx.route(ORIGIN + '/**', serve);
+  // opts.starter replaces data/starter-prices.json with this object (or a status code such as 404)
+  if (opts.starter !== undefined) await ctx.route(ORIGIN + '/data/starter-prices.json', r => typeof opts.starter === 'number'
+    ? r.fulfill({ status: opts.starter, body: '' })
+    : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.starter) }));
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
@@ -42,7 +46,8 @@ async function open(data = {}, opts = {}) {
   // pass settings: {} to get the app's real defaults ($25 basket, $5 savings, $5 trip, 3 stores)
   const seed = { products: data.products || [], list: data.list || { items: [] }, settings: data.settings || NEUTRAL };
   // seed once per context: a reload shows what the app saved, never the seed again
-  await page.addInitScript(s => { if (!localStorage.getItem('__seeded')) { localStorage.setItem('gco-v1', s); localStorage.setItem('__seeded', '1'); } }, JSON.stringify(seed));
+  // opts.fresh: a first visit, nothing saved in this browser
+  if (!opts.fresh) await page.addInitScript(s => { if (!localStorage.getItem('__seeded')) { localStorage.setItem('gco-v1', s); localStorage.setItem('__seeded', '1'); } }, JSON.stringify(seed));
   await page.goto(APP + (opts.hash || ''));
   await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'), null, { timeout: 8000 });
   return { page, errors, ctx };

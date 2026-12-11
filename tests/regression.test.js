@@ -680,6 +680,62 @@ test('[storage] product names and units are escaped, never run as HTML', () => w
     eq(await page.evaluate(() => [window.__x, document.querySelectorAll('main img, main b').length]), [undefined, 0]);
   }));
 
+// starter prices: a test file, not the real data/starter-prices.json
+const STARTER = { items: [
+  { name: 'Whole milk', cohort: 'Dairy', store: 'Walmart', price: 3, size: 1, unit: 'gal', updated: '2026-12-01' },
+  { name: 'Whole milk', cohort: 'Dairy', store: 'Wegmans', price: 2, unit: 'half gal', updated: '2026-12-02' },
+  { name: 'Eggs', cohort: 'Dairy', store: 'Al-Aqsa', price: 4, unit: 'dozen', updated: '2026-12-03' },
+  { name: 'Oranges', cohort: 'Fruits', store: 'Walmart', price: 1, unit: 'per lb', updated: '2026-12-01' },
+  { name: 'Oranges', cohort: 'Fruits', store: 'Walmart', price: 4, size: 5, unit: 'lb', updated: '2026-12-01' },
+  { name: 'Lamb chops', cohort: 'Meats', store: 'Zubaidah', price: 9, unit: 'lb', updated: '2026-12-01' },
+  { name: 'Bad row', cohort: 'Snacks', store: 'Walmart', price: 1, unit: 'lb' },
+  { name: 'No price', cohort: 'Dairy', store: 'Target', price: 1, unit: 'lb' },
+] };
+test('[storage] a first visit loads the starter prices once; edits and deletes survive a reload', async () => {
+  const { page, ctx } = await open({}, { fresh: true, starter: STARTER });
+  try {
+    const ps = (await stored(page)).products;
+    eq(ps.map(p => [p.id, p.name, p.category, p.unit, p.updated]), [
+      ['s-whole-milk', 'Whole milk', 'Dairy', 'gal', '2026-12-02'], ['s-eggs', 'Eggs', 'Dairy', 'box12', '2026-12-03'],
+      ['s-oranges', 'Oranges', 'Fruits', 'lb', '2026-12-01'], ['s-lamb-chops', 'Lamb chops', 'Meats', 'lb', '2026-12-01']]);
+    eq(ps[0].prices.wegmans, { price: 2, size: 1, unit: 'half gal', src: 'starter', at: '2026-12-02' });
+    eq(ps[2].more, { walmart: [{ price: 4, size: 5, unit: 'lb', src: 'starter', at: '2026-12-01' }] });
+    await prices(page);
+    eq(await page.$$eval('#ptable tbody tr', r => r.length), 4);
+    // delete Eggs, change milk's Walmart price, then reload: the starter file must not come back
+    await page.click('#ptable [data-del="s-eggs"]'); await page.click('#ptable [data-del="s-eggs"]');
+    await page.click('#ptable [data-ed="s-whole-milk"]'); await page.fill('#pr-walmart', '3.5'); await page.click('#save');
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
+    const after = (await stored(page)).products;
+    eq(after.map(p => p.name).sort(), ['Lamb chops', 'Oranges', 'Whole milk']);
+    eq(after.find(p => p.id === 's-whole-milk').prices.walmart.price, 3.5);
+  } finally { await ctx.close(); }
+});
+
+test('[storage] Reset to starter prices restores starter products and keeps the ones you added', async () => {
+  const { page, ctx } = await open({ products: [P('mine', 'Basmati rice', 'Cereals', 'lb', { walmart: [10, 10, 'lb'] }),
+    P('old', 'whole milk', 'Dairy', 'gal', { walmart: [9, 1, 'gal'] })] }, { starter: STARTER });
+  try {
+    eq((await stored(page)).products.length, 2, 'saved data: the starter file is not loaded');
+    await prices(page);
+    await page.click('#starterReset');
+    eq((await stored(page)).products.length, 2, 'first tap only asks');
+    await page.click('#starterReset');
+    await page.waitForFunction(() => document.querySelector('#starterMsg').textContent.startsWith('Restored'));
+    const ps = (await stored(page)).products;
+    eq(ps.map(p => p.id), ['mine', 'old', 's-eggs', 's-oranges', 's-lamb-chops']);
+    eq([ps[1].name, ps[1].prices.walmart.price], ['Whole milk', 3], 'same name: replaced, id kept');
+  } finally { await ctx.close(); }
+});
+
+test('[storage] with no starter file a first visit starts empty and still works', async () => {
+  const { page, ctx, errors } = await open({}, { fresh: true, starter: 404 });
+  try {
+    eq((await stored(page)).products, []);
+    eq(errors.filter(e => !/404/.test(e)), []);
+  } finally { await ctx.close(); }
+});
+
 // =====================================================================
 // [ui] tabs, layout, Claude-only features
 // =====================================================================

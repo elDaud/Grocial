@@ -904,3 +904,10 @@ button.info[aria-expanded="true"] {
   margin: 8px 0;
   text-align: end;
 }
+.row.starter {
+  margin-top: 14px;
+  align-items: center;
+}
+.row.starter .msg {
+  margin-top: 0;
+}

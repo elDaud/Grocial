@@ -1,0 +1,511 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Grocial starter price editor</title>
+<style>
+  :root { --ink: #1d2320; --mut: #66706b; --line: #d9dfdb; --bg: #fff; --soft: #f4f7f5; --ok: #1f7a4c; --bad: #b3261e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--soft); }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 22px; margin: 4px 0 2px; }
+  h2 { font-size: 17px; margin: 0 0 10px; }
+  .mut { color: var(--mut); }
+  .sm { font-size: 14px; }
+  .card { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-top: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+  .row > div { flex: 1 1 130px; }
+  .row > .wide { flex: 2 1 220px; }
+  label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 3px; }
+  input, select, button { font: inherit; min-height: 40px; border-radius: 8px; }
+  input, select { width: 100%; padding: 6px 9px; border: 1px solid var(--line); background: #fff; }
+  button { padding: 6px 14px; border: 1px solid var(--ink); background: #fff; cursor: pointer; font-weight: 600; white-space: nowrap; }
+  button.pri { background: var(--ink); color: #fff; }
+  button.x { min-width: 40px; padding: 4px 8px; border-color: var(--line); font-weight: 500; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .msg { min-height: 22px; margin: 8px 0 0; font-size: 14px; }
+  .msg.bad { color: var(--bad); }
+  .msg.ok { color: var(--ok); }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .bar .grow { flex: 1 1 200px; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 99px; background: var(--soft); border: 1px solid var(--line); font-size: 13px; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 15px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-size: 13px; color: var(--mut); font-weight: 600; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.editing td { background: #fff7e0; }
+  tr.warn td:first-child { box-shadow: inset 3px 0 var(--bad); }
+  .warntext { color: var(--bad); font-size: 13px; }
+  .acts { white-space: nowrap; text-align: right; }
+  a.look { font-weight: 600; color: #2a64c5; }
+  .dirty { color: var(--bad); font-weight: 600; }
+  @media (max-width: 640px) {
+    table, thead, tbody, tr, td { display: block; }
+    thead { display: none; }
+    tr { border-bottom: 1px solid var(--line); padding: 6px 0; }
+    td { border: 0; padding: 2px 4px; }
+    td.num { text-align: left; }
+    td[data-l]::before { content: attr(data-l) ": "; color: var(--mut); font-size: 13px; }
+    .acts { text-align: left; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Starter price editor</h1>
+  <p class="mut sm" style="margin: 0">
+    Add, check and fix the hand-typed prices in <code>data/starter-prices.json</code>. Nothing here contacts a store website.
+  </p>
+
+  <div class="card">
+    <div class="bar">
+      <button id="open">Open file…</button>
+      <button id="save" class="pri">Save to file</button>
+      <button id="download">Download JSON</button>
+      <button id="copy">Copy JSON</button>
+      <span class="grow sm mut" id="fileInfo">No file open yet.</span>
+    </div>
+    <input type="file" id="fileInput" accept=".json,application/json" hidden />
+    <p class="msg" id="fileMsg" role="status"></p>
+  </div>
+
+  <div class="card" id="formCard">
+    <h2 id="formTitle">Add a price</h2>
+    <div class="row">
+      <div class="wide"><label for="name">Product name</label><input id="name" list="names" placeholder="e.g. Whole milk" autocomplete="off" /></div>
+      <div><label for="cohort">Cohort</label><select id="cohort"></select></div>
+      <div><label for="store">Store</label><select id="store"></select></div>
+    </div>
+    <div class="row" style="margin-top: 10px">
+      <div><label for="price">Price ($)</label><input id="price" type="number" step="0.01" min="0" inputmode="decimal" placeholder="3.48" /></div>
+      <div><label for="size">Size</label><input id="size" type="number" step="any" min="0" inputmode="decimal" value="1" /></div>
+      <div><label for="unit">Unit <span class="mut" id="unitHint" style="font-weight: 400"></span></label><select id="unit"></select></div>
+      <div><label for="updated">Price checked on</label><input id="updated" type="date" /></div>
+      <div><label for="label">Variety (optional)</label><input id="label" placeholder="e.g. Honeycrisp" /></div>
+    </div>
+    <datalist id="names"></datalist>
+    <p class="sm" id="lookup" style="margin: 8px 0 0"></p>
+    <p class="sm mut" id="rateHint" style="margin: 4px 0 0"></p>
+    <div class="bar" style="margin-top: 10px">
+      <button id="add" class="pri">Add price</button>
+      <button id="cancel" hidden>Cancel edit</button>
+    </div>
+    <p class="msg" id="formMsg" role="status"></p>
+  </div>
+
+  <div class="card">
+    <div class="bar" style="margin-bottom: 8px">
+      <h2 style="margin: 0">Prices in the file <span class="pill" id="count">0</span></h2>
+      <span class="grow"></span>
+      <div style="flex: 0 1 260px"><input id="q" placeholder="Search name or store" aria-label="Search" /></div>
+    </div>
+    <div class="scroll">
+      <table id="tbl">
+        <thead><tr><th>Product</th><th>Cohort</th><th>Store</th><th class="num">Price</th><th>Size</th><th class="num">Rate</th><th>Checked</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="mut sm" id="empty">No prices yet. Add the first one above.</p>
+  </div>
+</div>
+
+<script>
+{
+  const COHORTS = ["Dairy", "Vegetables", "Fruits", "Cereals", "Meats"];
+  const STORES = ["Walmart", "Wegmans", "Zubaidah", "Al-Aqsa"];
+  // same units the app understands: [unit, family, how many of the family's base unit]
+  const UNITS = [
+    ["lb", "lb", 1], ["oz", "lb", 1 / 16], ["kg", "lb", 2.20462], ["g", "lb", 0.00220462],
+    ["each", "piece", 1], ["dozen", "piece", 12], ["box of 14", "piece", 14], ["box of 18", "piece", 18], ["box of 30", "piece", 30], ["pack of 6", "piece", 6], ["bunch", "piece", 1], ["head", "piece", 1],
+    ["gal", "gal", 1], ["half gal", "gal", 0.5], ["qt", "gal", 0.25], ["L", "gal", 0.264172], ["fl oz", "gal", 1 / 128], ["ml", "gal", 0.000264172],
+  ];
+  const ALIAS = { piece: "each", pieces: "each", gallon: "gal", gallons: "gal", lbs: "lb", pound: "lb", pounds: "lb" };
+  const DRAFT = "grocial-starter-editor-draft";
+  // product detection, copied from js/app.js (keep the two in step): name -> cohort and compare-by unit
+  const FISH =
+    /\b(fish|seafood|salmon|tilapia|shrimps?|prawns?|cod|tuna|catfish|swai|basa|pollock|haddock|halibut|snapper|trout|mackerel|sardines?|pomfret|rohu|hilsa|kingfish|mahi|whiting|crabs?|lobsters?|scallops?|clams?|mussels?|squid|calamari)\b/;
+  const isFish = (name) => FISH.test(String(name || "").toLowerCase());
+  const GUESS = [
+    [/\b(juices?|coconut water|nectar|lemonade|limeade)\b/, "Fruits", "gal"],
+    [/\b(egg ?nog)\b/, "Dairy", "gal"],
+    [/\begg (noodles?|rolls?|wrappers?)\b/, "Cereals", "lb"],
+    [/\b18\b.*\beggs?\b|\beggs?\b.*\b18\b/, "Dairy", "box18"],
+    [/\beggs?\b/, "Dairy", "box12"],
+    [/\b(milk|buttermilk|half ?(and|&) ?half|kefir|lassi|laban)\b/, "Dairy", "gal"],
+    [/\b((heavy|whipping|light|ice) cream|creamer)\b/, "Dairy", "gal"],
+    [/\b(peanut|almond|cashew|nut|apple|cocoa|sunflower) butter\b/, "Cereals", "lb"],
+    [/\bbutter lettuce\b/, "Vegetables", "each"],
+    [/\b(green|string|french) beans\b/, "Vegetables", "lb"],
+    [/\b(tomato(es)?|karela|lauki|methi)\b/, "Vegetables", "lb"],
+    [/\bchick ?peas?\b/, "Cereals", "lb"],
+    [/\bcornstarch\b/, "Cereals", "lb"],
+    [/\b(yogh?urt|labneh|greek yogurt|cream cheese|sour cream|cottage)\b/, "Dairy", "lb"],
+    [/\b(cheese|paneer|mozzarella|cheddar|feta|halloumi|parmesan|butter|ghee|cream)\b/, "Dairy", "lb"],
+    [FISH, "Meats", "lb"],
+    [
+      /\b(chicken|beef|lamb|mutton|goat|veal|turkey|steaks?|ribeye|sirloin|brisket|shanks?|mince|ground (beef|lamb|goat|turkey)|kebabs?|kofta|keema|qeema|meat|liver|gizzards?|wings?|thighs?|drumsticks?|breasts?|legs?|leg (pieces?|quarters?)|boneless|bone[ -]?in|bones?|tenders?|nuggets?|ribs|chops|sausages?)\b/,
+      "Meats",
+      "lb",
+    ],
+    [
+      /\b(cereal|oats|oatmeal|granola|muesli|corn ?flakes|cheerios|rice|basmati|flour|atta|pasta|spaghetti|noodles|bread|pita|naan|roti|chapatt?is?|parathas?|tortillas?|bagels?|quinoa|couscous|bulgur|semolina|sooji|suji|rava|besan|poha|barley|lentils?|dal|daal|beans)\b/,
+      "Cereals",
+      "lb",
+    ],
+    [
+      /\b(watermelons?|pineapples?|cantaloupes?|melons?|coconuts?|mango(e?s)?|avocados?|kiwis?|pomegranates?|grapefruits?)\b/,
+      "Fruits",
+      "each",
+    ],
+    [
+      /\b(apples?|bananas?|oranges?|grapes|strawberr(y|ies)|blueberr(y|ies)|raspberr(y|ies)|berries|pears?|peach(es)?|plums?|cherr(y|ies)|dates|figs|lemons?|limes?|clementines?|mandarins?|apricots?|fruit)\b/,
+      "Fruits",
+      "lb",
+    ],
+    [
+      /\b(lettuce|cabbage|cauliflower|broccoli|celery|cilantro|coriander|parsley|mint|dill|green onions?|scallions?|kale|corn)\b/,
+      "Vegetables",
+      "each",
+    ],
+    [
+      /\b(potato(es)?|onions?|tomato(es)?|carrots?|cucumbers?|peppers?|chil(i|e|li)e?s?|garlic|ginger|spinach|okra|eggplants?|zucchini|squash|beans|peas|mushrooms?|beets?|radish(es)?|sweet potato(es)?|vegetables?|veggies)\b/,
+      "Vegetables",
+      "lb",
+    ],
+  ];
+  function guess(name) {
+    const n = name.toLowerCase();
+    for (const [re, c, u] of GUESS) if (re.test(n)) return { c, u };
+    return null;
+  }
+  // the units offered for each compare-by unit; the first is the default
+  const UNIT_SETS = {
+    lb: ["lb", "oz", "kg", "g"],
+    each: ["each", "bunch", "head", "pack of 6", "dozen"],
+    gal: ["gal", "half gal", "qt", "L", "fl oz", "ml"],
+    box12: ["dozen", "box of 14", "box of 18", "box of 30", "each"],
+    box18: ["box of 18", "dozen", "box of 14", "box of 30", "each"],
+  };
+  const UNIT_TEXT = { dozen: "dozen (box of 12)", each: "each (1 piece)" };
+  const FAM_SET = { lb: "lb", piece: "each", gal: "gal" };
+  // store search pages, the same ones the app links to; opened by you in a new tab, never fetched by this page
+  const SEARCH = {
+    Walmart: (q) => "https://www.walmart.com/search?q=" + encodeURIComponent(q),
+    Wegmans: (q) => "https://www.wegmans.com/shop/search?query=" + encodeURIComponent(q),
+  };
+  const lookLink = (store, name, text) =>
+    SEARCH[store] && String(name || "").trim()
+      ? '<a class="look" href="' + esc(SEARCH[store](name.trim())) + '" target="_blank" rel="noopener">' + esc(text) + "</a>"
+      : "";
+  function updLookup() {
+    const st = $("#store").value, n = $("#name").value.trim();
+    $("#lookup").innerHTML = SEARCH[st]
+      ? n ? lookLink(st, n, "Search " + st + " for \u201c" + n + "\u201d \u2197") + ' <span class="mut">opens in a new tab</span>'
+          : '<span class="mut">Type a product name to get a ' + st + " search link.</span>"
+      : "";
+  }
+  const $ = (s) => document.querySelector(s);
+  const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const norm = (s) => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
+  const money = (n) => "$" + (Math.round(n * 100) / 100).toFixed(2);
+  const today = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  const unitOf = (u) => { const k = String(u || "").trim().replace(/^per\s+/i, ""); return UNITS.find((x) => x[0] === (ALIAS[k.toLowerCase()] || k)); };
+
+  // doc keeps every other key of the file (about, fields, example) so saving never drops them
+  let doc = { items: [] }, rows = [], handle = null, fileName = "", dirty = false, editIdx = null, pendingDel = null, delT;
+
+  $("#cohort").innerHTML = COHORTS.map((c) => "<option>" + c + "</option>").join("");
+  $("#store").innerHTML = STORES.map((s) => "<option>" + s + "</option>").join("");
+  // fill the unit list for a compare-by unit; "Other units…" shows every unit
+  let curSet = "lb", showAll = false, cohortTouched = false;
+  function setUnits(set, keep) {
+    curSet = UNIT_SETS[set] ? set : "lb";
+    const list = UNIT_SETS[curSet];
+    const sel = keep && UNITS.some((u) => u[0] === keep) ? keep : list[0];
+    const opt = (u) => '<option value="' + esc(u) + '">' + esc(UNIT_TEXT[u] || u) + "</option>";
+    $("#unit").innerHTML = showAll
+      ? ["lb", "piece", "gal"].map((f) => '<optgroup label="' + (f === "lb" ? "Weight" : f === "piece" ? "Pieces" : "Liquid") + '">' +
+          UNITS.filter((u) => u[1] === f).map((u) => opt(u[0])).join("") + "</optgroup>").join("")
+      : (list.includes(sel) ? list : [...list, sel]).map(opt).join("") + '<option value="__all">Other units…</option>';
+    $("#unit").value = sel;
+  }
+  // which units fit this name: a product already in the file wins, else the app's detection
+  function setForName(name, keepUnit) {
+    const m = rows.find((r, i) => i !== editIdx && norm(r.name) === norm(name) && unitOf(r.unit));
+    const g = name.trim() ? guess(name) : null;
+    let set = g ? g.u : "lb";
+    if (m) set = g && UNIT_SETS[g.u].includes(unitOf(m.unit)[0]) ? g.u : FAM_SET[unitOf(m.unit)[1]];
+    if (!cohortTouched) $("#cohort").value = m ? m.cohort : g ? g.c : $("#cohort").value;
+    showAll = false;
+    setUnits(set, keepUnit || (m && editIdx == null ? unitOf(m.unit)[0] : null));
+    $("#unitHint").textContent = g || m ? "Units for " + (curSet === "box12" || curSet === "box18" ? "eggs" : curSet === "gal" ? "liquids" : curSet === "lb" ? "weight" : "pieces") + "." : "";
+  }
+  $("#unit").addEventListener("change", () => {
+    if ($("#unit").value !== "__all") return;
+    showAll = true;
+    setUnits(curSet, UNIT_SETS[curSet][0]);
+    $("#unit").focus();
+  });
+  $("#cohort").addEventListener("change", () => (cohortTouched = true));
+  setUnits("lb");
+  $("#updated").value = today();
+
+  // a row's problems, in words; an empty list means the app will load it
+  function problems(r) {
+    const out = [];
+    if (!String(r.name || "").trim()) out.push("no name");
+    if (!COHORTS.includes(r.cohort)) out.push("unknown cohort");
+    if (!STORES.includes(r.store)) out.push("unknown store");
+    if (!(+r.price > 0)) out.push("price must be above 0");
+    if (r.size != null && r.size !== "" && !(+r.size > 0)) out.push("size must be above 0");
+    if (!unitOf(r.unit)) out.push("unknown unit");
+    if (r.updated && !/^\d{4}-\d{2}-\d{2}$/.test(r.updated)) out.push("date should be YYYY-MM-DD");
+    if (r.cohort === "Meats" && r.store !== "Zubaidah" && !isFish(r.name)) out.push("meat is only bought at Zubaidah, so the app ignores this price");
+    const fam = unitOf(r.unit)?.[1];
+    const other = rows.find((x) => x !== r && norm(x.name) === norm(r.name) && unitOf(x.unit) && unitOf(x.unit)[1] !== fam);
+    if (fam && other) out.push("other rows for this product are per " + unitOf(other.unit)[1] + ", the app skips this one");
+    return out;
+  }
+  function rateText(r) {
+    const u = unitOf(r.unit), size = r.size == null || r.size === "" ? 1 : +r.size;
+    if (!u || !(+r.price > 0) || !(size > 0)) return "";
+    // the app compares eggs by the box of 12, so show them per dozen
+    if (u[1] === "piece" && /^box/.test(guess(r.name || "")?.u || "")) return money((+r.price / (size * u[2])) * 12) + "/dozen";
+    return money(+r.price / (size * u[2])) + "/" + u[1];
+  }
+  const sizeText = (r) => (r.size == null || r.size === "" || +r.size === 1 ? "" : r.size + " ") + (r.unit || "");
+
+  function render() {
+    const q = norm($("#q").value);
+    const shown = rows.map((r, i) => [r, i])
+      .filter(([r]) => !q || norm(r.name).includes(q) || norm(r.store).includes(q) || norm(r.cohort).includes(q))
+      .sort(([a], [b]) => norm(a.name).localeCompare(norm(b.name)) || STORES.indexOf(a.store) - STORES.indexOf(b.store));
+    $("#tbl tbody").innerHTML = shown.map(([r, i]) => {
+      const p = problems(r);
+      return '<tr class="' + (i === editIdx ? "editing " : "") + (p.length ? "warn" : "") + '">' +
+        '<td data-l="Product"><strong>' + esc(r.name) + "</strong>" + (r.label ? ' <span class="pill">' + esc(r.label) + "</span>" : "") +
+        (p.length ? '<div class="warntext">' + esc(p.join("; ")) + "</div>" : "") + "</td>" +
+        '<td data-l="Cohort">' + esc(r.cohort) + '</td><td data-l="Store">' + (lookLink(r.store, r.name, r.store + " \u2197") || esc(r.store)) + "</td>" +
+        '<td class="num" data-l="Price">' + (+r.price > 0 ? money(+r.price) : "–") + '</td><td data-l="Size">' + esc(sizeText(r)) + "</td>" +
+        '<td class="num" data-l="Rate">' + esc(rateText(r)) + '</td><td data-l="Checked">' + esc(r.updated || "") + "</td>" +
+        '<td class="acts"><button class="x" data-ed="' + i + '">Edit</button> <button class="x" data-dup="' + i + '" title="Copy into the form for another store">Copy</button> <button class="x" data-del="' + i + '" aria-label="Delete">✕</button></td></tr>';
+    }).join("") || (rows.length ? '<tr><td colspan="8" class="mut">Nothing matches.</td></tr>' : "");
+    $("#empty").hidden = rows.length > 0;
+    const bad = rows.filter((r) => problems(r).length).length;
+    $("#count").textContent = rows.length + (bad ? " · " + bad + " need a fix" : "");
+    $("#names").innerHTML = [...new Set(rows.map((r) => r.name))].map((n) => '<option value="' + esc(n) + '">').join("");
+    $("#fileInfo").innerHTML = (fileName ? "Editing <strong>" + esc(fileName) + "</strong>" : "Not saved to a file yet") +
+      (dirty ? ' · <span class="dirty">unsaved changes</span>' : "");
+    $("#save").disabled = !window.showSaveFilePicker && !handle;
+    pendingDel = null;
+  }
+  function changed() {
+    dirty = true;
+    try { localStorage.setItem(DRAFT, JSON.stringify({ doc: { ...doc, items: rows }, fileName })); } catch (e) {}
+    render();
+  }
+
+  // ----- form -----
+  function readForm() {
+    const r = {
+      name: $("#name").value.trim().replace(/\s+/g, " "),
+      cohort: $("#cohort").value, store: $("#store").value,
+      price: Math.round(+$("#price").value * 100) / 100,
+      size: +$("#size").value || 0, unit: $("#unit").value === "__all" ? UNIT_SETS[curSet][0] : $("#unit").value, updated: $("#updated").value || today(),
+    };
+    if ($("#label").value.trim()) r.label = $("#label").value.trim();
+    return r;
+  }
+  function fillForm(r) {
+    $("#name").value = r.name || "";
+    $("#store").value = STORES.includes(r.store) ? r.store : "Walmart";
+    $("#price").value = r.price ?? "";
+    $("#size").value = r.size == null || r.size === "" ? 1 : r.size;
+    setForName(r.name || "", unitOf(r.unit)?.[0]);
+    $("#updated").value = /^\d{4}-\d{2}-\d{2}$/.test(r.updated || "") ? r.updated : today();
+    $("#label").value = r.label || "";
+    if (COHORTS.includes(r.cohort)) $("#cohort").value = r.cohort;
+    updHint();
+    updLookup();
+  }
+  function resetForm(keepProduct) {
+    const keep = keepProduct ? { name: $("#name").value, cohort: $("#cohort").value, unit: $("#unit").value, size: $("#size").value } : {};
+    editIdx = null;
+    cohortTouched = false;
+    fillForm({ ...keep, store: $("#store").value, updated: $("#updated").value });
+    $("#price").value = "";
+    $("#formTitle").textContent = "Add a price";
+    $("#add").textContent = "Add price";
+    $("#cancel").hidden = true;
+  }
+  function updHint() {
+    const r = readForm(), t = rateText(r);
+    $("#rateHint").textContent = t ? "Rate: " + t + (r.size !== 1 ? " (" + money(r.price) + " for " + r.size + " " + r.unit + ")" : "") : "";
+  }
+  ["price", "size", "unit"].forEach((id) => $("#" + id).addEventListener("input", updHint));
+  ["name", "store"].forEach((id) => $("#" + id).addEventListener("input", updLookup));
+  // picking a name already in the file brings its cohort and unit along
+  $("#name").addEventListener("input", () => {
+    if (editIdx == null) { setForName($("#name").value); updHint(); }
+  });
+
+  $("#add").onclick = () => {
+    const r = readForm(), m = $("#formMsg");
+    m.className = "msg bad";
+    if (!r.name) return (m.textContent = "Enter a product name.");
+    if (!(r.price > 0)) return (m.textContent = "Enter a price above 0.");
+    if (!(r.size > 0)) return (m.textContent = "Size must be above 0.");
+    const same = rows.findIndex((x, i) => i !== editIdx && norm(x.name) === norm(r.name) && x.store === r.store &&
+      +(x.size || 1) === r.size && unitOf(x.unit)?.[0] === r.unit && norm(x.label) === norm(r.label));
+    if (same >= 0) return (m.textContent = r.store + " already has " + r.name + " in that size. Use Edit on that row instead.");
+    const wasEdit = editIdx != null;
+    if (wasEdit) rows[editIdx] = r; else rows.push(r);
+    const p = problems(r);
+    m.className = "msg " + (p.length ? "bad" : "ok");
+    m.textContent = (wasEdit ? "Updated " : "Added ") + r.name + " at " + r.store + "." + (p.length ? " Check: " + p.join("; ") + "." : "");
+    resetForm(!wasEdit);
+    changed();
+    $(wasEdit ? "#name" : "#store").focus();
+  };
+  $("#cancel").onclick = () => { resetForm(false); $("#formMsg").textContent = ""; render(); };
+  $("#formCard").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.matches("input")) $("#add").click();
+  });
+
+  $("#tbl").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.ed != null) {
+      editIdx = +b.dataset.ed;
+      fillForm(rows[editIdx]);
+      $("#formTitle").textContent = "Edit " + rows[editIdx].name + " at " + rows[editIdx].store;
+      $("#add").textContent = "Save changes";
+      $("#cancel").hidden = false;
+      $("#formMsg").textContent = "";
+      render();
+      $("#name").scrollIntoView({ behavior: "smooth", block: "center" });
+      $("#price").focus({ preventScroll: true });
+    } else if (b.dataset.dup != null) {
+      const r = rows[+b.dataset.dup];
+      resetForm(false);
+      fillForm({ ...r, price: "", label: "", store: STORES[(STORES.indexOf(r.store) + 1) % STORES.length], updated: today() });
+      $("#formMsg").className = "msg";
+      $("#formMsg").textContent = "Copied " + r.name + ". Pick the store and enter its price.";
+      $("#name").scrollIntoView({ behavior: "smooth", block: "center" });
+      $("#price").focus({ preventScroll: true });
+    } else if (b.dataset.del != null) {
+      const i = +b.dataset.del;
+      if (pendingDel !== i) {
+        clearTimeout(delT);
+        document.querySelectorAll("[data-del]").forEach((x) => (x.textContent = "✕"));
+        pendingDel = i;
+        b.textContent = "Delete?";
+        delT = setTimeout(() => { pendingDel = null; b.textContent = "✕"; }, 3000);
+        return;
+      }
+      clearTimeout(delT);
+      const r = rows[i];
+      rows.splice(i, 1);
+      if (editIdx === i) resetForm(false); else if (editIdx > i) editIdx--;
+      $("#formMsg").className = "msg ok";
+      $("#formMsg").textContent = "Deleted " + r.name + " at " + r.store + ".";
+      changed();
+    }
+  });
+  $("#q").addEventListener("input", render);
+
+  // ----- files -----
+  function load(json, name, h) {
+    if (!json || typeof json !== "object" || !Array.isArray(json.items)) throw new Error("This file has no \"items\" list.");
+    doc = json; rows = json.items.filter((r) => r && typeof r === "object"); fileName = name; handle = h || null; dirty = false; editIdx = null;
+    resetForm(false);
+    const bad = rows.filter((r) => problems(r).length).length;
+    msg("Opened " + name + ": " + rows.length + " price" + (rows.length === 1 ? "" : "s") + (bad ? ", " + bad + " need a fix (marked in red)." : "."), bad ? "bad" : "ok");
+    try { localStorage.removeItem(DRAFT); } catch (e) {}
+    render();
+  }
+  function msg(t, cls) { $("#fileMsg").className = "msg " + (cls || ""); $("#fileMsg").textContent = t; }
+  const output = () => JSON.stringify({ ...doc, items: rows }, null, 2) + "\n";
+  const pickerOpts = { types: [{ description: "JSON", accept: { "application/json": [".json"] } }] };
+
+  $("#open").onclick = async () => {
+    if (dirty && !confirmDiscard()) return;
+    if (window.showOpenFilePicker) {
+      try {
+        const [h] = await showOpenFilePicker(pickerOpts);
+        load(JSON.parse(await (await h.getFile()).text()), h.name, h);
+      } catch (e) { if (e.name !== "AbortError") msg("Couldn't open that file: " + e.message, "bad"); }
+    } else $("#fileInput").click();
+  };
+  $("#fileInput").onchange = async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    try { load(JSON.parse(await f.text()), f.name); } catch (er) { msg("Couldn't open that file: " + er.message, "bad"); }
+    e.target.value = "";
+  };
+  let discardArmed = false;
+  function confirmDiscard() {
+    if (discardArmed) { discardArmed = false; return true; }
+    discardArmed = true;
+    msg("You have unsaved changes. Save or download them first, or press Open again to discard them.", "bad");
+    setTimeout(() => (discardArmed = false), 5000);
+    return false;
+  }
+  $("#save").onclick = async () => {
+    try {
+      if (!handle) {
+        handle = await showSaveFilePicker({ ...pickerOpts, suggestedName: fileName || "starter-prices.json" });
+        fileName = handle.name;
+      }
+      const w = await handle.createWritable();
+      await w.write(output());
+      await w.close();
+      dirty = false;
+      try { localStorage.removeItem(DRAFT); } catch (e) {}
+      msg("Saved " + rows.length + " prices to " + fileName + ".", "ok");
+      render();
+    } catch (e) { if (e.name !== "AbortError") msg("Couldn't save: " + e.message + ". Use Download JSON instead.", "bad"); }
+  };
+  $("#download").onclick = () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([output()], { type: "application/json" }));
+    a.download = "starter-prices.json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    dirty = false;
+    msg("Downloaded starter-prices.json. Put it in the app's data folder, replacing the old one.", "ok");
+    render();
+  };
+  $("#copy").onclick = async () => {
+    try { await navigator.clipboard.writeText(output()); msg("Copied the whole file. Paste it over data/starter-prices.json.", "ok"); }
+    catch (e) { msg("Your browser blocked copying. Use Download JSON instead.", "bad"); }
+  };
+  addEventListener("beforeunload", (e) => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+  // ----- start: an unsaved draft first, else the app's own file when served next to it -----
+  (async () => {
+    try {
+      const d = JSON.parse(localStorage.getItem(DRAFT) || "null");
+      if (d && Array.isArray(d.doc?.items)) {
+        doc = d.doc; rows = d.doc.items; fileName = d.fileName || ""; dirty = true;
+        msg("Restored your unsaved changes from last time. Save or download them when you're done.", "bad");
+        return render();
+      }
+    } catch (e) {}
+    try {
+      const r = await fetch("../data/starter-prices.json", { cache: "no-store" });
+      if (r.ok) {
+        load(await r.json(), "data/starter-prices.json");
+        handle = null;
+        msg($("#fileMsg").textContent + " Changes here are downloaded or saved to a file you pick.", $("#fileMsg").className.includes("bad") ? "bad" : "ok");
+        return;
+      }
+    } catch (e) {}
+    render();
+  })();
+}
+</script>
+</body>
+</html>
