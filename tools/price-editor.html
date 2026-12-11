@@ -39,6 +39,7 @@
   tr.warn td:first-child { box-shadow: inset 3px 0 var(--bad); }
   .warntext { color: var(--bad); font-size: 13px; }
   .acts { white-space: nowrap; text-align: right; }
+  a.look { font-weight: 600; color: #2a64c5; }
   .dirty { color: var(--bad); font-weight: 600; }
   @media (max-width: 640px) {
     table, thead, tbody, tr, td { display: block; }
@@ -85,7 +86,8 @@
       <div><label for="label">Variety (optional)</label><input id="label" placeholder="e.g. Honeycrisp" /></div>
     </div>
     <datalist id="names"></datalist>
-    <p class="sm mut" id="rateHint" style="margin: 8px 0 0"></p>
+    <p class="sm" id="lookup" style="margin: 8px 0 0"></p>
+    <p class="sm mut" id="rateHint" style="margin: 4px 0 0"></p>
     <div class="bar" style="margin-top: 10px">
       <button id="add" class="pri">Add price</button>
       <button id="cancel" hidden>Cancel edit</button>
@@ -188,6 +190,22 @@
   };
   const UNIT_TEXT = { dozen: "dozen (box of 12)", each: "each (1 piece)" };
   const FAM_SET = { lb: "lb", piece: "each", gal: "gal" };
+  // store search pages, the same ones the app links to; opened by you in a new tab, never fetched by this page
+  const SEARCH = {
+    Walmart: (q) => "https://www.walmart.com/search?q=" + encodeURIComponent(q),
+    Wegmans: (q) => "https://www.wegmans.com/shop/search?query=" + encodeURIComponent(q),
+  };
+  const lookLink = (store, name, text) =>
+    SEARCH[store] && String(name || "").trim()
+      ? '<a class="look" href="' + esc(SEARCH[store](name.trim())) + '" target="_blank" rel="noopener">' + esc(text) + "</a>"
+      : "";
+  function updLookup() {
+    const st = $("#store").value, n = $("#name").value.trim();
+    $("#lookup").innerHTML = SEARCH[st]
+      ? n ? lookLink(st, n, "Search " + st + " for \u201c" + n + "\u201d \u2197") + ' <span class="mut">opens in a new tab</span>'
+          : '<span class="mut">Type a product name to get a ' + st + " search link.</span>"
+      : "";
+  }
   const $ = (s) => document.querySelector(s);
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const norm = (s) => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
@@ -269,7 +287,7 @@
       return '<tr class="' + (i === editIdx ? "editing " : "") + (p.length ? "warn" : "") + '">' +
         '<td data-l="Product"><strong>' + esc(r.name) + "</strong>" + (r.label ? ' <span class="pill">' + esc(r.label) + "</span>" : "") +
         (p.length ? '<div class="warntext">' + esc(p.join("; ")) + "</div>" : "") + "</td>" +
-        '<td data-l="Cohort">' + esc(r.cohort) + '</td><td data-l="Store">' + esc(r.store) + "</td>" +
+        '<td data-l="Cohort">' + esc(r.cohort) + '</td><td data-l="Store">' + (lookLink(r.store, r.name, r.store + " \u2197") || esc(r.store)) + "</td>" +
         '<td class="num" data-l="Price">' + (+r.price > 0 ? money(+r.price) : "–") + '</td><td data-l="Size">' + esc(sizeText(r)) + "</td>" +
         '<td class="num" data-l="Rate">' + esc(rateText(r)) + '</td><td data-l="Checked">' + esc(r.updated || "") + "</td>" +
         '<td class="acts"><button class="x" data-ed="' + i + '">Edit</button> <button class="x" data-dup="' + i + '" title="Copy into the form for another store">Copy</button> <button class="x" data-del="' + i + '" aria-label="Delete">✕</button></td></tr>';
@@ -310,6 +328,7 @@
     $("#label").value = r.label || "";
     if (COHORTS.includes(r.cohort)) $("#cohort").value = r.cohort;
     updHint();
+    updLookup();
   }
   function resetForm(keepProduct) {
     const keep = keepProduct ? { name: $("#name").value, cohort: $("#cohort").value, unit: $("#unit").value, size: $("#size").value } : {};
@@ -326,6 +345,7 @@
     $("#rateHint").textContent = t ? "Rate: " + t + (r.size !== 1 ? " (" + money(r.price) + " for " + r.size + " " + r.unit + ")" : "") : "";
   }
   ["price", "size", "unit"].forEach((id) => $("#" + id).addEventListener("input", updHint));
+  ["name", "store"].forEach((id) => $("#" + id).addEventListener("input", updLookup));
   // picking a name already in the file brings its cohort and unit along
   $("#name").addEventListener("input", () => {
     if (editIdx == null) { setForName($("#name").value); updHint(); }
