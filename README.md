@@ -52,6 +52,7 @@ index.html               page markup
 css/app.css              styles
 js/app.js                app logic (sections listed at the top of the file)
 data/starter-prices.json starter prices for first-time users, typed by hand
+tools/price-editor.html  a page for adding, fixing and deleting starter prices
 js/optimizer.js          picks the stores: one pure function, planStores, used by the app and the tests
 tests/harness.js         Playwright helpers for the tests
 tests/regression.test.js the regression suite (Playwright)
@@ -134,6 +135,7 @@ See [docs/IDEAS.md](docs/IDEAS.md).
 - `cohort`: Dairy, Vegetables, Fruits, Cereals or Meats. `store`: Walmart, Wegmans, Zubaidah or Al-Aqsa.
 - `unit`: lb, oz, kg, g, each (or piece), dozen, box of 18, gal, half gal, qt, L or fl oz. `size` is optional (default 1), e.g. `5` with `lb` for a 5 lb bag.
 - `updated` becomes the price's date; `label` (optional) is a variety; `compareBy` (optional) overrides the compare-by unit.
+- **Easiest way to edit it:** open `tools/price-editor.html` in Chrome or Edge, press "Open file…", pick `data/starter-prices.json`, then add, edit or delete prices and press "Save to file". Rows with a problem the app would skip are marked in red. In other browsers, use "Download JSON" and replace the file. Unsaved changes are kept in the browser if you close the tab.
 - Rows with the same name become one product. A second row for the same store is another size of it.
 - A row with a missing or unknown field is skipped (a warning appears in the browser console).
 - Prices are typed by hand. Nothing in the app calls the store websites.
