@@ -8,6 +8,7 @@
 //   list ................. shopping list: product, qty, unit, add/remove
 //   product form ......... add/edit a product, several sizes per store, auto-detect, halal/fish rules
 //   estimate with Claude . optional typical-price estimates (only inside Claude)
+//   starter prices ....... data/starter-prices.json, loaded on a first visit; Reset to starter prices
 //   price table .......... search, category filter, edit/delete
 //   boot ................. load data and connect to Claude when available
 {
@@ -438,6 +439,140 @@
   function err(e) {
     $("#status").textContent = "Could not save: " + (e?.message || e?.code || "error");
   }
+
+  // ---------- starter prices ----------
+  // data/starter-prices.json holds hand-typed prices, one row per store price. It's loaded once, when this
+  // browser (or this Claude account) has no saved data yet, and again only when "Reset to starter prices" is used.
+  // Rows with the same name become one product; a second row for the same store is another size (a bag).
+  const STARTER_URL = "data/starter-prices.json";
+  const STORE_ALIAS = { walmart: "walmart", wegmans: "wegmans", wegman: "wegmans", zubaidah: "zubaidah", alaqsa: "alaqsa", aqsa: "alaqsa" };
+  const UNIT_ALIAS = { piece: "each", pieces: "each", pc: "each", ea: "each", gallon: "gal", gallons: "gal", lbs: "lb", pound: "lb", pounds: "lb" };
+  const starterId = (name) => "s-" + norm(name).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  function starterStore(s) {
+    const k = String(s || "").toLowerCase().replace(/[^a-z]/g, "");
+    return STORE_ALIAS[k] || STORE_ALIAS[Object.keys(STORE_ALIAS).find((a) => k.startsWith(a))] || null;
+  }
+  function starterUnit(u) {
+    const k = String(u || "").trim().replace(/^per\s+/i, "");
+    return UNIT_ALIAS[k.toLowerCase()] || k;
+  }
+  // which compare-by unit a size unit belongs to (lb, each or gal), or null for an unknown unit
+  const unitDim = (u) => Object.keys(SIZE).find((d) => SIZE[d].some((x) => x[0] === u)) || null;
+  function starterProducts(json) {
+    const rows = Array.isArray(json?.items) ? json.items : [];
+    const byName = new Map();
+    let skipped = 0;
+    for (const r of rows) {
+      const name = String(r?.name || "").trim().replace(/\s+/g, " ");
+      const sid = starterStore(r?.store);
+      const unit = starterUnit(r?.unit);
+      const d = unitDim(unit);
+      const price = +r?.price,
+        size = r?.size == null || r?.size === "" ? 1 : +r.size;
+      const cat = CATS.find((c) => c.toLowerCase() === String(r?.cohort || r?.category || "").trim().toLowerCase());
+      if (!name || !sid || !d || !cat || !(price > 0) || !(size > 0)) {
+        skipped++;
+        continue;
+      }
+      const key = norm(name);
+      let p = byName.get(key);
+      if (!p) {
+        const g = guess(name);
+        const cmp = CMP[r.compareBy] && dim(r.compareBy) === d ? r.compareBy : g && dim(g.u) === d ? g.u : d;
+        p = { id: starterId(name), name, category: cat, unit: cmp, prices: {}, updated: "", starter: true };
+        byName.set(key, p);
+      }
+      if (dim(p.unit) !== d) {
+        skipped++; // e.g. milk per gal at one store and per lb at another
+        continue;
+      }
+      const at = /^\d{4}-\d{2}-\d{2}$/.test(r.updated) ? r.updated : "";
+      const e = { price: Math.round(price * 100) / 100, size, unit, src: "starter", ...(at ? { at } : {}) };
+      if (String(r.label || "").trim()) e.label = String(r.label).trim();
+      if (!p.prices[sid]) p.prices[sid] = e;
+      else ((p.more = p.more || {})[sid] = p.more[sid] || []).push(e);
+      if (at > p.updated) p.updated = at;
+    }
+    if (skipped) console.warn("Starter prices: skipped " + skipped + " row(s) with a missing or unknown field");
+    return [...byName.values()].map((p) => (p.updated ? p : (({ updated, ...rest }) => rest)(p)));
+  }
+  async function fetchStarter() {
+    try {
+      const r = await fetch(STARTER_URL, { cache: "no-store" });
+      if (!r.ok) return [];
+      return starterProducts(await r.json());
+    } catch (e) {
+      return [];
+    }
+  }
+  // put the starter products in: replaces a product with the same name, keeps everything the user added
+  async function applyStarter(items) {
+    for (const s of items) {
+      const old = products.find((p) => p.id === s.id || norm(p.name) === norm(s.name));
+      const p = old ? { ...s, id: old.id } : s;
+      if (db) await db.collection("products").doc(p.id).set(p);
+      else {
+        const i = products.findIndex((x) => x.id === p.id);
+        i >= 0 ? (products[i] = p) : products.push(p);
+      }
+    }
+    if (!db) {
+      lsSave();
+      renderAll();
+    }
+  }
+  // first visit outside Claude: nothing saved in this browser yet
+  async function seedLocal() {
+    if (localStorage.getItem(LS) != null) return;
+    const items = await fetchStarter();
+    if (localStorage.getItem(LS) != null || db) return; // saved something (or signed in) while loading
+    if (items.length) await applyStarter(items);
+    else lsSave(); // nothing to load: remember the visit so a later starter file doesn't land on top of real data
+  }
+  // first visit inside Claude: the account has no products and has never been seeded (state/meta)
+  const seedDb = { products: null, meta: null, done: false };
+  async function maybeSeedDb() {
+    if (seedDb.done || seedDb.products == null || seedDb.meta == null) return;
+    seedDb.done = true;
+    if (seedDb.meta.seeded) return;
+    if (seedDb.products === 0) {
+      const items = await fetchStarter();
+      if (items.length) await applyStarter(items).catch(err);
+    }
+    db.doc("state/meta").set({ ...seedDb.meta, seeded: today() }).catch(err);
+  }
+  let resetArmed = false,
+    resetT;
+  $("#starterReset").onclick = async () => {
+    const b = $("#starterReset"),
+      m = $("#starterMsg");
+    if (!resetArmed) {
+      resetArmed = true;
+      b.textContent = "Reset? Tap again";
+      m.textContent = "Starter prices replace your edits to those products. Products you added stay.";
+      resetT = setTimeout(() => {
+        resetArmed = false;
+        b.textContent = "Reset to starter prices";
+        m.textContent = "";
+      }, 4000);
+      return;
+    }
+    clearTimeout(resetT);
+    resetArmed = false;
+    b.textContent = "Reset to starter prices";
+    b.disabled = true;
+    const items = await fetchStarter();
+    try {
+      if (!items.length) m.textContent = "No starter prices found.";
+      else {
+        await applyStarter(items);
+        m.textContent = "Restored " + items.length + " starter product" + (items.length === 1 ? "" : "s") + ".";
+      }
+    } catch (e) {
+      err(e);
+    }
+    b.disabled = false;
+  };
 
   // ---------- tabs ----------
   const VIEWS = ["plan", "shop", "prices", "budget"];
@@ -2194,6 +2329,7 @@
   buildStoreForms();
   lsLoad();
   renderAll();
+  seedLocal();
   (async () => {
     for (let i = 0; i < 30 && !(window.claude && window.claude.use); i++)
       await new Promise((r) => setTimeout(r, 100));
@@ -2226,6 +2362,10 @@
         }
         products = cleanProducts(s.docs.map((d) => ({ ...d.data(), id: d.id })));
         renderAll();
+        if (!s.metadata.fromCache && seedDb.products == null) {
+          seedDb.products = s.size;
+          maybeSeedDb();
+        }
       },
       (e) => {
         clearTimeout(tm);
@@ -2250,6 +2390,14 @@
         },
         () => {},
       );
+    db.doc("state/meta").onSnapshot(
+      (s) => {
+        if (s.metadata?.fromCache || seedDb.meta != null) return;
+        seedDb.meta = s.exists ? { ...s.data() } : {};
+        maybeSeedDb();
+      },
+      () => {},
+    );
     watch("saved", cleanSaved, (v) => (saved = v));
     watch("shop", cleanShop, (v) => (shop = v));
     watch("budget", cleanBudget, (v) => (budget = v));

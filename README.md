@@ -38,6 +38,9 @@ Grocial is a grocery cost optimizer. It compares prices across Walmart, Wegmans,
   - Any logged trip can be edited (✎): change the date, store or note, remove an item that was logged by mistake, or add tax or an extra item. The total and the category split follow the entries. ✕ deletes the whole trip.
 - **Price list:** every product and price, with search, category filters and the cheapest rate highlighted. Each row can be edited, deleted or added to your list.
 - **Halal meat:** products in Meats only use Zubaidah's price. Fish and seafood are halal from any store and are compared everywhere.
+- **Starter prices:** a first-time user starts with the prices in `data/starter-prices.json` instead of an empty list.
+  - The file is loaded once, when the browser (or the Claude account) has no saved data yet. After that, every product can be edited or deleted like any other.
+  - "Reset to starter prices" at the bottom of the Price list tab (tap twice) puts the starter products back, overwriting edits to them. Products you added yourself stay.
 - **Store links and estimates:**
   - Each product links to a Walmart and a Wegmans search.
   - Inside Claude, an optional "Estimate with Claude" button fills in typical prices, marked "estimate".
@@ -48,6 +51,7 @@ Grocial is a grocery cost optimizer. It compares prices across Walmart, Wegmans,
 index.html               page markup
 css/app.css              styles
 js/app.js                app logic (sections listed at the top of the file)
+data/starter-prices.json starter prices for first-time users, typed by hand
 js/optimizer.js          picks the stores: one pure function, planStores, used by the app and the tests
 tests/harness.js         Playwright helpers for the tests
 tests/regression.test.js the regression suite (Playwright)
@@ -67,7 +71,7 @@ There is no build step and there are no dependencies.
 
 ## Testing
 
-`tests/regression.test.js` is a small suite of precise cases (42) for the behaviour that matters most:
+`tests/regression.test.js` is a small suite of precise cases (52) for the behaviour that matters most:
 - unit conversion and totals
 - the halal rule
 - auto-detect
@@ -98,7 +102,7 @@ It needs Node and Playwright with Chromium. Add one precise case for each new bu
 - **`products/{id}`** stores `{ name, category, unit, prices, more?, updated }`.
   - `unit` is the compare-by unit: `lb`, `each`, `gal`, `box12` or `box18`.
   - `prices` is `{ walmart|wegmans|zubaidah|alaqsa: { price, size, unit, src, at, label? } }`.
-  - `src` is `manual`, `estimate` or `web`.
+  - `src` is `manual`, `estimate`, `web` or `starter`.
   - `more` is optional, `{ store: [ { price, size, unit, src, at } ] }`, and holds a store's extra sizes.
 - **`state/list`** stores `{ items: [{ id, qty, u? }] }`.
   - `u` is the size bought, such as `box of 18`, `qt` or `bag:4` (a 4 lb bag).
@@ -109,6 +113,7 @@ It needs Node and Playwright with Chromium. Add one precise case for each new bu
 - **`state/budget`** stores `{ monthly, trips: [{ id, date, store, amount, note, cats? }] }`.
   - `date` is a local `YYYY-MM-DD`.
   - `cats` splits the amount by category for trips logged from the in-store checklist.
+- **`state/meta`** stores `{ seeded }`, the date the starter prices were loaded for this account, so they load only once.
 
 ## Why prices aren't pulled automatically
 
@@ -117,3 +122,19 @@ The page runs in a sandbox that can't make requests to other websites, and Walma
 ## Ideas
 
 See [docs/IDEAS.md](docs/IDEAS.md).
+
+## Starter prices file
+
+`data/starter-prices.json` has one row per store price in `items` (the `example` rows are never loaded):
+
+```json
+{ "name": "Whole milk", "cohort": "Dairy", "store": "Walmart", "price": 3.48, "size": 1, "unit": "gal", "updated": "2026-12-10" }
+```
+
+- `cohort`: Dairy, Vegetables, Fruits, Cereals or Meats. `store`: Walmart, Wegmans, Zubaidah or Al-Aqsa.
+- `unit`: lb, oz, kg, g, each (or piece), dozen, box of 18, gal, half gal, qt, L or fl oz. `size` is optional (default 1), e.g. `5` with `lb` for a 5 lb bag.
+- `updated` becomes the price's date; `label` (optional) is a variety; `compareBy` (optional) overrides the compare-by unit.
+- Rows with the same name become one product. A second row for the same store is another size of it.
+- A row with a missing or unknown field is skipped (a warning appears in the browser console).
+- Prices are typed by hand. Nothing in the app calls the store websites.
+- When publishing the app (e.g. as a Claude artifact), include `data/starter-prices.json` with the other files.
