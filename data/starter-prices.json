@@ -6,7 +6,7 @@
     "store": "Walmart, Wegmans, Zubaidah or Al-Aqsa",
     "price": "Shelf price in dollars for the size below, e.g. 3.48",
     "size": "Optional, default 1. Pack size in the unit below, e.g. 5 for a 5 lb bag",
-    "unit": "lb, oz, kg, g, each (or piece), dozen, box of 18, gal, half gal, qt, L or fl oz",
+    "unit": "lb, oz, kg, g, each (or piece), bunch, head, dozen, box of 14, box of 18, box of 30, gal, half gal, qt, L or fl oz",
     "updated": "Date you checked the price, YYYY-MM-DD",
     "label": "Optional variety, e.g. Honeycrisp",
     "compareBy": "Optional: lb, each, gal, box12 or box18. Normally worked out from the name and unit"

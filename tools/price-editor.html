@@ -80,7 +80,7 @@
     <div class="row" style="margin-top: 10px">
       <div><label for="price">Price ($)</label><input id="price" type="number" step="0.01" min="0" inputmode="decimal" placeholder="3.48" /></div>
       <div><label for="size">Size</label><input id="size" type="number" step="any" min="0" inputmode="decimal" value="1" /></div>
-      <div><label for="unit">Unit</label><select id="unit"></select></div>
+      <div><label for="unit">Unit <span class="mut" id="unitHint" style="font-weight: 400"></span></label><select id="unit"></select></div>
       <div><label for="updated">Price checked on</label><input id="updated" type="date" /></div>
       <div><label for="label">Variety (optional)</label><input id="label" placeholder="e.g. Honeycrisp" /></div>
     </div>
@@ -116,11 +116,78 @@
   // same units the app understands: [unit, family, how many of the family's base unit]
   const UNITS = [
     ["lb", "lb", 1], ["oz", "lb", 1 / 16], ["kg", "lb", 2.20462], ["g", "lb", 0.00220462],
-    ["each", "piece", 1], ["dozen", "piece", 12], ["box of 18", "piece", 18], ["box of 30", "piece", 30], ["pack of 6", "piece", 6], ["bunch", "piece", 1], ["head", "piece", 1],
+    ["each", "piece", 1], ["dozen", "piece", 12], ["box of 14", "piece", 14], ["box of 18", "piece", 18], ["box of 30", "piece", 30], ["pack of 6", "piece", 6], ["bunch", "piece", 1], ["head", "piece", 1],
     ["gal", "gal", 1], ["half gal", "gal", 0.5], ["qt", "gal", 0.25], ["L", "gal", 0.264172], ["fl oz", "gal", 1 / 128], ["ml", "gal", 0.000264172],
   ];
   const ALIAS = { piece: "each", pieces: "each", gallon: "gal", gallons: "gal", lbs: "lb", pound: "lb", pounds: "lb" };
   const DRAFT = "grocial-starter-editor-draft";
+  // product detection, copied from js/app.js (keep the two in step): name -> cohort and compare-by unit
+  const FISH =
+    /\b(fish|seafood|salmon|tilapia|shrimps?|prawns?|cod|tuna|catfish|swai|basa|pollock|haddock|halibut|snapper|trout|mackerel|sardines?|pomfret|rohu|hilsa|kingfish|mahi|whiting|crabs?|lobsters?|scallops?|clams?|mussels?|squid|calamari)\b/;
+  const isFish = (name) => FISH.test(String(name || "").toLowerCase());
+  const GUESS = [
+    [/\b(juices?|coconut water|nectar|lemonade|limeade)\b/, "Fruits", "gal"],
+    [/\b(egg ?nog)\b/, "Dairy", "gal"],
+    [/\begg (noodles?|rolls?|wrappers?)\b/, "Cereals", "lb"],
+    [/\b18\b.*\beggs?\b|\beggs?\b.*\b18\b/, "Dairy", "box18"],
+    [/\beggs?\b/, "Dairy", "box12"],
+    [/\b(milk|buttermilk|half ?(and|&) ?half|kefir|lassi|laban)\b/, "Dairy", "gal"],
+    [/\b((heavy|whipping|light|ice) cream|creamer)\b/, "Dairy", "gal"],
+    [/\b(peanut|almond|cashew|nut|apple|cocoa|sunflower) butter\b/, "Cereals", "lb"],
+    [/\bbutter lettuce\b/, "Vegetables", "each"],
+    [/\b(green|string|french) beans\b/, "Vegetables", "lb"],
+    [/\b(tomato(es)?|karela|lauki|methi)\b/, "Vegetables", "lb"],
+    [/\bchick ?peas?\b/, "Cereals", "lb"],
+    [/\bcornstarch\b/, "Cereals", "lb"],
+    [/\b(yogh?urt|labneh|greek yogurt|cream cheese|sour cream|cottage)\b/, "Dairy", "lb"],
+    [/\b(cheese|paneer|mozzarella|cheddar|feta|halloumi|parmesan|butter|ghee|cream)\b/, "Dairy", "lb"],
+    [FISH, "Meats", "lb"],
+    [
+      /\b(chicken|beef|lamb|mutton|goat|veal|turkey|steaks?|ribeye|sirloin|brisket|shanks?|mince|ground (beef|lamb|goat|turkey)|kebabs?|kofta|keema|qeema|meat|liver|gizzards?|wings?|thighs?|drumsticks?|breasts?|legs?|leg (pieces?|quarters?)|boneless|bone[ -]?in|bones?|tenders?|nuggets?|ribs|chops|sausages?)\b/,
+      "Meats",
+      "lb",
+    ],
+    [
+      /\b(cereal|oats|oatmeal|granola|muesli|corn ?flakes|cheerios|rice|basmati|flour|atta|pasta|spaghetti|noodles|bread|pita|naan|roti|chapatt?is?|parathas?|tortillas?|bagels?|quinoa|couscous|bulgur|semolina|sooji|suji|rava|besan|poha|barley|lentils?|dal|daal|beans)\b/,
+      "Cereals",
+      "lb",
+    ],
+    [
+      /\b(watermelons?|pineapples?|cantaloupes?|melons?|coconuts?|mango(e?s)?|avocados?|kiwis?|pomegranates?|grapefruits?)\b/,
+      "Fruits",
+      "each",
+    ],
+    [
+      /\b(apples?|bananas?|oranges?|grapes|strawberr(y|ies)|blueberr(y|ies)|raspberr(y|ies)|berries|pears?|peach(es)?|plums?|cherr(y|ies)|dates|figs|lemons?|limes?|clementines?|mandarins?|apricots?|fruit)\b/,
+      "Fruits",
+      "lb",
+    ],
+    [
+      /\b(lettuce|cabbage|cauliflower|broccoli|celery|cilantro|coriander|parsley|mint|dill|green onions?|scallions?|kale|corn)\b/,
+      "Vegetables",
+      "each",
+    ],
+    [
+      /\b(potato(es)?|onions?|tomato(es)?|carrots?|cucumbers?|peppers?|chil(i|e|li)e?s?|garlic|ginger|spinach|okra|eggplants?|zucchini|squash|beans|peas|mushrooms?|beets?|radish(es)?|sweet potato(es)?|vegetables?|veggies)\b/,
+      "Vegetables",
+      "lb",
+    ],
+  ];
+  function guess(name) {
+    const n = name.toLowerCase();
+    for (const [re, c, u] of GUESS) if (re.test(n)) return { c, u };
+    return null;
+  }
+  // the units offered for each compare-by unit; the first is the default
+  const UNIT_SETS = {
+    lb: ["lb", "oz", "kg", "g"],
+    each: ["each", "bunch", "head", "pack of 6", "dozen"],
+    gal: ["gal", "half gal", "qt", "L", "fl oz", "ml"],
+    box12: ["dozen", "box of 14", "box of 18", "box of 30", "each"],
+    box18: ["box of 18", "dozen", "box of 14", "box of 30", "each"],
+  };
+  const UNIT_TEXT = { dozen: "dozen (box of 12)", each: "each (1 piece)" };
+  const FAM_SET = { lb: "lb", piece: "each", gal: "gal" };
   const $ = (s) => document.querySelector(s);
   const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const norm = (s) => String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
@@ -133,9 +200,38 @@
 
   $("#cohort").innerHTML = COHORTS.map((c) => "<option>" + c + "</option>").join("");
   $("#store").innerHTML = STORES.map((s) => "<option>" + s + "</option>").join("");
-  $("#unit").innerHTML = ["lb", "piece", "gal"].map((f) =>
-    '<optgroup label="' + (f === "lb" ? "Weight" : f === "piece" ? "Pieces" : "Liquid") + '">' +
-    UNITS.filter((u) => u[1] === f).map((u) => "<option>" + esc(u[0]) + "</option>").join("") + "</optgroup>").join("");
+  // fill the unit list for a compare-by unit; "Other units…" shows every unit
+  let curSet = "lb", showAll = false, cohortTouched = false;
+  function setUnits(set, keep) {
+    curSet = UNIT_SETS[set] ? set : "lb";
+    const list = UNIT_SETS[curSet];
+    const sel = keep && UNITS.some((u) => u[0] === keep) ? keep : list[0];
+    const opt = (u) => '<option value="' + esc(u) + '">' + esc(UNIT_TEXT[u] || u) + "</option>";
+    $("#unit").innerHTML = showAll
+      ? ["lb", "piece", "gal"].map((f) => '<optgroup label="' + (f === "lb" ? "Weight" : f === "piece" ? "Pieces" : "Liquid") + '">' +
+          UNITS.filter((u) => u[1] === f).map((u) => opt(u[0])).join("") + "</optgroup>").join("")
+      : (list.includes(sel) ? list : [...list, sel]).map(opt).join("") + '<option value="__all">Other units…</option>';
+    $("#unit").value = sel;
+  }
+  // which units fit this name: a product already in the file wins, else the app's detection
+  function setForName(name, keepUnit) {
+    const m = rows.find((r, i) => i !== editIdx && norm(r.name) === norm(name) && unitOf(r.unit));
+    const g = name.trim() ? guess(name) : null;
+    let set = g ? g.u : "lb";
+    if (m) set = g && UNIT_SETS[g.u].includes(unitOf(m.unit)[0]) ? g.u : FAM_SET[unitOf(m.unit)[1]];
+    if (!cohortTouched) $("#cohort").value = m ? m.cohort : g ? g.c : $("#cohort").value;
+    showAll = false;
+    setUnits(set, keepUnit || (m && editIdx == null ? unitOf(m.unit)[0] : null));
+    $("#unitHint").textContent = g || m ? "Units for " + (curSet === "box12" || curSet === "box18" ? "eggs" : curSet === "gal" ? "liquids" : curSet === "lb" ? "weight" : "pieces") + "." : "";
+  }
+  $("#unit").addEventListener("change", () => {
+    if ($("#unit").value !== "__all") return;
+    showAll = true;
+    setUnits(curSet, UNIT_SETS[curSet][0]);
+    $("#unit").focus();
+  });
+  $("#cohort").addEventListener("change", () => (cohortTouched = true));
+  setUnits("lb");
   $("#updated").value = today();
 
   // a row's problems, in words; an empty list means the app will load it
@@ -148,7 +244,7 @@
     if (r.size != null && r.size !== "" && !(+r.size > 0)) out.push("size must be above 0");
     if (!unitOf(r.unit)) out.push("unknown unit");
     if (r.updated && !/^\d{4}-\d{2}-\d{2}$/.test(r.updated)) out.push("date should be YYYY-MM-DD");
-    if (r.cohort === "Meats" && r.store !== "Zubaidah" && !/fish|salmon|tilapia|shrimp|cod|tuna|seafood/i.test(r.name)) out.push("meat is only bought at Zubaidah, so the app ignores this price");
+    if (r.cohort === "Meats" && r.store !== "Zubaidah" && !isFish(r.name)) out.push("meat is only bought at Zubaidah, so the app ignores this price");
     const fam = unitOf(r.unit)?.[1];
     const other = rows.find((x) => x !== r && norm(x.name) === norm(r.name) && unitOf(x.unit) && unitOf(x.unit)[1] !== fam);
     if (fam && other) out.push("other rows for this product are per " + unitOf(other.unit)[1] + ", the app skips this one");
@@ -158,7 +254,7 @@
     const u = unitOf(r.unit), size = r.size == null || r.size === "" ? 1 : +r.size;
     if (!u || !(+r.price > 0) || !(size > 0)) return "";
     // the app compares eggs by the box of 12, so show them per dozen
-    if (u[1] === "piece" && /\beggs?\b/i.test(r.name || "")) return money((+r.price / (size * u[2])) * 12) + "/dozen";
+    if (u[1] === "piece" && /^box/.test(guess(r.name || "")?.u || "")) return money((+r.price / (size * u[2])) * 12) + "/dozen";
     return money(+r.price / (size * u[2])) + "/" + u[1];
   }
   const sizeText = (r) => (r.size == null || r.size === "" || +r.size === 1 ? "" : r.size + " ") + (r.unit || "");
@@ -199,25 +295,26 @@
       name: $("#name").value.trim().replace(/\s+/g, " "),
       cohort: $("#cohort").value, store: $("#store").value,
       price: Math.round(+$("#price").value * 100) / 100,
-      size: +$("#size").value || 0, unit: $("#unit").value, updated: $("#updated").value || today(),
+      size: +$("#size").value || 0, unit: $("#unit").value === "__all" ? UNIT_SETS[curSet][0] : $("#unit").value, updated: $("#updated").value || today(),
     };
     if ($("#label").value.trim()) r.label = $("#label").value.trim();
     return r;
   }
   function fillForm(r) {
     $("#name").value = r.name || "";
-    $("#cohort").value = COHORTS.includes(r.cohort) ? r.cohort : "Dairy";
     $("#store").value = STORES.includes(r.store) ? r.store : "Walmart";
     $("#price").value = r.price ?? "";
     $("#size").value = r.size == null || r.size === "" ? 1 : r.size;
-    $("#unit").value = unitOf(r.unit)?.[0] || "lb";
+    setForName(r.name || "", unitOf(r.unit)?.[0]);
     $("#updated").value = /^\d{4}-\d{2}-\d{2}$/.test(r.updated || "") ? r.updated : today();
     $("#label").value = r.label || "";
+    if (COHORTS.includes(r.cohort)) $("#cohort").value = r.cohort;
     updHint();
   }
   function resetForm(keepProduct) {
     const keep = keepProduct ? { name: $("#name").value, cohort: $("#cohort").value, unit: $("#unit").value, size: $("#size").value } : {};
     editIdx = null;
+    cohortTouched = false;
     fillForm({ ...keep, store: $("#store").value, updated: $("#updated").value });
     $("#price").value = "";
     $("#formTitle").textContent = "Add a price";
@@ -230,9 +327,8 @@
   }
   ["price", "size", "unit"].forEach((id) => $("#" + id).addEventListener("input", updHint));
   // picking a name already in the file brings its cohort and unit along
-  $("#name").addEventListener("change", () => {
-    const m = rows.find((r) => norm(r.name) === norm($("#name").value));
-    if (m && editIdx == null) { $("#cohort").value = m.cohort; $("#unit").value = unitOf(m.unit)?.[0] || $("#unit").value; $("#size").value = m.size ?? 1; updHint(); }
+  $("#name").addEventListener("input", () => {
+    if (editIdx == null) { setForName($("#name").value); updHint(); }
   });
 
   $("#add").onclick = () => {
