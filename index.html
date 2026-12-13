@@ -62,7 +62,7 @@
               <div class="row">
                 <div style="flex: 1 1 100%">
                   <label for="pick">Product</label
-                  ><input id="pick" list="plist" placeholder="Start typing, e.g. milk" autocomplete="off" />
+                  ><div class="combo"><input id="pick" placeholder="Start typing, e.g. milk" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sugg" /><ul id="sugg" class="sugg hide" role="listbox" aria-label="Matching products"></ul></div>
                 </div>
                 <div style="flex: 0 1 72px">
                   <label for="pqty">Qty</label><input id="pqty" type="number" min="0" step="any" value="1" />
@@ -75,13 +75,15 @@
                 </div>
                 <button class="pri nf" id="addItem">Add</button>
               </div>
-              <datalist id="plist"></datalist>
               <p class="sm mut" id="pickHint" style="margin-top: 6px">
                 Quantity is in the product's unit (lb, piece, gal or egg box).
               </p>
               <ul class="list" id="slist"></ul>
+              <p class="sm mut lplegend hide" id="lpLegend">
+                Tap a price to buy that item there. <span class="k k-lo">cheapest</span> <span class="k k-hi">priciest</span> <span class="k k-on">your pick</span>
+              </p>
               <p class="mut sm" id="emptyList">
-                Your list is empty. Add products from the price list, or add a new product below.
+                Your list is empty. Type a product above, or <a href="#add">add a new product to the price list</a>.
               </p>
               <div class="row" style="margin-top: 10px">
                 <button class="ghost nf" id="clearList">Clear list</button>
@@ -149,10 +151,11 @@
         </div>
       </section>
 
-      <section id="v-add" class="band" style="border-top: 1px solid var(--line)">
+      <section id="v-prices" class="band hide">
         <div class="wrap">
-          <h2 id="formTitle">Add a product to the price list</h2>
-          <div class="card">
+          <details class="card addcard" id="addBox">
+            <summary><span id="formTitle">Add a product to the price list</span></summary>
+            <div class="addbody">
             <div class="row">
               <div style="flex: 2 1 220px">
                 <label for="fname">Product name</label><input id="fname" placeholder="e.g. Whole milk" />
@@ -185,7 +188,13 @@
               Sold in a bag? Enter the bag's price and weight, for example Price $4.99, Pack size 4, Unit lb.
               The rate per lb is worked out, and you can then buy it by the bag in your shopping list.
             </p>
+            <div class="row storepick">
+              <div>
+                <label for="fstore">Store</label><select id="fstore"></select>
+              </div>
+            </div>
             <div class="stores" id="sforms"></div>
+            <p class="sm fsum" id="fsum" aria-live="polite"></p>
             <div class="row">
               <button class="pri nf" id="save">Save product</button>
               <button class="ghost nf shr hide" id="estimate">
@@ -204,12 +213,8 @@
                 prices, which it can write straight into this list.
               </p>
             </details>
-          </div>
-        </div>
-      </section>
-
-      <section id="v-prices" class="band hide">
-        <div class="wrap">
+            </div>
+          </details>
           <div class="row" style="margin-bottom: 6px">
             <div style="flex: 2 1 240px">
               <label for="q">Search</label><input id="q" placeholder="Search products" />
@@ -240,7 +245,7 @@
               <tbody></tbody>
             </table>
           </div>
-          <p class="mut" id="emptyPrices">No products yet. Add your first one from the Plan tab.</p>
+          <p class="mut" id="emptyPrices">No products yet. Add your first one above.</p>
           <div class="row starter">
             <button class="ghost nf" id="starterReset">Reset to starter prices</button>
             <p class="msg sm" id="starterMsg" role="status"></p>

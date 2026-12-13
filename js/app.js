@@ -19,7 +19,7 @@
     { id: "zubaidah", n: "Zubaidah", c: "#1f7a4c" },
     { id: "alaqsa", n: "Al-Aqsa", c: "#b8770a" },
   ];
-  const CATS = ["Dairy", "Vegetables", "Fruits", "Cereals", "Meats"];
+  const CATS = ["Dairy", "Vegetables", "Fruits", "Cereals", "Meats", "Spices", "Condiments"];
   const SIZE = {
     lb: [
       ["lb", 1],
@@ -57,7 +57,15 @@
   const FISH =
     /\b(fish|seafood|salmon|tilapia|shrimps?|prawns?|cod|tuna|catfish|swai|basa|pollock|haddock|halibut|snapper|trout|mackerel|sardines?|pomfret|rohu|hilsa|kingfish|mahi|whiting|crabs?|lobsters?|scallops?|clams?|mussels?|squid|calamari)\b/;
   const isFish = (name) => FISH.test(String(name || "").toLowerCase());
+  // spices and condiments come first, so "garlic powder", "black pepper" or "tomato ketchup" don't land in Vegetables
+  const SPICE =
+    /\b(spices?|masala|garam|turmeric|haldi|cumin|jeera|zeera|cinnamon|cardamom|elaichi|cloves|nutmeg|mace|paprika|cayenne|oregano|thyme|rosemary|basil leaves|bay leaf|bay leaves|fenugreek seeds|kasuri methi|saffron|zaatar|za'atar|sumac|allspice|star anise|fennel seeds?|saunf|ajwain|carom|nigella|kalonji|mustard seeds?|poppy seeds?|sesame seeds?|peppercorns?|black pepper|white pepper|red pepper flakes|chil(i|e|li) (powder|flakes)|red chil(i|e|li) powder|curry powder|garlic powder|onion powder|ginger powder|coriander (powder|seeds?)|dhania powder|seasoning|salt)\b/;
+  const CONDIMENT =
+    /\b(ketchup|catsup|mustard|mayo(nnaise)?|sauces?|sriracha|salsa|chutney|pickles?|achaar|achar|relish|vinegar|soy|tahini|hummus|pesto|dressing|honey|jam|jelly|syrup|molasses|(olive|vegetable|canola|corn|sunflower|mustard|sesame|avocado|coconut|cooking) oil|oil|tomato paste|ginger garlic paste|(garlic|ginger) paste)\b/;
   const GUESS = [
+    [/\b(oil|vinegar|syrup|soy sauce)\b/, "Condiments", "gal"],
+    [SPICE, "Spices", "lb"],
+    [CONDIMENT, "Condiments", "lb"],
     [/\b(juices?|coconut water|nectar|lemonade|limeade)\b/, "Fruits", "gal"],
     [/\b(egg ?nog)\b/, "Dairy", "gal"],
     [/\begg (noodles?|rolls?|wrappers?)\b/, "Cereals", "lb"],
@@ -323,7 +331,12 @@
     return {
       items: (Array.isArray(l?.items) ? l.items : [])
         .filter((i) => i && typeof i.id === "string")
-        .map((i) => ({ id: i.id, qty: cleanQty(i.qty), ...(typeof i.u === "string" ? { u: i.u } : {}) })),
+        .map((i) => ({
+          id: i.id,
+          qty: cleanQty(i.qty),
+          ...(typeof i.u === "string" ? { u: i.u } : {}),
+          ...(STORES.some((s) => s.id === i.s) ? { s: i.s } : {}), // a store the shopper picked for this item
+        })),
     };
   }
   function lsLoad() {
@@ -578,8 +591,7 @@
   const VIEWS = ["plan", "shop", "prices", "budget"];
   function route() {
     const h = location.hash.slice(1),
-      v = VIEWS.includes(h) ? h : "plan";
-    $("#v-add").classList.toggle("hide", v !== "plan");
+      v = h === "add" ? "prices" : VIEWS.includes(h) ? h : "plan";
     for (const x of VIEWS) {
       $("#v-" + x).classList.toggle("hide", v !== x);
       $("#t-" + x).classList.toggle("on", v === x);
@@ -588,10 +600,24 @@
       $("#tripSettings").open = true;
       $("#tripSettings").scrollIntoView({ block: "start" });
     }
+    if (h === "add") openForm();
+    if (v !== "plan") closeSugg();
+    if (v !== "prices") fromList = false;
     if (v === "shop") renderShop();
     if (v === "budget") renderBudget();
   }
   addEventListener("hashchange", route);
+  // the add-product form lives at the top of the Price list tab (#add opens it)
+  function openForm(focus) {
+    $("#addBox").open = true;
+    setTimeout(() => {
+      $("#addBox").scrollIntoView({ behavior: "smooth", block: "start" });
+      if (focus) $(focus).focus({ preventScroll: true });
+    }, 30);
+  }
+  document.addEventListener("click", (e) => {
+    if (e.target.closest('a[href="#add"]') && location.hash === "#add") openForm();
+  });
   // "Change" next to the rules opens Trip settings, also when the address already ends in #trips
   document.addEventListener("click", (e) => {
     if (!e.target.closest('a[href="#trips"]') || location.hash !== "#trips") return;
@@ -660,7 +686,12 @@
     const hasMeat = pricedIdx.some((i) => meatOnly(rows[i].p));
     const res = window.GrocialOpt.planStores({
       stores: ids,
-      items: pricedIdx.map((i) => ({ costs: Object.fromEntries(Object.entries(lineAt[i]).map(([s, l]) => [s, l.cost])) })),
+      // an item the shopper pinned to a store (price buttons on the list) is priced there only, so it's always bought there
+      items: pricedIdx.map((i) => {
+        const pin = rows[i].it.s,
+          at = pin && lineAt[i][pin] ? { [pin]: lineAt[i][pin] } : lineAt[i];
+        return { costs: Object.fromEntries(Object.entries(at).map(([s, l]) => [s, l.cost])) };
+      }),
       fixed: os.zubaidahFixed && hasMeat ? ["zubaidah"] : [],
       opts: os,
     });
@@ -679,7 +710,7 @@
       s,
       a: { total: Math.round(pricedIdx.reduce((t, i) => t + lineAt[i][s.id].cost, 0) * 100) / 100 },
     }));
-    return { rows, best, unpriced, singles, res, os };
+    return { rows, best, unpriced, singles, res, os, lineAt };
   }
   const sName = (id) => (STORES.find((s) => s.id === id) || { n: id }).n;
   const dollars = (n) => (Math.abs(n - Math.round(n)) < 0.005 ? "$" + Math.round(n) : money(n));
@@ -758,9 +789,72 @@
       '. <a href="#trips">Change</a></p>'
     );
   }
+  // under each list item: what it costs at every store that has a price. Green is the cheapest, red the priciest,
+  // yellow the store the plan uses (the optimal one, or the one you tapped)
+  function renderListPrices(o) {
+    let any = false;
+    for (const el of document.querySelectorAll("#slist [data-lp]")) {
+      const i = o.rows.findIndex((r) => r.p.id === el.dataset.lp);
+      const at = i >= 0 ? o.lineAt[i] : null;
+      if (!at || !Object.keys(at).length) {
+        el.innerHTML = i >= 0 ? '<span class="sm mut">No price yet</span>' : "";
+        continue;
+      }
+      any = true;
+      const it = o.rows[i].it,
+        cur = o.best?.lines[i]?.s;
+      if (it.s && !at[it.s]) {
+        delete it.s; // that store's price was removed: forget the pick so it can't come back on its own
+        setTimeout(saveList);
+      }
+      const cs = Object.values(at).map((l) => l.cost),
+        lo = Math.min(...cs),
+        hi = Math.max(...cs),
+        spread = cs.length > 1 && hi - lo >= 0.005;
+      el.innerHTML =
+        '<div class="lpb">' +
+        STORES.map((s, k) => {
+          const l = at[s.id];
+          if (!l) return "";
+          const on = s.id === cur,
+            tag = spread && Math.abs(l.cost - lo) < 0.005 ? "lo" : spread && Math.abs(l.cost - hi) < 0.005 ? "hi" : "";
+          return (
+            '<button type="button" class="pb ' +
+            tag +
+            (on ? " on" : "") +
+            '" style="grid-column:' +
+            (k + 1) +
+            '" data-ps="' +
+            s.id +
+            '" data-pid="' +
+            esc(it.id) +
+            '" aria-pressed="' +
+            on +
+            '" aria-label="' +
+            esc(o.rows[i].p.name + " at " + s.n + ": " + money(l.cost) + (tag === "lo" ? ", cheapest" : tag === "hi" ? ", priciest" : "") + (on ? ", selected" : "")) +
+            '"><span>' +
+            esc(s.n) +
+            "</span><strong>" +
+            money(l.cost) +
+            "</strong></button>"
+          );
+        }).join("") +
+        "</div>" +
+        (it.s && at[it.s]
+          ? '<p class="sm mut lpnote">You picked ' +
+            esc(sName(it.s)) +
+            '. <button type="button" class="linkb" data-auto="' +
+            esc(it.id) +
+            '">Use the best plan</button></p>'
+          : "");
+    }
+    $("#lpLegend").classList.toggle("hide", !any);
+  }
   function renderPlan() {
     const el = $("#planOut");
-    const { rows, best, unpriced, singles, res, os } = optimize();
+    const o = optimize();
+    renderListPrices(o);
+    const { rows, best, unpriced, singles, res, os } = o;
     if (!rows.length) {
       el.innerHTML =
         '<div class="card"><p class="big" style="color:var(--mut)">$0.00</p><p class="mut">Add items to your list and the cheapest store for each one appears here, grouped into one receipt per store.</p></div>';
@@ -768,7 +862,7 @@
     }
     if (!best || !best.lines.some(Boolean)) {
       el.innerHTML =
-        '<div class="warn">None of the items on your list have prices yet. Add prices in the form below.</div>';
+        '<div class="warn">None of the items on your list have prices yet. Add prices on the <a href="#prices">Price list</a> tab (Edit on a product).</div>';
       return;
     }
     const byStore = {};
@@ -868,11 +962,6 @@
 
   // ---------- list ----------
   function renderList() {
-    $("#plist").innerHTML = products
-      .slice()
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((p) => '<option value="' + esc(p.name) + '">')
-      .join("");
     const items = list.items
       .map((it) => ({ it, p: products.find((p) => p.id === it.id) }))
       .filter((r) => r.p);
@@ -898,7 +987,9 @@
           unitOpts(p.unit, qopt(p.unit, it.u)[0], p) +
           '</select><button class="x" data-rm="' +
           esc(p.id) +
-          '" aria-label="Remove">✕</button></li>',
+          '" aria-label="Remove">✕</button><div class="lp" data-lp="' +
+          esc(p.id) +
+          '"></div></li>',
       )
       .join("");
   }
@@ -924,6 +1015,7 @@
       .replace(/\s+/g, " ")
       .toLowerCase();
   $("#addItem").onclick = () => {
+    closeSugg();
     const n = norm($("#pick").value);
     const p = products.find((x) => norm(x.name) === n);
     const raw = $("#pqty").value.trim();
@@ -937,9 +1029,12 @@
         if (editId) resetForm();
         $("#fname").value = $("#pick").value.trim();
         $("#fname").dispatchEvent(new Event("input"));
-        $("#pickHint").textContent = "Not in the price list yet. Fill in its prices below, then save.";
-        $("#fname").scrollIntoView({ behavior: "smooth", block: "center" });
+        $("#pickHint").textContent = "Not in the price list yet. Fill in its prices, then save.";
+        fromList = true;
+        $("#fmsg").textContent = '"' + $("#fname").value + '" isn\'t in the price list yet. Add a price for any store, then save: it goes straight onto your list.';
         updLook();
+        location.hash = "#prices";
+        openForm("#pr-" + fStore);
       }
       return;
     }
@@ -950,7 +1045,7 @@
   };
   for (const id of ["#pick", "#pqty"])
     $(id).addEventListener("keydown", (e) => {
-      if (e.key === "Enter") $("#addItem").click();
+      if (e.key === "Enter" && !(id === "#pick" && suggAt >= 0)) $("#addItem").click();
     });
   // show the unit next to Qty as you type: the saved product's unit, or the likely unit for a new name
   function updPickUnit() {
@@ -980,7 +1075,115 @@
         ? "New product, likely priced per " + ul(g.u) + ". Press Add to enter its prices."
         : HINT;
   }
-  $("#pick").addEventListener("input", updPickUnit);
+  $("#pick").addEventListener("input", () => {
+    updPickUnit();
+    renderSugg();
+  });
+
+  // ---------- suggestions while typing a product ----------
+  // matches from the price list: names that start with what you typed first, then a word that starts with it, then anywhere
+  let sugg = [],
+    suggAt = -1;
+  function matchProducts(q) {
+    const words = norm(q).split(" ").filter(Boolean);
+    if (!words.length) return [];
+    return products
+      .map((p) => {
+        const n = norm(p.name);
+        if (!words.every((w) => n.includes(w))) return null;
+        const w0 = words[0];
+        const score = n.startsWith(w0) ? 0 : n.split(/[^a-z0-9]+/).some((x) => x.startsWith(w0)) ? 1 : 2;
+        return { p, score };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.score - b.score || a.p.name.localeCompare(b.p.name))
+      .slice(0, 6)
+      .map((x) => x.p);
+  }
+  function cheapest(p) {
+    let best = null;
+    for (const s of STORES) {
+      const r = rate(p, s.id);
+      if (r != null && (!best || r < best.r)) best = { r, s };
+    }
+    return best;
+  }
+  function renderSugg() {
+    const v = $("#pick").value.trim(),
+      box = $("#sugg");
+    const exact = products.find((p) => norm(p.name) === norm(v));
+    sugg = !v || exact || document.activeElement !== $("#pick") ? [] : matchProducts(v);
+    suggAt = -1;
+    const items = sugg.map((p, i) => {
+      const c = cheapest(p);
+      return (
+        '<li role="option" id="sg' +
+        i +
+        '" data-i="' +
+        i +
+        '"><span>' +
+        esc(p.name) +
+        '<span class="cat">' +
+        esc(p.category) +
+        "</span></span>" +
+        (c ? '<span class="sm mut nowrap">' + rmoney(c.r) + "/" + esc(ul(p.unit)) + " " + esc(c.s.n) + "</span>" : '<span class="sm mut">no price</span>') +
+        "</li>"
+      );
+    });
+    // nothing in the price list by that name: offer to add it
+    if (v && !exact && document.activeElement === $("#pick") && !sugg.some((p) => norm(p.name).startsWith(norm(v))))
+      items.push('<li role="option" id="sg' + sugg.length + '" data-i="new" class="new"><span>+ Add "' + esc(v) + '" to the price list</span></li>');
+    box.innerHTML = items.join("");
+    box.classList.toggle("hide", !items.length);
+    $("#pick").setAttribute("aria-expanded", String(!!items.length));
+    $("#pick").removeAttribute("aria-activedescendant");
+  }
+  function pickSugg(li) {
+    if (li.dataset.i === "new") {
+      closeSugg();
+      $("#addItem").click();
+      return;
+    }
+    const p = sugg[+li.dataset.i];
+    if (!p) return;
+    $("#pick").value = p.name;
+    closeSugg();
+    updPickUnit();
+    $("#pqty").focus();
+    $("#pqty").select();
+  }
+  function closeSugg() {
+    sugg = [];
+    suggAt = -1;
+    $("#sugg").innerHTML = "";
+    $("#sugg").classList.add("hide");
+    $("#pick").setAttribute("aria-expanded", "false");
+    $("#pick").removeAttribute("aria-activedescendant");
+  }
+  // pointerdown keeps focus in the box, so the list doesn't close before the tap lands
+  $("#sugg").addEventListener("pointerdown", (e) => e.preventDefault());
+  $("#sugg").addEventListener("click", (e) => {
+    const li = e.target.closest("li");
+    if (li) pickSugg(li);
+  });
+  $("#pick").addEventListener("focus", renderSugg);
+  // no close on blur: the list sits in the page flow, and closing it as you tap Qty or Add would move them under your finger
+  $("#pick").addEventListener("keydown", (e) => {
+    const lis = [...$("#sugg").querySelectorAll("li")];
+    if (!lis.length) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      suggAt = (suggAt + (e.key === "ArrowDown" ? 1 : -1) + lis.length + 1) % (lis.length + 1);
+      if (suggAt === lis.length) suggAt = -1;
+      lis.forEach((li, i) => li.classList.toggle("on", i === suggAt));
+      if (suggAt >= 0) $("#pick").setAttribute("aria-activedescendant", lis[suggAt].id);
+      else $("#pick").removeAttribute("aria-activedescendant");
+    } else if (e.key === "Enter" && suggAt >= 0) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      pickSugg(lis[suggAt]);
+    } else if (e.key === "Escape") closeSugg();
+  });
   $("#slist").addEventListener("change", (e) => {
     const uid = e.target.dataset.u;
     if (uid) {
@@ -1003,6 +1206,21 @@
     }
   });
   $("#slist").addEventListener("click", (e) => {
+    // a price button: buy this item at that store; tapping your pick again (or "Use the best plan") goes back to the plan's choice
+    const pb = e.target.closest("[data-ps],[data-auto]");
+    if (pb) {
+      const it = list.items.find((i) => i.id === (pb.dataset.pid || pb.dataset.auto));
+      if (!it) return;
+      if (pb.dataset.auto || it.s === pb.dataset.ps) delete it.s;
+      else if (pb.getAttribute("aria-pressed") === "true" && !it.s) return;
+      else it.s = pb.dataset.ps;
+      saveList();
+      const back = pb.dataset.auto
+        ? $('#slist [data-pid="' + CSS.escape(it.id) + '"].on')
+        : $('#slist [data-pid="' + CSS.escape(it.id) + '"][data-ps="' + pb.dataset.ps + '"]');
+      back?.focus({ preventScroll: true });
+      return;
+    }
     const id = e.target.dataset.rm;
     if (!id) return;
     list.items = list.items.filter((i) => i.id !== id);
@@ -1077,9 +1295,7 @@
         s.id +
         '" style="--sc:' +
         s.c +
-        '"><h3>' +
-        s.n +
-        '</h3><div class="row"><div><label for="pr-' +
+        '"><div class="row"><div><label for="pr-' +
         s.id +
         '">Price $</label><input id="pr-' +
         s.id +
@@ -1105,8 +1321,19 @@
         s.id +
         '"></div></div>',
     ).join("");
+    showStore();
     updRates();
   }
+  // the form shows one store at a time, picked in the Store dropdown, so it stays short on a phone
+  let fStore = STORES[0].id,
+    fromList = false; // the form was opened by typing a new product in the shopping list: saving adds it there
+  $("#fstore").innerHTML = STORES.map((s) => '<option value="' + s.id + '">' + s.n + "</option>").join("");
+  function showStore(sid) {
+    if (sid) fStore = sid;
+    $("#fstore").value = fStore;
+    STORES.forEach((s) => $("#sb-" + s.id)?.classList.toggle("cur", s.id === fStore));
+  }
+  $("#fstore").onchange = () => showStore($("#fstore").value);
   function addMoreRow(sid, e) {
     const u = dim($("#funit").value);
     const d = document.createElement("div");
@@ -1214,6 +1441,7 @@
     // flag a rate that's probably a unit mistake: egg boxes priced per single egg, or 4x+ another store
     const rs = STORES.map((s) => (meat && s.id !== "zubaidah" ? null : rate(p, s.id)));
     const lo = Math.min(...rs.filter((r) => r > 0));
+    const warned = new Set();
     STORES.forEach((s, i) => {
       const r = rs[i];
       if (!(r > 0)) return;
@@ -1222,8 +1450,41 @@
       if (box && $("#su-" + s.id).value === "each" && (+$("#sz-" + s.id).value || 1) < 6)
         w = "That's " + money(r) + " a " + UL[p.unit] + ", priced as single eggs. If the price is for a box, set Unit to " + natU(p.unit) + ".";
       else if (r >= 4 * lo) w = "This is " + Math.floor(r / lo) + "x the cheapest store. Check the pack size and unit.";
-      if (w) $("#rt-" + s.id).insertAdjacentHTML("beforeend", '<div class="warn">' + esc(w) + "</div>");
+      if (w) {
+        warned.add(s.id);
+        $("#rt-" + s.id).insertAdjacentHTML("beforeend", '<div class="warn">' + esc(w) + "</div>");
+      }
     });
+    if (meat && fStore !== "zubaidah") showStore("zubaidah");
+    const per = "/" + (UL[p.unit] || "piece");
+    [...$("#fstore").options].forEach((o, i) => {
+      const s = STORES[i],
+        off = meat && s.id !== "zubaidah";
+      o.disabled = off;
+      o.textContent =
+        s.n + (off ? " (not used: halal)" : rs[i] != null ? " · " + rmoney(rs[i]) + per + (warned.has(s.id) ? " ⚠" : "") : "");
+    });
+    const have = STORES.filter((s, i) => rs[i] != null);
+    $("#fsum").innerHTML = have.length
+      ? "Prices so far: " +
+        have
+          .map((s) => {
+            const r = rs[STORES.indexOf(s)];
+            return (
+              '<span class="nowrap">' +
+              esc(s.n) +
+              " " +
+              (r === lo && have.length > 1 ? "<strong>" + rmoney(r) + "</strong>" : rmoney(r)) +
+              per +
+              (warned.has(s.id) ? " ⚠" : "") +
+              "</span>"
+            );
+          })
+          .join(" · ") +
+        (meat || have.length === STORES.length ? "" : ". Pick another store above to add its price.")
+      : meat
+        ? ""
+        : "Enter a price for any store. Pick another store above to add more.";
   }
   function updLook() {
     const n = $("#fname").value.trim();
@@ -1338,7 +1599,7 @@
         const r = await sample.json(
           'Classify this grocery product for a price comparison app: "' +
             n +
-            '". Reply JSON only: {"category": one of "Dairy","Vegetables","Fruits","Cereals","Meats" (Meats includes poultry and fish; Cereals includes grains, rice, flour, bread, pasta, lentils), "compare": one of "lb","each","gal","box12","box18" (how shoppers compare its price: weight lb, per piece, liquid gallon, or egg boxes)}.',
+            '". Reply JSON only: {"category": one of "Dairy","Vegetables","Fruits","Cereals","Meats","Spices","Condiments" (Meats includes poultry and fish; Cereals includes grains, rice, flour, bread, pasta, lentils; Spices includes salt and dried herbs; Condiments includes sauces, pickles, oils and vinegar), "compare": one of "lb","each","gal","box12","box18" (how shoppers compare its price: weight lb, per piece, liquid gallon, or egg boxes)}.',
           { modelTier: "quick" },
         );
         if ($("#fname").value.trim() === n && r && CATS.includes(r.category) && CMP[r.compare])
@@ -1365,6 +1626,7 @@
   $("#sforms").addEventListener("change", updRates);
   function resetForm() {
     editId = null;
+    fromList = false;
     touched = { c: false, u: false };
     autoSet = false;
     $("#guessNote").textContent = "";
@@ -1373,6 +1635,7 @@
     $("#funit").value = "lb";
     curDim = "lb";
     curCmp = "lb";
+    fStore = STORES[0].id;
     buildStoreForms();
     updLook();
     $("#formTitle").textContent = "Add a product to the price list";
@@ -1388,6 +1651,7 @@
     $("#funit").value = p.unit;
     curDim = dim(p.unit);
     curCmp = p.unit;
+    fStore = (STORES.find((s) => p.prices?.[s.id]) || STORES[0]).id;
     buildStoreForms();
     STORES.forEach((s) => {
       const e = p.prices?.[s.id];
@@ -1420,6 +1684,7 @@
     ].find(([s, e]) => !(e.price > 0) || !(e.size > 0));
     if (bad) {
       m.textContent = STORES.find((s) => s.id === bad[0]).n + ": price and size must be above 0.";
+      showStore(bad[0]);
       return;
     }
     if (editId && !products.some((p) => p.id === editId)) {
@@ -1438,9 +1703,10 @@
       m.textContent = m.textContent.startsWith("This product was deleted")
         ? "Saved " + f.name + " again as a new product."
         : "Saved " + f.name + ".";
-      const wasNew = !editId;
+      const wasNew = !editId,
+        toList = fromList;
       resetForm();
-      if (wasNew && $("#pickHint").textContent.startsWith("Not in")) {
+      if (wasNew && toList) {
         addToList(
           { id, unit: f.unit },
           +$("#pqty").value || 1,
@@ -1449,7 +1715,11 @@
         $("#pick").value = "";
         $("#pqty").value = 1;
         updPickUnit();
-        $("#pickHint").textContent = "Added to your list.";
+        $("#pickHint").textContent = "Saved " + f.name + " and added it to your list.";
+        $("#addBox").open = false;
+        location.hash = "#plan";
+        // show the new item at the bottom of the list
+        setTimeout(() => $("#slist li:last-child")?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
       }
     } catch (e) {
       m.textContent = "Could not save: " + (e.message || e.code);
@@ -1624,9 +1894,9 @@
       b.textContent = "Added";
       setTimeout(() => (b.textContent = "+ List"), 1200);
     } else if (b.dataset.ed) {
-      location.hash = "#plan";
       loadForm(p);
-      setTimeout(() => $("#fname").scrollIntoView({ behavior: "smooth", block: "center" }), 50);
+      $("#fmsg").textContent = "";
+      openForm();
     } else if (b.dataset.del) {
       if (pendingDel !== p.id) {
         clearTimeout(delT);

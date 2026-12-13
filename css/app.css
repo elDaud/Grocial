@@ -2,7 +2,7 @@
    IDEA: a shelf price tag and a store receipt: the plan prints as one receipt per store.
    PICTURE: the live plan itself: total, savings, and a receipt column per store.
    COLOUR and TYPE: white paper, ink black, tomato red accent, price-tag yellow for "cheapest"; Archivo wide for numbers.
-   LAYOUT: two tabs; Plan tab = list builder left, receipts right; add-product form below; Prices tab = full table. */
+   LAYOUT: four tabs; Plan tab = list builder left, receipts right; Price list tab = add-product form (collapsible) above the full table. */
 :root {
   color-scheme: light dark;
   --bg: light-dark(#ffffff, #141412);
@@ -30,7 +30,7 @@ body {
   background: var(--bg);
   color: var(--ink);
   font:
-    16px/1.55 Archivo,
+    15px/1.5 Archivo,
     system-ui,
     sans-serif;
   overflow-x: clip;
@@ -51,13 +51,13 @@ h1 {
   text-wrap: balance;
 }
 h2 {
-  font-size: 22px;
+  font-size: 20px;
   margin: 0 0 12px;
   font-stretch: 110%;
   line-height: 1.15;
 }
 h3 {
-  font-size: 16px;
+  font-size: 15px;
   margin: 0 0 8px;
 }
 p {
@@ -67,7 +67,7 @@ p {
   color: var(--mut);
 }
 .sm {
-  font-size: 13px;
+  font-size: 12.5px;
 }
 header.band {
   border-bottom: 3px solid var(--ink);
@@ -249,7 +249,7 @@ td {
   margin-bottom: 14px;
 }
 .big {
-  font-size: clamp(40px, 7vw, 64px);
+  font-size: clamp(34px, 6vw, 56px);
   font-weight: 800;
   font-stretch: 120%;
   line-height: 1;
@@ -285,7 +285,7 @@ td {
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  font-size: 15px;
+  font-size: 14px;
   padding: 3px 0;
   border-bottom: 1px dashed var(--line);
 }
@@ -332,7 +332,7 @@ td {
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 15px;
+  font-size: 14px;
 }
 th,
 td {
@@ -910,4 +910,238 @@ button.info[aria-expanded="true"] {
 }
 .row.starter .msg {
   margin-top: 0;
+}
+
+/* ---------- compact type on phones: more of the list and plan on one screen ----------
+   inputs stay at 16px so iPhones don't zoom in when a field is tapped */
+@media (max-width: 600px) {
+  body {
+    font-size: 14px;
+  }
+  .band {
+    padding: 14px 14px;
+  }
+  h2 {
+    font-size: 18px;
+    margin-bottom: 8px;
+  }
+  h3 {
+    font-size: 14px;
+  }
+  .card {
+    padding: 14px;
+  }
+  .warn,
+  .hint,
+  .msg,
+  .rate,
+  .links {
+    font-size: 13px;
+  }
+  header.band {
+    padding-top: 16px;
+  }
+  .logo {
+    width: 40px;
+    height: 40px;
+  }
+  .brand {
+    gap: 10px;
+  }
+  .brand h1 {
+    font-size: 30px;
+  }
+  .tagline {
+    font-size: 14px;
+    margin-top: 2px;
+  }
+  .storechips {
+    font-size: 12.5px;
+    gap: 4px 12px;
+    margin-top: 10px;
+  }
+  nav {
+    margin-top: 12px;
+  }
+  .rcpt .ln {
+    font-size: 13px;
+  }
+}
+
+/* ---------- add a product: a collapsible card at the top of the Price list tab ---------- */
+.addcard {
+  margin: 0 0 16px;
+  padding: 0;
+}
+.addcard > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 10px 16px;
+  font-size: 17px;
+  font-weight: 800;
+  font-stretch: 110%;
+  list-style: none;
+}
+.addcard > summary::-webkit-details-marker {
+  display: none;
+}
+.addcard > summary::before {
+  content: "+";
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 18px;
+  line-height: 1;
+}
+.addcard[open] > summary::before {
+  content: "−";
+}
+.addbody {
+  padding: 0 16px 16px;
+}
+/* one store at a time, chosen in the Store dropdown */
+.storepick {
+  margin-top: 12px;
+}
+.stores {
+  display: block;
+  margin: 8px 0 6px;
+}
+.sbox {
+  display: none;
+}
+.sbox.cur {
+  display: block;
+}
+.fsum {
+  margin: 0 0 10px;
+}
+
+/* ---------- product suggestions under the shopping-list box ---------- */
+/* in the page flow, not floating: it never covers Qty, Unit or Add */
+.sugg {
+  margin: 4px 0 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--bg);
+  border: 1.5px solid var(--ink);
+  border-radius: 10px;
+}
+.sugg li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.sugg li:hover,
+.sugg li.on {
+  background: var(--card);
+}
+.sugg li.new {
+  font-weight: 700;
+  border-top: 1px solid var(--line);
+}
+
+/* ---------- price buttons under each list item ---------- */
+.list li > .lp {
+  grid-column: 1 / -1;
+}
+.lp:empty {
+  display: none;
+}
+.lpb {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+.pb {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  min-height: 40px;
+  padding: 3px 4px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--bg);
+  font-weight: 500;
+  font-size: 11.5px;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.pb strong {
+  font-size: 13px;
+}
+.pb span {
+  color: var(--mut);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.pb.lo,
+.k-lo {
+  background: light-dark(#dcf3e4, #173a26);
+  border-color: light-dark(#9fd6b3, #2d6b46);
+}
+.pb.hi,
+.k-hi {
+  background: light-dark(#fbe1de, #45201b);
+  border-color: light-dark(#efb1aa, #7a3a31);
+}
+.pb.on,
+.k-on {
+  background: light-dark(#ffe98a, #5a4a00);
+  border: 2px solid light-dark(#b38f00, #e0c040);
+  color: var(--tagink);
+}
+.pb.on span {
+  color: inherit;
+}
+.pb.on strong::before {
+  content: "✓ ";
+}
+.lpnote {
+  margin: 4px 0 0;
+}
+.lpnote .linkb {
+  min-height: 36px;
+  margin: 0;
+  font-size: 12.5px;
+}
+.lplegend {
+  margin: 8px 0 0;
+}
+.k {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 5px;
+  border: 1px solid;
+  margin-inline-start: 4px;
+  color: var(--ink);
+}
+/* the store in use is yellow; if it is also the cheapest or priciest, a green or red bar keeps that visible */
+.pb.on.lo {
+  box-shadow: inset 0 -4px 0 light-dark(#3aa565, #58c88f);
+}
+.pb.on.hi {
+  box-shadow: inset 0 -4px 0 light-dark(#d9534a, #ff8a7a);
+}
+.lplegend {
+  text-wrap: pretty;
+}
+.k {
+  white-space: nowrap;
 }
