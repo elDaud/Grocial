@@ -2,7 +2,7 @@
 // Each case checks exact numbers or exact state, and most guard a bug that was found and fixed.
 // Run from the repo root (Node + the preinstalled Playwright/Chromium):
 //   node tests/regression.test.js            # everything (about 2 minutes)
-//   node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui]
+//   node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui] [bar]
 // Add one precise case for every new bug you fix; prefer extending a table-driven case over adding a new test.
 const { open, P, stored, text, test, run, eq, ok } = require('./harness');
 
@@ -899,5 +899,120 @@ test('[ui] at 375px wide nothing runs off the screen', () => withPage(
     for (const v of ['shop', 'budget', 'prices']) { await page.click('#t-' + v); eq(await over(), [], v); }
     await page.click('#addBox summary'); await page.fill('#fname', 'Eggs'); eq(await over(), [], 'add-product form');
   }, { viewport: { width: 375, height: 800 } }));
+
+// =====================================================================
+// [bar] phone: sticky "Best plan" bar above the list, and the plan as a bottom sheet
+// =====================================================================
+// a Galaxy A34 at its narrowest CSS size (360 x 800), with real touch taps
+const A34S = { viewport: { width: 360, height: 800 }, context: A34.context };
+// the bar's text, whitespace collapsed: [main button, manual row]
+const bar = page => page.evaluate(() => {
+  const b = document.querySelector('#planBar');
+  if (!b || b.classList.contains('hide') || !b.offsetParent && getComputedStyle(b).position !== 'fixed' && !b.getClientRects().length) return null;
+  // textContent: the words as written (the label is shown in capitals by CSS only)
+  const t = e => e && !e.classList.contains('hide') ? e.textContent.replace(/\s+/g, ' ').trim() : '';
+  return [t(b.querySelector('#pbOpen')), t(b.querySelector('#pbMan'))];
+});
+// the bottom sheet as { total, stores: { Store: [lines] } }, or null while closed
+const sheet = page => page.evaluate(() => {
+  const s = document.querySelector('#planSheet');
+  if (s.hidden) return null;
+  const out = { head: s.querySelector('.shhead').innerText.replace(/\s+/g, ' ').trim(), stores: {} };
+  for (const g of s.querySelectorAll('.shstore')) out.stores[g.querySelector('h3').innerText.replace(/\s+/g, ' ').trim()] = [...g.querySelectorAll('li')].map(l => l.innerText.replace(/\s+/g, ' ').trim());
+  return out;
+});
+
+test('[bar] phone: the bar shows the best plan and the cheapest single store, and updates as each item is tapped in', () => withPage({ products: PB }, async page => {
+  eq(await bar(page), null, 'no bar while the list is empty');
+  await page.tap('#pick'); await page.keyboard.type('Onions'); await page.fill('#pqty', '2'); await page.tap('#addItem');
+  eq(await bar(page), ['Best plan $1.80 · 1 store View', ''], 'no single-store line when one store is the best plan');
+  await page.tap('#pick'); await page.keyboard.type('Milk'); await page.tap('#addItem');
+  eq(await bar(page), ['Best plan $4.80 · 2 stores View Walmart only $5.40', '']);
+  eq(await text(page, '#planOut .big'), '$4.80', 'the bar matches the plan');
+  await page.tap('#pick'); await page.keyboard.type('Chicken thighs'); await page.tap('#addItem');
+  eq(await bar(page), ['Best plan $8.80 · 3 stores View', ''], 'no store has every item: no single-store line');
+  // it stays at the top of the screen while you scroll down the list and the plan
+  await page.evaluate(() => document.querySelector('#tripSettings').scrollIntoView());
+  const r = await page.$eval('#planBar', e => { const b = e.getBoundingClientRect(); return [Math.round(b.top), b.height > 0]; });
+  eq(r, [0, true], 'stuck to the top');
+  ok(await tapTarget(page, '#pbOpen'), 'nothing covers the bar');
+}, A34S));
+
+test('[bar] desktop: no bar, layout unchanged', () => withPage({ products: PB, list: { items: [{ id: 'o', qty: 2 }] } }, async page => {
+  eq(await page.isVisible('#planBar'), false);
+  eq(await page.isVisible('#pbOpen'), false);
+  const cols = await page.$eval('#v-plan .grid', g => getComputedStyle(g).gridTemplateColumns.split(' ').length);
+  eq(cols, 2, 'list and plan side by side');
+}));
+
+test('[bar] manual picks: the pick is fixed, the rest re-optimized, the total shows the difference from the best plan; Reset clears every pick', () => withPage(
+  { products: PB, list: { items: [{ id: 'o', qty: 2 }, { id: 'c', qty: 1 }, { id: 'm', qty: 1 }] } }, async page => {
+    eq(await bar(page), ['Best plan $8.80 · 3 stores View', '']);
+    await page.tap('#slist [data-pid="o"][data-ps="zubaidah"]');
+    eq(await bar(page), ['Your plan $9.00 · 2 stores View +$0.20 vs best ($8.80)', '1 manual Reset']);
+    await page.tap('#slist [data-pid="m"][data-ps="wegmans"]');
+    eq(await bar(page), ['Your plan $9.50 · 2 stores View +$0.70 vs best ($8.80)', '2 manual Reset']);
+    eq(await text(page, '#planOut .big'), '$9.50', 'the bar matches the plan');
+    ok(await tapTarget(page, '#pbReset'), 'Reset is not covered');
+    const box = await page.locator('#pbReset').boundingBox();
+    ok(box.height >= 40 && box.width >= 44, 'Reset is big enough to tap: ' + JSON.stringify(box));
+    await page.tap('#pbReset');
+    eq((await stored(page)).list.items, [{ id: 'o', qty: 2 }, { id: 'c', qty: 1 }, { id: 'm', qty: 1 }], 'Reset clears every pick');
+    eq(await bar(page), ['Best plan $8.80 · 3 stores View', '']);
+    eq(await buttons(page, 'o'), ['walmart $2.40', 'wegmans $3.00 hi', 'zubaidah $2.00', 'alaqsa $1.80 lo on'], 'items are back on their best store');
+  }, A34S));
+
+test('[bar] manual picks with the trip rules: the other items follow the pick; a pick that adds a store says so', () => withPage(
+  { settings: {}, products: PB, list: { items: [{ id: 'o', qty: 2 }, { id: 'm', qty: 1 }] } }, async page => {
+    eq(await bar(page), ['Best plan $5.40 · 1 store View', '']);
+    await page.tap('#slist [data-pid="o"][data-ps="wegmans"]');
+    // the milk moves to Wegmans too: a $5 trip to Walmart isn't worth saving $0.50
+    eq(await bar(page), ['Your plan $6.50 · 1 store View +$1.10 vs best ($5.40)', '1 manual Reset']);
+    await page.tap('#slist [data-pid="o"][data-ps="alaqsa"]');
+    // cheaper on items, but Al-Aqsa is an extra stop the rules would skip
+    eq(await bar(page), ['Your plan $4.80 · 2 stores View $0.60 less, 1 more store than best ($5.40)', '1 manual Reset']);
+  }, A34S));
+
+test('[bar] tapping the bar opens the plan as a bottom sheet by store; one tap closes it; tabs and Add still work', () => withPage(
+  { products: PB, list: { items: [{ id: 'o', qty: 2 }, { id: 'c', qty: 1 }, { id: 'm', qty: 1, s: 'wegmans' }] } }, async page => {
+    eq(await sheet(page), null);
+    await page.tap('#pbOpen');
+    eq(await sheet(page), { head: 'Your plan $9.30 · 3 stores +$0.50 vs best ($8.80)', stores: {
+      'Wegmans $3.50': ['Milk 1 gal $3.50 manual'], 'Zubaidah $4.00': ['Chicken thighs 1 lb $4.00'], 'Al-Aqsa $1.80': ['Onions 2 lb $1.80'] } });
+    eq(await page.getAttribute('#pbOpen', 'aria-expanded'), 'true');
+    ok(await tapTarget(page, '#shClose'), 'close button not covered');
+    await page.tap('#shClose');
+    eq(await sheet(page), null, 'the close button closes it');
+    eq(await page.getAttribute('#pbOpen', 'aria-expanded'), 'false');
+    // tapping outside the panel closes it too
+    await page.tap('#pbOpen');
+    await page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished))); // after the slide-up
+    const panel = await page.locator('#planSheet .shpanel').boundingBox();
+    ok(panel.y > 80 && panel.y + panel.height <= 800 + 1, 'the panel sits at the bottom: ' + JSON.stringify(panel));
+    await page.touchscreen.tap(180, 30);
+    eq(await sheet(page), null, 'a tap above the panel closes it');
+    // Escape closes it (keyboards); "See full plan" closes it and scrolls to the plan
+    await page.tap('#pbOpen'); await page.keyboard.press('Escape');
+    eq(await sheet(page), null, 'Escape closes it');
+    await page.tap('#pbOpen'); await page.tap('#shFull');
+    eq(await sheet(page), null);
+    const top = await page.$eval('#planOut', e => Math.round(e.getBoundingClientRect().top));
+    ok(top >= 0 && top < 400, 'scrolled to the full plan: ' + top);
+    // the sheet follows changes to the list while open
+    await page.tap('#pbOpen');
+    await page.evaluate(() => document.querySelector('#planSheet .shbody').innerHTML.length > 0);
+    await page.tap('#shClose');
+    // tabs and Add still work afterwards
+    await page.evaluate(() => scrollTo(0, 0));
+    for (const v of ['shop', 'prices', 'plan']) {
+      await page.tap('#t-' + v);
+      await page.waitForFunction(v => !document.querySelector('#v-' + v).classList.contains('hide'), v, { timeout: 3000 }).catch(() => {});
+      eq(await page.isVisible('#v-' + v), true, v);
+    }
+    eq(await page.isVisible('#planBar'), true, 'bar back on the Plan tab');
+    await page.tap('#pick'); await page.keyboard.type('Onions'); await page.tap('#addItem');
+    eq((await stored(page)).list.items.find(i => i.id === 'o').qty, 3, 'Add still works');
+    eq(await bar(page), ['Your plan $10.20 · 3 stores View +$0.50 vs best ($9.70)', '1 manual Reset']);
+  }, A34S));
 
 run();

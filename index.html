@@ -9,7 +9,7 @@
       href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/app.css?v=33b89d1047" />
+    <link rel="stylesheet" href="css/app.css?v=42e83d7ad6" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -56,6 +56,11 @@
     <main>
       <section id="v-plan" class="band">
         <div class="wrap">
+          <!-- phones only: the plan's total stays in view while you build the list; tap it for the plan by store -->
+          <div class="pbar hide" id="planBar">
+            <button type="button" id="pbOpen" aria-haspopup="dialog" aria-controls="planSheet" aria-expanded="false"></button>
+            <div class="pbman hide" id="pbMan"><span id="pbCount"></span> <button type="button" class="ghost" id="pbReset">Reset</button></div>
+          </div>
           <div class="grid">
             <div class="card">
               <h2>My shopping list</h2>
@@ -344,8 +349,20 @@
       </section>
 
     </main>
+    <div class="sheet" id="planSheet" hidden>
+      <div class="shbg" data-shclose></div>
+      <div class="shpanel" role="dialog" aria-modal="true" aria-labelledby="shTitle">
+        <div class="shtop">
+          <h2 id="shTitle">Your plan by store</h2>
+          <button type="button" class="x" id="shClose" aria-label="Close the plan">✕</button>
+        </div>
+        <p class="shhead" id="shHead"></p>
+        <div class="shbody" id="shBody"></div>
+        <p><button type="button" class="ghost" id="shFull">See full plan</button></p>
+      </div>
+    </div>
 
     <script src="js/optimizer.js?v=0e9928e191"></script>
-    <script src="js/app.js?v=4388fe0417"></script>
+    <script src="js/app.js?v=488b344109"></script>
   </body>
 </html>

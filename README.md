@@ -8,6 +8,10 @@ Grocial is a grocery cost optimizer. It compares prices across Walmart, Wegmans,
   - As you type a product, matching products from the price list appear under the box with their cheapest price. Tap one to pick it. A name that isn't in the price list offers "+ Add" to the price list.
   - Under each item, a small price button for every store that has a price: light green is the cheapest, light red the priciest, and yellow (with a ✓) the store the plan uses. Tap another store to buy that item there; tap it again, or "Use the best plan", to let the plan choose. A picked store is always used, whatever the trip rules say, and the In store checklist follows it.
   - It shows your total, how much you save compared with the cheapest single store, and what the list costs at each store on its own.
+  - **On a phone** (or any screen up to 900 px wide, where the plan sits under the list), a dark bar above the list stays at the top of the screen while you scroll: "Best plan $15.30 · 3 stores", with the cheapest single store under it ("Walmart only $16.40") when that costs more. It updates as each item is added.
+    - Tap it to see the plan by store in a sheet from the bottom: each store's items and subtotal. ✕, a tap above the sheet, or Escape closes it; "See full plan" jumps to the full plan below.
+    - After you tap a store's price for an item, that pick is fixed and the other items are re-optimized around it. The bar then reads "Your plan $15.80 · 3 stores, +$0.50 vs best ($15.30)" with a "1 manual" count and a Reset button that puts every item back on its best store. In the sheet, picked items are marked "manual".
+    - The desktop layout has no bar: the plan is already beside the list.
   - A "Fewer stores or lower price?" table shows the best plan with 1, 2, 3 or 4 stores, trip costs included, which one your settings pick, and why the others were skipped.
 - **Trip settings** (a dropdown under the shopping list): rules for when an extra store is worth the trip. Each rule has a checkbox to turn it off.
   - Minimum basket per extra store (default $25): a second or third store is used only if this much of your list is bought there.
@@ -75,7 +79,7 @@ There is no build step and there are no dependencies.
 
 ## Testing
 
-`tests/regression.test.js` is a small suite of precise cases (52) for the behaviour that matters most:
+`tests/regression.test.js` is a small suite of precise cases (65) for the behaviour that matters most:
 - unit conversion and totals
 - the halal rule
 - auto-detect
@@ -90,12 +94,13 @@ There is no build step and there are no dependencies.
 - trip settings
 - storage and bad data
 - layout
+- the phone plan bar and its bottom sheet
 
 Each case checks exact numbers or exact state. Run it after every change:
 
 ```
 node tests/regression.test.js            # everything, about 2 minutes
-node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui]
+node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui] [bar]
 node tests/optimizer.test.js             # the store-choice rules (planStores), under a second
 ```
 

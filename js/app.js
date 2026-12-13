@@ -601,7 +601,7 @@
       $("#tripSettings").scrollIntoView({ block: "start" });
     }
     if (h === "add") openForm();
-    if (v !== "plan") closeSugg();
+    if (v !== "plan") closeSugg(), closeSheet(false);
     if (v !== "prices") fromList = false;
     if (v === "shop") renderShop();
     if (v === "budget") renderBudget();
@@ -684,17 +684,23 @@
     const unpriced = rows.filter((r, i) => !pricedIdx.includes(i)).map((r) => r.p.name);
     const os = optSettings();
     const hasMeat = pricedIdx.some((i) => meatOnly(rows[i].p));
-    const res = window.GrocialOpt.planStores({
-      stores: ids,
-      // an item the shopper pinned to a store (price buttons on the list) is priced there only, so it's always bought there
-      items: pricedIdx.map((i) => {
-        const pin = rows[i].it.s,
-          at = pin && lineAt[i][pin] ? { [pin]: lineAt[i][pin] } : lineAt[i];
-        return { costs: Object.fromEntries(Object.entries(at).map(([s, l]) => [s, l.cost])) };
-      }),
-      fixed: os.zubaidahFixed && hasMeat ? ["zubaidah"] : [],
-      opts: os,
-    });
+    // items the shopper pinned to a store (price buttons on the list) that still has a price for them
+    const manual = pricedIdx.filter((i) => rows[i].it.s && lineAt[i][rows[i].it.s]).length;
+    const planWith = (pins) =>
+      window.GrocialOpt.planStores({
+        stores: ids,
+        // a pinned item is priced at its store only, so it's always bought there and the rest are optimized around it
+        items: pricedIdx.map((i) => {
+          const pin = pins && rows[i].it.s,
+            at = pin && lineAt[i][pin] ? { [pin]: lineAt[i][pin] } : lineAt[i];
+          return { costs: Object.fromEntries(Object.entries(at).map(([s, l]) => [s, l.cost])) };
+        }),
+        fixed: os.zubaidahFixed && hasMeat ? ["zubaidah"] : [],
+        opts: os,
+      });
+    const res = planWith(true);
+    // the best plan with no picks, to show what the picks cost
+    const free = manual ? planWith(false).chosen : res.chosen;
     let best = null;
     if (res.chosen) {
       const lines = rows.map(() => null);
@@ -710,7 +716,7 @@
       s,
       a: { total: Math.round(pricedIdx.reduce((t, i) => t + lineAt[i][s.id].cost, 0) * 100) / 100 },
     }));
-    return { rows, best, unpriced, singles, res, os, lineAt };
+    return { rows, best, unpriced, singles, res, os, lineAt, manual, free };
   }
   const sName = (id) => (STORES.find((s) => s.id === id) || { n: id }).n;
   const dollars = (n) => (Math.abs(n - Math.round(n)) < 0.005 ? "$" + Math.round(n) : money(n));
@@ -850,10 +856,148 @@
     }
     $("#lpLegend").classList.toggle("hide", !any);
   }
+  // ---------- plan bar (phones) ----------
+  // a sticky bar above the list: the plan's total and store count, the cheapest single store beside it, or, with
+  // manual picks, what the picks cost against the best plan. Tapping it opens the plan by store as a bottom sheet.
+  const nStores = (n) => n + " store" + (n === 1 ? "" : "s");
+  // "+$0.20 vs best ($8.80)", or for a pick that's cheaper on items but adds a stop the rules skip:
+  // "$0.60 less, 1 more store than best ($5.40)"
+  function vsBest(o) {
+    const d = o.best.total - o.free.total,
+      more = o.best.used.size - o.free.stores.length,
+      ref = " ($" + o.free.total.toFixed(2) + ")";
+    if (d < -0.005)
+      return money(-d) + " less" + (more > 0 ? ", " + nStores(more).replace("store", "more store") : "") + " than best" + ref;
+    return d > 0.005 ? "+" + money(d) + " vs best" + ref : "same as best" + ref;
+  }
+  function planSummary(o) {
+    const own = o.manual > 0 && o.free;
+    const cheapSingle = o.singles.slice().sort((a, b) => a.a.total - b.a.total)[0];
+    return {
+      label: own ? "Your plan" : "Best plan",
+      total: money(o.best.total),
+      stores: nStores(o.best.used.size),
+      note: own
+        ? vsBest(o)
+        : cheapSingle && cheapSingle.a.total - o.best.total > 0.005
+          ? cheapSingle.s.n + " only " + money(cheapSingle.a.total)
+          : "",
+    };
+  }
+  let planNow = null;
+  function renderBar(o) {
+    planNow = o.best && o.best.lines.some(Boolean) ? o : null;
+    $("#planBar").classList.toggle("hide", !planNow);
+    if (!planNow) {
+      closeSheet();
+      return;
+    }
+    const m = planSummary(o);
+    // the stores in the plan, in display order: a coloured dot each, and a stripe in their colours under the bar
+    const used = STORES.filter((s) => o.best.used.has(s.id));
+    const dots = '<span class="pbdots" aria-hidden="true">' + used.map((s) => '<i style="--sc:' + s.c + '"></i>').join("") + "</span>";
+    $("#planBar").style.setProperty(
+      "--stripe",
+      "linear-gradient(90deg," + used.map((s, k) => s.c + " " + (k * 100) / used.length + "% " + ((k + 1) * 100) / used.length + "%").join(",") + ")",
+    );
+    const bump = $("#pbOpen .pbt") && $("#pbOpen .pbt").textContent !== m.total;
+    $("#pbOpen").innerHTML =
+      '<span class="pbl">' +
+      m.label +
+      '</span> <strong class="pbt">' +
+      m.total +
+      '</strong> <span class="pbs">· ' +
+      m.stores +
+      "</span>" +
+      dots +
+      ' <span class="pbgo" aria-hidden="true">View</span>' +
+      (m.note ? ' <span class="pbn">' + esc(m.note) + "</span>" : "");
+    if (bump) $("#pbOpen .pbt").classList.add("bump"); // a short pulse when the total changes
+    $("#pbOpen").setAttribute("aria-label", m.label + " " + m.total + ", " + m.stores + (m.note ? ", " + m.note : "") + ". Show the plan by store");
+    $("#pbMan").classList.toggle("hide", !(o.manual > 0));
+    $("#planBar").classList.toggle("man", o.manual > 0);
+    $("#pbCount").textContent = o.manual + " manual";
+    $("#pbReset").setAttribute("aria-label", "Reset " + o.manual + " manual pick" + (o.manual === 1 ? "" : "s") + " to the best plan");
+    if (!$("#planSheet").hidden) renderSheet();
+  }
+  function renderSheet() {
+    const o = planNow;
+    if (!o) return;
+    const m = planSummary(o);
+    $("#shHead").innerHTML =
+      "<span>" + m.label + ' <strong class="pbt">' + m.total + "</strong> · " + m.stores + "</span>" + (m.note ? ' <span class="pbn">' + esc(m.note) + "</span>" : "");
+    const by = {};
+    o.best.lines.forEach((l, i) => l && (by[l.s] = by[l.s] || []).push({ l, pin: o.rows[i].it.s === l.s }));
+    $("#shBody").innerHTML = STORES.filter((s) => by[s.id])
+      .map(
+        (s) =>
+          '<section class="shstore" style="--sc:' +
+          s.c +
+          '"><h3><span>' +
+          esc(s.n) +
+          '</span> <span class="num">' +
+          money(by[s.id].reduce((a, x) => a + x.l.cost, 0)) +
+          "</span></h3><ul>" +
+          by[s.id]
+            .map(
+              ({ l, pin }) =>
+                "<li><span>" +
+                esc(l.p.name) +
+                ' <span class="mut sm">' +
+                fmtQty(l.qty) +
+                " " +
+                esc(qlabel(l.p.unit, l.u, l.qty)) +
+                '</span></span> <span class="num">' +
+                money(l.cost) +
+                "</span>" +
+                (pin ? ' <span class="mtag">manual</span>' : "") +
+                "</li>",
+            )
+            .join("") +
+          "</ul></section>",
+      )
+      .join("") +
+      (o.unpriced.length ? '<p class="sm mut">No price yet for: ' + esc(o.unpriced.join(", ")) + ".</p>" : "");
+  }
+  function openSheet() {
+    if (!planNow) return;
+    renderSheet();
+    $("#planSheet").hidden = false;
+    document.body.classList.add("noscroll");
+    $("#pbOpen").setAttribute("aria-expanded", "true");
+    $("#shClose").focus({ preventScroll: true });
+  }
+  function closeSheet(back = true) {
+    if ($("#planSheet").hidden) return;
+    $("#planSheet").hidden = true;
+    document.body.classList.remove("noscroll");
+    $("#pbOpen").setAttribute("aria-expanded", "false");
+    if (back && planNow) $("#pbOpen").focus({ preventScroll: true });
+  }
+  $("#pbOpen").onclick = openSheet;
+  $("#shClose").onclick = () => closeSheet();
+  $("#planSheet").addEventListener("click", (e) => {
+    if (e.target.closest("[data-shclose]")) closeSheet();
+  });
+  $("#shFull").onclick = () => {
+    closeSheet(false);
+    $("#planOut").scrollIntoView({ block: "start" });
+  };
+  addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !$("#planSheet").hidden) closeSheet();
+  });
+  // Reset: every manual pick goes back to the plan's choice
+  $("#pbReset").onclick = () => {
+    let n = 0;
+    for (const it of list.items) if (it.s) delete it.s, n++;
+    if (n) saveList();
+  };
+
   function renderPlan() {
     const el = $("#planOut");
     const o = optimize();
     renderListPrices(o);
+    renderBar(o);
     const { rows, best, unpriced, singles, res, os } = o;
     if (!rows.length) {
       el.innerHTML =
