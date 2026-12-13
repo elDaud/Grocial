@@ -27,6 +27,9 @@ async function addItem(page, name, qty, unit) {
 }
 const withMore = (p, m) => { p.more = {}; for (const [s, a] of Object.entries(m)) p.more[s] = a.map(([price, size, unit]) => ({ price, size, unit, src: 'manual', at: '2026-12-01' })); return p; };
 const prices = (page) => page.goto(page.url().split('#')[0] + '#prices');
+// the add-product form is on the Price list tab (#add opens it) and shows one store at a time, picked in the Store dropdown
+const form = (page) => page.goto(page.url().split('#')[0] + '#add');
+const st = (page, sid) => page.selectOption('#fstore', sid);
 
 // =====================================================================
 // [math] unit conversion, totals, quantities
@@ -109,12 +112,18 @@ test('[halal] meat with no Zubaidah price is left out with a warning, and the re
 // [detect] category and compare-by from the product name
 // =====================================================================
 test('[detect] tricky names get the right category and unit', () => withPage({}, async page => {
+  await form(page);
   const C = [['Whole milk', 'Dairy', 'gal'], ['Eggs', 'Dairy', 'box12'], ['18 eggs', 'Dairy', 'box18'], ['Egg noodles', 'Cereals', 'lb'], ['Eggplant', 'Vegetables', 'lb'],
     ['Green beans', 'Vegetables', 'lb'], ['Chickpeas', 'Cereals', 'lb'], ['Cherry tomatoes', 'Vegetables', 'lb'], ['Peanut butter', 'Cereals', 'lb'], ['Ghee', 'Dairy', 'lb'],
     ['Orange juice', 'Fruits', 'gal'], ['Heavy cream', 'Dairy', 'gal'], ['Butternut squash', 'Vegetables', 'lb'], ['Pineapples', 'Fruits', 'each'], ['Oranges', 'Fruits', 'lb'],
     ['Basmati rice', 'Cereals', 'lb'], ['Atta flour', 'Cereals', 'lb'], ['Roti', 'Cereals', 'lb'], ['Corn tortillas', 'Cereals', 'lb'], ['Cornstarch', 'Cereals', 'lb'],
     ['Chicken leg pieces', 'Meats', 'lb'], ['Leg quarters', 'Meats', 'lb'], ['Boneless chicken', 'Meats', 'lb'], ['Bone-in chicken', 'Meats', 'lb'], ['Mutton chops', 'Meats', 'lb'],
-    ['Ribeye steaks', 'Meats', 'lb'], ['Tilapia', 'Meats', 'lb'], ['Karela', 'Vegetables', 'lb'], ['Lettuce', 'Vegetables', 'each']];
+    ['Ribeye steaks', 'Meats', 'lb'], ['Tilapia', 'Meats', 'lb'], ['Karela', 'Vegetables', 'lb'], ['Lettuce', 'Vegetables', 'each'],
+    // spices and condiments, including names that would otherwise be vegetables or fruit
+    ['Turmeric powder', 'Spices', 'lb'], ['Black pepper', 'Spices', 'lb'], ['Garlic powder', 'Spices', 'lb'], ['Red chili powder', 'Spices', 'lb'], ['Garam masala', 'Spices', 'lb'],
+    ['Cumin seeds', 'Spices', 'lb'], ['Salt', 'Spices', 'lb'], ['Coriander powder', 'Spices', 'lb'], ['Ketchup', 'Condiments', 'lb'], ['Mango pickle', 'Condiments', 'lb'],
+    ['Tomato paste', 'Condiments', 'lb'], ['Olive oil', 'Condiments', 'gal'], ['Corn oil', 'Condiments', 'gal'], ['Soy sauce', 'Condiments', 'gal'], ['Apple cider vinegar', 'Condiments', 'gal'],
+    ['Bell peppers', 'Vegetables', 'lb'], ['Garlic', 'Vegetables', 'lb'], ['Coriander', 'Vegetables', 'each'], ['Salted butter', 'Dairy', 'lb']];
   const bad = [];
   for (const [n, c, u] of C) {
     await page.fill('#fname', ''); await page.fill('#fname', n);
@@ -125,6 +134,7 @@ test('[detect] tricky names get the right category and unit', () => withPage({},
 }));
 
 test('[detect] a guess from a half-typed word is undone; a manual category choice is never overwritten', () => withPage({}, async page => {
+  await form(page);
   for (const ch of 'Cornstarc') await page.type('#fname', ch);   // "Corn" -> Vegetables on the way, "Cornstarc" matches nothing
   eq(await page.evaluate(() => [document.querySelector('#fcat').value, document.querySelector('#funit').value]), ['Dairy', 'lb']);
   await page.fill('#fname', '');
@@ -138,6 +148,7 @@ test('[detect] a guess from a half-typed word is undone; a manual category choic
 // =====================================================================
 test('[form] save refuses empty names, duplicates (case and spaces ignored) and prices of 0 or less', () => withPage(
   { products: [P('m', 'Whole milk', 'Dairy', 'gal', { walmart: [3, 1, 'gal'] })] }, async page => {
+    await form(page);
     await page.click('#save'); ok((await text(page, '#fmsg')).includes('name first'));
     await page.fill('#fname', '  whole   MILK '); await page.click('#save'); ok((await text(page, '#fmsg')).includes('already in the list'));
     await page.fill('#fname', 'Ghee'); await page.fill('#pr-walmart', '-2'); await page.click('#save'); ok((await text(page, '#fmsg')).includes('must be above 0'));
@@ -157,8 +168,8 @@ test('[form] edit keeps the id; deleting the product while editing it cancels th
 test('[form] typing a new item in the shopping list while editing does not overwrite the edited product', () => withPage(
   { products: [P('m', 'Whole milk', 'Dairy', 'gal', { walmart: [3, 1, 'gal'] })] }, async page => {
     await prices(page); await page.click('[data-ed="m"]');
-    await addItem(page, 'Ghee', 2);
-    await page.fill('#pr-alaqsa', '9'); await page.click('#save');
+    await page.click('#t-plan'); await addItem(page, 'Ghee', 2);
+    await st(page, 'alaqsa'); await page.fill('#pr-alaqsa', '9'); await page.click('#save');
     const s = await stored(page);
     eq(s.products.map(p => p.name).sort(), ['Ghee', 'Whole milk']);
     eq(s.list.items.length, 1, 'Ghee added to the list');
@@ -166,6 +177,7 @@ test('[form] typing a new item in the shopping list while editing does not overw
   }));
 
 test('[form] egg boxes start each store on a dozen, and a price per single egg is flagged', () => withPage({}, async page => {
+  await form(page);
   // shopper review bug A: Unit started on "each", so a $2.97 box became $35.64
   await page.fill('#fname', 'Eggs dozen');
   eq(await page.inputValue('#funit'), 'box12');
@@ -175,20 +187,27 @@ test('[form] egg boxes start each store on a dozen, and a price per single egg i
   await page.selectOption('#su-walmart', 'each');
   ok((await text(page, '#rt-walmart')).includes('priced as single eggs. If the price is for a box, set Unit to dozen.'), await text(page, '#rt-walmart'));
   await page.selectOption('#su-walmart', 'dozen');
-  await page.fill('#pr-wegmans', '13'); await page.dispatchEvent('#pr-wegmans', 'input');
+  await st(page, 'wegmans'); await page.fill('#pr-wegmans', '13'); await page.dispatchEvent('#pr-wegmans', 'input');
+  ok((await text(page, '#fstore')).includes('Wegmans · $13.00/box of 12 ⚠'), 'the dropdown flags it too');
   ok((await text(page, '#rt-wegmans')).includes('This is 4x the cheapest store.'), await text(page, '#rt-wegmans'));
   await page.selectOption('#funit', 'box18');   // switching box sizes moves stores still on the old default
   eq(await page.$$eval('#sforms select', e => [...new Set(e.map(x => x.value))]), ['box of 18']);
 }));
 
 test('[form] meat locks the other stores; fish keeps every store open', () => withPage({}, async page => {
+  await form(page);
   await page.fill('#fname', 'Chicken breasts');
   ok(await page.isVisible('#meatNote') && await page.isDisabled('#pr-walmart') && !(await page.isDisabled('#pr-zubaidah')));
+  eq(await page.inputValue('#fstore'), 'zubaidah', 'meat jumps to Zubaidah');
+  eq(await page.$$eval('#fstore option', os => os.filter(o => o.disabled).map(o => o.value)), ['walmart', 'wegmans', 'alaqsa']);
+  ok(await page.isVisible('#pr-zubaidah'));
   await page.fill('#fname', 'Shrimp');
   ok(await page.isVisible('#fishNote') && !(await page.isDisabled('#pr-walmart')));
+  eq(await page.$$eval('#fstore option', os => os.filter(o => o.disabled).length), 0);
 }));
 
 test('[form] several sizes per store: add, see each rate, save, edit and remove', () => withPage({}, async page => {
+  await form(page);
   await page.fill('#fname', 'Oranges');
   await page.fill('#pr-walmart', '2.99'); await page.fill('#sz-walmart', '2');
   await page.click('[data-more="walmart"]'); await page.fill('#mo-walmart .mpr', '5.99'); await page.fill('#mo-walmart .msz', '5');
@@ -238,10 +257,73 @@ test('[list] a new product typed in the list is saved with the chosen qty and si
   await addItem(page, 'Brown eggs', 3, 'box of 18');
   ok((await text(page, '#pickHint')).startsWith('Not in the price list'));
   eq(await page.inputValue('#fname'), 'Brown eggs');
-  await page.fill('#pr-alaqsa', '5'); await page.selectOption('#su-alaqsa', 'box of 18'); await page.click('#save');
+  await page.waitForSelector('#fname', { state: 'visible' });
+  ok(page.url().endsWith('#prices'), 'the form opens on the Price list tab');
+  await st(page, 'alaqsa'); await page.fill('#pr-alaqsa', '5'); await page.selectOption('#su-alaqsa', 'box of 18'); await page.click('#save');
   const s = await stored(page), id = s.products.find(p => p.name === 'Brown eggs').id;
   eq(s.list.items.find(i => i.id === id), { id, qty: 3, u: 'box of 18' });
 }));
+
+test('[list] typing shows matching products; picking one fills it in, an unknown name offers to add it', () => withPage(
+  { products: [...FOODS, P('mp', 'Milk powder', 'Dairy', 'lb', { alaqsa: [5, 1, 'lb'] }), P('cm', 'Coconut milk', 'Dairy', 'gal', {})] }, async page => {
+    const names = () => page.$$eval('#sugg li', l => l.map(x => x.textContent));
+    await page.click('#pick'); await page.keyboard.type('mil');
+    eq(await names(), ['Milk powderDairy$5.00/lb Al-Aqsa', 'Coconut milkDairyno price', 'Whole milkDairy$3.50/gal Walmart'], 'starts-with first, then a word starting with it');
+    await page.keyboard.type('k wh');   // "milk wh": every word must match
+    eq(await names(), ['Whole milkDairy$3.50/gal Walmart', '+ Add "milk wh" to the price list']);
+    await page.click('#sugg li');
+    eq([await page.inputValue('#pick'), await page.inputValue('#punit'), await page.evaluate(() => document.activeElement.id)], ['Whole milk', 'gal', 'pqty']);
+    ok(await page.isHidden('#sugg'), 'list closes after a pick');
+    // keyboard: arrow down + Enter picks; Enter with nothing highlighted still means Add
+    await page.fill('#pick', ''); await page.click('#pick'); await page.keyboard.type('ban');
+    await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter');
+    eq(await page.inputValue('#pick'), 'Bananas');
+    await page.click('#pick'); await page.keyboard.press('Enter');
+    eq((await stored(page)).list.items, [{ id: 'ban', qty: 1 }]);
+    // an exact name shows no list; a new name offers to add it
+    await page.click('#pick'); await page.keyboard.type('Eggs'); ok(await page.isHidden('#sugg'), 'exact name: no list');
+    await page.fill('#pick', ''); await page.keyboard.type('Saffron');
+    eq(await names(), ['+ Add "Saffron" to the price list']);
+    await page.click('#sugg li');
+    await page.waitForSelector('#fname', { state: 'visible' });
+    ok(page.url().endsWith('#prices'), page.url());
+    eq([await page.inputValue('#fname'), await page.inputValue('#fcat')], ['Saffron', 'Spices']);
+  }));
+
+// price buttons under each list item: every store with a price; green cheapest, red priciest, yellow the store used
+const PB = [P('o', 'Onions', 'Vegetables', 'lb', { walmart: [1.2, 1, 'lb'], wegmans: [1.5, 1, 'lb'], zubaidah: [1, 1, 'lb'], alaqsa: [0.9, 1, 'lb'] }),
+  P('c', 'Chicken thighs', 'Meats', 'lb', { walmart: [2, 1, 'lb'], zubaidah: [4, 1, 'lb'] }), P('m', 'Milk', 'Dairy', 'gal', { walmart: [3, 1, 'gal'], wegmans: [3.5, 1, 'gal'] })];
+const buttons = (page, id) => page.$$eval('#slist [data-pid="' + id + '"]', bs => bs.map(b => [b.dataset.ps, b.querySelector('strong').textContent, b.className.replace('pb', '').trim()].join(' ').trim()));
+test('[list] price buttons show each store, colour the cheapest, priciest and chosen store, and tapping one moves the item', () => withPage(
+  { products: PB, list: { items: [{ id: 'o', qty: 2 }, { id: 'c', qty: 1 }, { id: 'm', qty: 1 }] } }, async page => {
+    eq(await buttons(page, 'o'), ['walmart $2.40', 'wegmans $3.00 hi', 'zubaidah $2.00', 'alaqsa $1.80 lo on']);
+    eq(await buttons(page, 'c'), ['zubaidah $4.00 on'], 'halal: meat only shows Zubaidah');
+    await page.click('#slist [data-pid="o"][data-ps="zubaidah"]');
+    eq((await stored(page)).list.items[0], { id: 'o', qty: 2, s: 'zubaidah' });
+    eq(await buttons(page, 'o'), ['walmart $2.40', 'wegmans $3.00 hi', 'zubaidah $2.00 on', 'alaqsa $1.80 lo']);
+    eq((await receipts(page)).stores, { Walmart: ['1 gal @ $3.00 = $3.00'], Zubaidah: ['2 lb @ $1.00 = $2.00', '1 lb @ $4.00 = $4.00'] });
+    ok((await text(page, '#slist')).includes('You picked Zubaidah.'));
+    await page.click('#t-shop');
+    ok((await text(page, '#shopOut')).includes('Onions'), 'the in-store checklist follows the pick');
+    await page.click('#t-plan');
+    await page.click('#slist [data-auto="o"]');
+    eq((await stored(page)).list.items[0], { id: 'o', qty: 2 }, 'Use the best plan clears the pick');
+    await page.click('#slist [data-pid="m"][data-ps="wegmans"]'); await page.click('#slist [data-pid="m"][data-ps="wegmans"]');
+    eq((await stored(page)).list.items[2], { id: 'm', qty: 1 }, 'tapping your pick again clears it');
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
+    await page.click('#slist [data-pid="m"][data-ps="wegmans"]'); await page.reload();
+    await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
+    eq(await buttons(page, 'm'), ['walmart $3.00 lo', 'wegmans $3.50 hi on'], 'a pick survives a reload');
+  }));
+
+test('[list] a picked store is used even when the trip rules would skip it', () => withPage(
+  { settings: {}, products: PB, list: { items: [{ id: 'o', qty: 2 }, { id: 'm', qty: 1 }] } }, async page => {
+    eq(Object.keys((await receipts(page)).stores), ['Walmart'], 'default rules: one store');
+    await page.click('#slist [data-pid="o"][data-ps="wegmans"]');
+    // onions must come from Wegmans now, and the milk follows: a $5 trip to Walmart isn't worth saving $0.50
+    eq((await receipts(page)).stores, { Wegmans: ['2 lb @ $1.50 = $3.00', '1 gal @ $3.50 = $3.50'] });
+    eq(await buttons(page, 'm'), ['walmart $3.00 lo', 'wegmans $3.50 hi on']);
+  }));
 
 // =====================================================================
 // [bags] fruit in fixed-weight bags
@@ -452,6 +534,7 @@ test('[budget] a logged trip can be edited: remove a wrong item, add tax, change
   }, { hash: '#shop' }));
 
 test('[ui] (i) buttons open and close their help text', () => withPage({ products: MIX }, async page => {
+  await form(page);
   eq(await page.isVisible('#i-cmp'), false);
   await page.click('[data-info="i-cmp"]');
   ok((await text(page, '#i-cmp')).startsWith('How stores are compared.'));
@@ -460,7 +543,7 @@ test('[ui] (i) buttons open and close their help text', () => withPage({ product
   eq(await page.isVisible('#i-cmp'), false);
   const box = await page.locator('[data-info="i-cmp"]').boundingBox();
   ok(box.width >= 44 && box.height >= 44, JSON.stringify(box));
-  await page.click('#tripSettings summary'); await page.click('[data-info="i-zub"]');
+  await page.click('#t-plan'); await page.click('#tripSettings summary'); await page.click('[data-info="i-zub"]');
   ok((await text(page, '#i-zub')).startsWith('Halal meat only comes from Zubaidah'));
 }));
 
@@ -530,6 +613,7 @@ test('[table] delete needs two clicks, also after the table re-renders, and remo
 // [variety] a labelled price (e.g. Honeycrisp at Walmart) can be bought exactly, at that store
 // =====================================================================
 test('[variety] the form saves a label for the main price and each extra price; the price list shows it', () => withPage({}, async page => {
+  await form(page);
   await page.fill('#fname', 'Apples'); await page.selectOption('#funit', 'lb');
   await page.fill('#pr-walmart', '1.99'); await page.fill('#vl-walmart', '  Gala ');
   await page.click('[data-more="walmart"]');
@@ -743,6 +827,8 @@ test('[ui] opening #plan does not jump past the header; the estimate button is h
   eq(await page.evaluate(() => scrollY), 0);
   await page.click('#t-plan'); eq(await page.evaluate(() => scrollY), 0);
   ok(!(await page.isVisible('#estimate')));
+  ok(!(await page.isVisible('#fname')) && !(await page.isVisible('#addBox')), 'the add-product form is not on the Plan tab');
+  await prices(page); ok(await page.isVisible('#addBox summary') && !(await page.isVisible('#fname')), 'Price list: form starts closed');
 }, { hash: '#plan' }));
 
 test('[ui] at 375px wide nothing runs off the screen', () => withPage(
@@ -750,7 +836,8 @@ test('[ui] at 375px wide nothing runs off the screen', () => withPage(
     await page.fill('#pick', 'Oranges');
     const over = () => page.evaluate(() => [...document.querySelectorAll('main *, nav')].filter(e => e.offsetParent && e.getBoundingClientRect().right > innerWidth + 1 && !e.closest('nav')).map(e => e.tagName + '#' + e.id));
     eq(await over(), [], 'plan');
-    for (const v of ['shop', 'budget']) { await page.click('#t-' + v); eq(await over(), [], v); }
+    for (const v of ['shop', 'budget', 'prices']) { await page.click('#t-' + v); eq(await over(), [], v); }
+    await page.click('#addBox summary'); await page.fill('#fname', 'Eggs'); eq(await over(), [], 'add-product form');
   }, { viewport: { width: 375, height: 800 } }));
 
 run();

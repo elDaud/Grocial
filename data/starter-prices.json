@@ -2,7 +2,7 @@
   "about": "Starter prices for first-time users, typed by hand. Loaded once when a browser has no saved data, and again by 'Reset to starter prices' on the Price list tab. One row per store price. Fill in 'items'; rows under 'example' are never loaded.",
   "fields": {
     "name": "Product name, e.g. Whole milk. Rows with the same name become one product.",
-    "cohort": "Dairy, Vegetables, Fruits, Cereals or Meats",
+    "cohort": "Dairy, Vegetables, Fruits, Cereals, Meats, Spices or Condiments",
     "store": "Walmart, Wegmans, Zubaidah or Al-Aqsa",
     "price": "Shelf price in dollars for the size below, e.g. 3.48",
     "size": "Optional, default 1. Pack size in the unit below, e.g. 5 for a 5 lb bag",

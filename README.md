@@ -5,6 +5,8 @@ Grocial is a grocery cost optimizer. It compares prices across Walmart, Wegmans,
 ## Features
 
 - **Plan my shopping:** build a shopping list and get the cheapest store for each item, grouped into one receipt per store.
+  - As you type a product, matching products from the price list appear under the box with their cheapest price. Tap one to pick it. A name that isn't in the price list offers "+ Add" to the price list.
+  - Under each item, a small price button for every store that has a price: light green is the cheapest, light red the priciest, and yellow (with a ✓) the store the plan uses. Tap another store to buy that item there; tap it again, or "Use the best plan", to let the plan choose. A picked store is always used, whatever the trip rules say, and the In store checklist follows it.
   - It shows your total, how much you save compared with the cheapest single store, and what the list costs at each store on its own.
   - A "Fewer stores or lower price?" table shows the best plan with 1, 2, 3 or 4 stores, trip costs included, which one your settings pick, and why the others were skipped.
 - **Trip settings** (a dropdown under the shopping list): rules for when an extra store is worth the trip. Each rule has a checkbox to turn it off.
@@ -23,9 +25,10 @@ Grocial is a grocery cost optimizer. It compares prices across Walmart, Wegmans,
   - You can buy by the bag.
   - Each store is priced by its bag of the same weight. If it has none, its nearest smaller or bigger bag is used.
 - **Varieties:** give any price a variety label (e.g. Gala or Honeycrisp at Walmart). In the shopping list you can then pick that exact variety, and it's bought at that store at that price.
-- **Add a product:**
-  - Enter a name, and the category and compare-by unit are filled in (Milk gives Dairy and per gallon).
-  - Enter each store's price and pack size. The rate per lb, piece, gallon or egg box is worked out for you.
+- **Add a product** (at the top of the Price list tab; typing a new product in the shopping list opens it too):
+  - Enter a name, and the category and compare-by unit are filled in (Milk gives Dairy and per gallon, Garam masala gives Spices).
+  - Pick a store in the Store dropdown and enter its price and pack size; pick another store to add its price. The rate per lb, piece, gallon or egg box is worked out, each store's rate shows in the dropdown, and a line under the form sums up every store.
+  - Categories: Dairy, Vegetables, Fruits, Cereals, Meats, Spices and Condiments (sauces, pickles, oils and vinegar).
 - **Saved lists:** save the current list by name (such as "Weekly staples"), then Load it to replace your list or "+ Add" it to what's there.
 - **In store:** the plan as a big-text checklist, one card per store, to tick off while shopping. Ticks survive a reload.
   - Sale prices: tap an item's price and type what you paid, or tap "% off today?" on a store for a store-wide discount. Store totals, "In cart" and "saved $X" update. Sale prices only affect today's trip and budget, never the regular price list, and they clear once the trip is logged.
@@ -132,7 +135,7 @@ See [docs/IDEAS.md](docs/IDEAS.md).
 { "name": "Whole milk", "cohort": "Dairy", "store": "Walmart", "price": 3.48, "size": 1, "unit": "gal", "updated": "2026-12-10" }
 ```
 
-- `cohort`: Dairy, Vegetables, Fruits, Cereals or Meats. `store`: Walmart, Wegmans, Zubaidah or Al-Aqsa.
+- `cohort`: Dairy, Vegetables, Fruits, Cereals, Meats, Spices or Condiments. `store`: Walmart, Wegmans, Zubaidah or Al-Aqsa.
 - `unit`: lb, oz, kg, g, each (or piece), dozen, box of 18, gal, half gal, qt, L or fl oz. `size` is optional (default 1), e.g. `5` with `lb` for a 5 lb bag.
 - `updated` becomes the price's date; `label` (optional) is a variety; `compareBy` (optional) overrides the compare-by unit.
 - **Easiest way to edit it:** open `tools/price-editor.html` in Chrome or Edge, press "Open file…", pick `data/starter-prices.json`, then add, edit or delete prices and press "Save to file". Rows with a problem the app would skip are marked in red. In other browsers, use "Download JSON" and replace the file. Unsaved changes are kept in the browser if you close the tab.

@@ -113,7 +113,7 @@
 
 <script>
 {
-  const COHORTS = ["Dairy", "Vegetables", "Fruits", "Cereals", "Meats"];
+  const COHORTS = ["Dairy", "Vegetables", "Fruits", "Cereals", "Meats", "Spices", "Condiments"];
   const STORES = ["Walmart", "Wegmans", "Zubaidah", "Al-Aqsa"];
   // same units the app understands: [unit, family, how many of the family's base unit]
   const UNITS = [
@@ -127,7 +127,15 @@
   const FISH =
     /\b(fish|seafood|salmon|tilapia|shrimps?|prawns?|cod|tuna|catfish|swai|basa|pollock|haddock|halibut|snapper|trout|mackerel|sardines?|pomfret|rohu|hilsa|kingfish|mahi|whiting|crabs?|lobsters?|scallops?|clams?|mussels?|squid|calamari)\b/;
   const isFish = (name) => FISH.test(String(name || "").toLowerCase());
+  // spices and condiments come first, so "garlic powder", "black pepper" or "tomato ketchup" don't land in Vegetables
+  const SPICE =
+    /\b(spices?|masala|garam|turmeric|haldi|cumin|jeera|zeera|cinnamon|cardamom|elaichi|cloves|nutmeg|mace|paprika|cayenne|oregano|thyme|rosemary|basil leaves|bay leaf|bay leaves|fenugreek seeds|kasuri methi|saffron|zaatar|za'atar|sumac|allspice|star anise|fennel seeds?|saunf|ajwain|carom|nigella|kalonji|mustard seeds?|poppy seeds?|sesame seeds?|peppercorns?|black pepper|white pepper|red pepper flakes|chil(i|e|li) (powder|flakes)|red chil(i|e|li) powder|curry powder|garlic powder|onion powder|ginger powder|coriander (powder|seeds?)|dhania powder|seasoning|salt)\b/;
+  const CONDIMENT =
+    /\b(ketchup|catsup|mustard|mayo(nnaise)?|sauces?|sriracha|salsa|chutney|pickles?|achaar|achar|relish|vinegar|soy|tahini|hummus|pesto|dressing|honey|jam|jelly|syrup|molasses|(olive|vegetable|canola|corn|sunflower|mustard|sesame|avocado|coconut|cooking) oil|oil|tomato paste|ginger garlic paste|(garlic|ginger) paste)\b/;
   const GUESS = [
+    [/\b(oil|vinegar|syrup|soy sauce)\b/, "Condiments", "gal"],
+    [SPICE, "Spices", "lb"],
+    [CONDIMENT, "Condiments", "lb"],
     [/\b(juices?|coconut water|nectar|lemonade|limeade)\b/, "Fruits", "gal"],
     [/\b(egg ?nog)\b/, "Dairy", "gal"],
     [/\begg (noodles?|rolls?|wrappers?)\b/, "Cereals", "lb"],
