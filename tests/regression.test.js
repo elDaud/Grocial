@@ -316,6 +316,25 @@ test('[list] price buttons show each store, colour the cheapest, priciest and ch
     eq(await buttons(page, 'm'), ['walmart $3.00 lo', 'wegmans $3.50 hi on'], 'a pick survives a reload');
   }));
 
+test('[list] price buttons keep focus after a tap; a pick at a store whose price was removed is dropped', () => withPage(
+  { products: PB, list: { items: [{ id: 'o', qty: 2 }, { id: 'm', qty: 1, s: 'wegmans' }] } }, async page => {
+    await page.click('#slist [data-pid="o"][data-ps="walmart"]');
+    eq(await page.evaluate(() => document.activeElement.dataset.ps + ' ' + document.activeElement.className.replace(/\s+/g, ' ')), 'walmart pb on');
+    await prices(page); await page.click('[data-ed="m"]'); await page.selectOption('#fstore', 'wegmans');
+    await page.fill('#pr-wegmans', ''); await page.click('#save');
+    await page.click('#t-plan'); await page.waitForTimeout(50);
+    eq((await stored(page)).list.items[1], { id: 'm', qty: 1 });
+  }));
+
+test('[list] leaving the new-product form without saving: a later product is not added to the list', () => withPage({ products: FOODS }, async page => {
+  await addItem(page, 'Zzz test');
+  await page.waitForSelector('#fname', { state: 'visible' });
+  await page.click('#t-plan'); await page.click('#t-prices');
+  await page.fill('#fname', 'Black pepper'); await page.fill('#pr-walmart', '3'); await page.click('#save');
+  eq((await stored(page)).list.items, []);
+  ok(page.url().endsWith('#prices'), 'stays on the Price list');
+}));
+
 test('[list] a picked store is used even when the trip rules would skip it', () => withPage(
   { settings: {}, products: PB, list: { items: [{ id: 'o', qty: 2 }, { id: 'm', qty: 1 }] } }, async page => {
     eq(Object.keys((await receipts(page)).stores), ['Walmart'], 'default rules: one store');

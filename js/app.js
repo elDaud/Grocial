@@ -602,6 +602,7 @@
     }
     if (h === "add") openForm();
     if (v !== "plan") closeSugg();
+    if (v !== "prices") fromList = false;
     if (v === "shop") renderShop();
     if (v === "budget") renderBudget();
   }
@@ -802,6 +803,10 @@
       any = true;
       const it = o.rows[i].it,
         cur = o.best?.lines[i]?.s;
+      if (it.s && !at[it.s]) {
+        delete it.s; // that store's price was removed: forget the pick so it can't come back on its own
+        setTimeout(saveList);
+      }
       const cs = Object.values(at).map((l) => l.cost),
         lo = Math.min(...cs),
         hi = Math.max(...cs),
@@ -1025,6 +1030,7 @@
         $("#fname").value = $("#pick").value.trim();
         $("#fname").dispatchEvent(new Event("input"));
         $("#pickHint").textContent = "Not in the price list yet. Fill in its prices, then save.";
+        fromList = true;
         $("#fmsg").textContent = '"' + $("#fname").value + '" isn\'t in the price list yet. Add a price for any store, then save: it goes straight onto your list.';
         updLook();
         location.hash = "#prices";
@@ -1209,6 +1215,10 @@
       else if (pb.getAttribute("aria-pressed") === "true" && !it.s) return;
       else it.s = pb.dataset.ps;
       saveList();
+      const back = pb.dataset.auto
+        ? $('#slist [data-pid="' + CSS.escape(it.id) + '"].on')
+        : $('#slist [data-pid="' + CSS.escape(it.id) + '"][data-ps="' + pb.dataset.ps + '"]');
+      back?.focus({ preventScroll: true });
       return;
     }
     const id = e.target.dataset.rm;
@@ -1315,7 +1325,8 @@
     updRates();
   }
   // the form shows one store at a time, picked in the Store dropdown, so it stays short on a phone
-  let fStore = STORES[0].id;
+  let fStore = STORES[0].id,
+    fromList = false; // the form was opened by typing a new product in the shopping list: saving adds it there
   $("#fstore").innerHTML = STORES.map((s) => '<option value="' + s.id + '">' + s.n + "</option>").join("");
   function showStore(sid) {
     if (sid) fStore = sid;
@@ -1615,6 +1626,7 @@
   $("#sforms").addEventListener("change", updRates);
   function resetForm() {
     editId = null;
+    fromList = false;
     touched = { c: false, u: false };
     autoSet = false;
     $("#guessNote").textContent = "";
@@ -1691,9 +1703,10 @@
       m.textContent = m.textContent.startsWith("This product was deleted")
         ? "Saved " + f.name + " again as a new product."
         : "Saved " + f.name + ".";
-      const wasNew = !editId;
+      const wasNew = !editId,
+        toList = fromList;
       resetForm();
-      if (wasNew && $("#pickHint").textContent.startsWith("Not in")) {
+      if (wasNew && toList) {
         addToList(
           { id, unit: f.unit },
           +$("#pqty").value || 1,
@@ -1705,6 +1718,8 @@
         $("#pickHint").textContent = "Saved " + f.name + " and added it to your list.";
         $("#addBox").open = false;
         location.hash = "#plan";
+        // show the new item at the bottom of the list
+        setTimeout(() => $("#slist li:last-child")?.scrollIntoView({ behavior: "smooth", block: "center" }), 60);
       }
     } catch (e) {
       m.textContent = "Could not save: " + (e.message || e.code);
