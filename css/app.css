@@ -5,21 +5,69 @@
    LAYOUT: four tabs; Plan tab = list builder left, receipts right; Price list tab = add-product form (collapsible) above the full table. */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#ffffff, #141412);
-  --ink: light-dark(#16181a, #f1efe9);
-  --mut: light-dark(#5d6166, #a6a39b);
-  --line: light-dark(#e3e2de, #2f2e2a);
-  --card: light-dark(#f6f5f1, #1d1c19);
-  --acc: light-dark(#d93a24, #ff6b52);
-  --tag: light-dark(#ffe36e, #5a4a00);
-  --tagink: light-dark(#2a2300, #fff4c2);
-  --ok: light-dark(#1f7a4c, #58c88f);
+  --bg: #ffffff;
+  --ink: #16181a;
+  --mut: #5d6166;
+  --line: #e3e2de;
+  --card: #f6f5f1;
+  --acc: #d93a24;
+  --tag: #ffe36e;
+  --tagink: #2a2300;
+  --ok: #1f7a4c;
+  --lo-bg: #dcf3e4;
+  --lo-bd: #9fd6b3;
+  --hi-bg: #fbe1de;
+  --hi-bd: #efb1aa;
+  --on-bg: #ffe98a;
+  --on-bd: #b38f00;
+  --lo-bar: #3aa565;
+  --hi-bar: #d9534a;
+}
+/* dark colours are plain overrides instead of the light-dark() function: that needs Chrome 123+, and older
+   Samsung Internet (e.g. on a Galaxy A34) dropped every colour that used it */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141412;
+    --ink: #f1efe9;
+    --mut: #a6a39b;
+    --line: #2f2e2a;
+    --card: #1d1c19;
+    --acc: #ff6b52;
+    --tag: #5a4a00;
+    --tagink: #fff4c2;
+    --ok: #58c88f;
+    --lo-bg: #173a26;
+    --lo-bd: #2d6b46;
+    --hi-bg: #45201b;
+    --hi-bd: #7a3a31;
+    --on-bg: #5a4a00;
+    --on-bd: #e0c040;
+    --lo-bar: #58c88f;
+    --hi-bar: #ff8a7a;
+  }
 }
 :root[data-theme="light"] {
   color-scheme: light;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --bg: #141412;
+  --ink: #f1efe9;
+  --mut: #a6a39b;
+  --line: #2f2e2a;
+  --card: #1d1c19;
+  --acc: #ff6b52;
+  --tag: #5a4a00;
+  --tagink: #fff4c2;
+  --ok: #58c88f;
+  --lo-bg: #173a26;
+  --lo-bd: #2d6b46;
+  --hi-bg: #45201b;
+  --hi-bd: #7a3a31;
+  --on-bg: #5a4a00;
+  --on-bd: #e0c040;
+  --lo-bar: #58c88f;
+  --hi-bar: #ff8a7a;
 }
 * {
   box-sizing: border-box;
@@ -1093,18 +1141,18 @@ button.info[aria-expanded="true"] {
 }
 .pb.lo,
 .k-lo {
-  background: light-dark(#dcf3e4, #173a26);
-  border-color: light-dark(#9fd6b3, #2d6b46);
+  background: var(--lo-bg);
+  border-color: var(--lo-bd);
 }
 .pb.hi,
 .k-hi {
-  background: light-dark(#fbe1de, #45201b);
-  border-color: light-dark(#efb1aa, #7a3a31);
+  background: var(--hi-bg);
+  border-color: var(--hi-bd);
 }
 .pb.on,
 .k-on {
-  background: light-dark(#ffe98a, #5a4a00);
-  border: 2px solid light-dark(#b38f00, #e0c040);
+  background: var(--on-bg);
+  border: 2px solid var(--on-bd);
   color: var(--tagink);
 }
 .pb.on span {
@@ -1134,10 +1182,10 @@ button.info[aria-expanded="true"] {
 }
 /* the store in use is yellow; if it is also the cheapest or priciest, a green or red bar keeps that visible */
 .pb.on.lo {
-  box-shadow: inset 0 -4px 0 light-dark(#3aa565, #58c88f);
+  box-shadow: inset 0 -4px 0 var(--lo-bar);
 }
 .pb.on.hi {
-  box-shadow: inset 0 -4px 0 light-dark(#d9534a, #ff8a7a);
+  box-shadow: inset 0 -4px 0 var(--hi-bar);
 }
 .lplegend {
   text-wrap: pretty;

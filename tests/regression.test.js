@@ -566,6 +566,47 @@ test('[ui] (i) buttons open and close their help text', () => withPage({ product
   ok((await text(page, '#i-zub')).startsWith('Halal meat only comes from Zubaidah'));
 }));
 
+// a Galaxy A34 running Samsung Internet: a 384 px wide touch screen. Taps here are real touch taps, not clicks.
+const A34 = { viewport: { width: 384, height: 854 }, context: { isMobile: true, hasTouch: true, deviceScaleFactor: 2.8125,
+  userAgent: 'Mozilla/5.0 (Linux; Android 14; SAMSUNG SM-A346B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/25.0 Chrome/121.0.0.0 Mobile Safari/537.36' } };
+// the element a finger on the centre of sel would land on is sel itself (nothing on top of it)
+const tapTarget = (page, sel) => page.$eval(sel, el => { const r = el.getBoundingClientRect(); const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!hit && el.contains(hit); });
+test('[ui] phone (Galaxy A34): tapping the tabs switches views, and tapping Add or a suggestion adds to the list', () => withPage({ products: MIX }, async page => {
+  const shown = () => page.$$eval('main > section', ss => ss.filter(s => !s.classList.contains('hide')).map(s => s.id));
+  for (const v of ['shop', 'prices', 'budget', 'plan']) {
+    await page.locator('#t-' + v).scrollIntoViewIfNeeded();
+    ok(await tapTarget(page, '#t-' + v), 'tab covered: ' + v);
+    await page.tap('#t-' + v);
+    await page.waitForFunction(v => !document.querySelector('#v-' + v).classList.contains('hide'), v, { timeout: 3000 }).catch(() => {});
+    eq(await shown(), ['v-' + v], v);
+  }
+  // type part of a name, tap the suggestion, then tap Add (suggestions open must not cover Add)
+  await page.tap('#pick'); await page.keyboard.type('whole');
+  ok(await page.isVisible('#sugg li[data-i="0"]'), 'suggestion shown');
+  ok(await tapTarget(page, '#addItem'), 'Add covered while suggestions are open');
+  await page.tap('#sugg li[data-i="0"]');
+  eq(await page.inputValue('#pick'), 'Whole milk');
+  await page.fill('#pqty', '2'); await page.tap('#addItem');
+  eq((await stored(page)).list.items.map(i => [i.id, i.qty]), [['milk', 2]]);
+  // a full name typed and Add tapped straight away
+  await page.tap('#pick'); await page.keyboard.type('Basmati rice'); await page.tap('#addItem');
+  eq((await stored(page)).list.items.map(i => i.id), ['milk', 'rice']);
+  ok((await text(page, '#slist')).includes('Basmati rice'));
+}, A34));
+
+// After an update a phone can keep an old cached js/app.js next to the new index.html: the tabs and Add then did
+// nothing at all. index.html links every CSS/JS file with a hash of its contents, so a changed file is a new URL.
+test('[ui] index.html links css and js with up-to-date content stamps (run node tools/stamp.js)', async () => {
+  const { check } = require('../tools/stamp');
+  const html = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8');
+  for (const [rel, { want, found }] of Object.entries(check(html))) eq(found, [want], rel + ' stamp in index.html (run node tools/stamp.js)');
+});
+// light-dark() needs Chrome 123+; on older Samsung Internet every colour written with it was dropped
+test('[ui] no CSS that older Samsung Internet drops (light-dark())', async () => {
+  const css = require('fs').readFileSync(require('path').join(__dirname, '..', 'css', 'app.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  ok(!/light-dark\(/.test(css), 'css/app.css uses light-dark()');
+});
+
 // =====================================================================
 // [budget] monthly budget
 // =====================================================================

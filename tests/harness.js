@@ -31,7 +31,8 @@ function P(id, name, category, unit, prices) {
 // Opens the app with seeded localStorage data. Returns { page, errors }.
 async function open(data = {}, opts = {}) {
   const b = await getBrowser();
-  const ctx = await b.newContext({ viewport: opts.viewport || { width: 1280, height: 900 } });
+  // opts.context: extra browser-context options, e.g. a phone ({ isMobile, hasTouch, userAgent })
+  const ctx = await b.newContext({ viewport: opts.viewport || { width: 1280, height: 900 }, ...(opts.context || {}) });
   await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await ctx.route(ORIGIN + '/**', serve);
   // opts.starter replaces data/starter-prices.json with this object (or a status code such as 404)
