@@ -909,7 +909,8 @@ const A34S = { viewport: { width: 360, height: 800 }, context: A34.context };
 const bar = page => page.evaluate(() => {
   const b = document.querySelector('#planBar');
   if (!b || b.classList.contains('hide') || !b.offsetParent && getComputedStyle(b).position !== 'fixed' && !b.getClientRects().length) return null;
-  const t = e => e && !e.classList.contains('hide') ? e.innerText.replace(/\s+/g, ' ').trim() : '';
+  // textContent: the words as written (the label is shown in capitals by CSS only)
+  const t = e => e && !e.classList.contains('hide') ? e.textContent.replace(/\s+/g, ' ').trim() : '';
   return [t(b.querySelector('#pbOpen')), t(b.querySelector('#pbMan'))];
 });
 // the bottom sheet as { total, stores: { Store: [lines] } }, or null while closed
@@ -985,6 +986,7 @@ test('[bar] tapping the bar opens the plan as a bottom sheet by store; one tap c
     eq(await page.getAttribute('#pbOpen', 'aria-expanded'), 'false');
     // tapping outside the panel closes it too
     await page.tap('#pbOpen');
+    await page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished))); // after the slide-up
     const panel = await page.locator('#planSheet .shpanel').boundingBox();
     ok(panel.y > 80 && panel.y + panel.height <= 800 + 1, 'the panel sits at the bottom: ' + JSON.stringify(panel));
     await page.touchscreen.tap(180, 30);

@@ -893,6 +893,14 @@
       return;
     }
     const m = planSummary(o);
+    // the stores in the plan, in display order: a coloured dot each, and a stripe in their colours under the bar
+    const used = STORES.filter((s) => o.best.used.has(s.id));
+    const dots = '<span class="pbdots" aria-hidden="true">' + used.map((s) => '<i style="--sc:' + s.c + '"></i>').join("") + "</span>";
+    $("#planBar").style.setProperty(
+      "--stripe",
+      "linear-gradient(90deg," + used.map((s, k) => s.c + " " + (k * 100) / used.length + "% " + ((k + 1) * 100) / used.length + "%").join(",") + ")",
+    );
+    const bump = $("#pbOpen .pbt") && $("#pbOpen .pbt").textContent !== m.total;
     $("#pbOpen").innerHTML =
       '<span class="pbl">' +
       m.label +
@@ -900,8 +908,11 @@
       m.total +
       '</strong> <span class="pbs">· ' +
       m.stores +
-      '</span> <span class="pbgo" aria-hidden="true">View</span>' +
+      "</span>" +
+      dots +
+      ' <span class="pbgo" aria-hidden="true">View</span>' +
       (m.note ? ' <span class="pbn">' + esc(m.note) + "</span>" : "");
+    if (bump) $("#pbOpen .pbt").classList.add("bump"); // a short pulse when the total changes
     $("#pbOpen").setAttribute("aria-label", m.label + " " + m.total + ", " + m.stores + (m.note ? ", " + m.note : "") + ". Show the plan by store");
     $("#pbMan").classList.toggle("hide", !(o.manual > 0));
     $("#planBar").classList.toggle("man", o.manual > 0);

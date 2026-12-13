@@ -1209,8 +1209,19 @@ button.info[aria-expanded="true"] {
     margin: 0 -4px 14px;
     background: var(--ink);
     color: var(--bg);
-    border-radius: 0 0 12px 12px;
-    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
+    border-radius: 0 0 14px 14px;
+    box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.35);
+    overflow: hidden;
+  }
+  /* a stripe in the colours of the plan's stores, like the one on top of the header */
+  .pbar::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 4px;
+    background: var(--stripe, var(--acc));
   }
   /* inputs and buttons scrolled into view (focus, Add) land below the bar, not under it */
   html {
@@ -1220,46 +1231,108 @@ button.info[aria-expanded="true"] {
 #pbOpen {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 8px;
+  align-items: center;
+  gap: 2px 7px;
   width: 100%;
-  min-height: 52px;
-  padding: 8px 14px;
+  min-height: 56px;
+  padding: 9px 14px 12px;
   border: 0;
-  border-radius: inherit;
+  border-radius: 0;
   background: none;
   color: inherit;
   text-align: start;
   font-weight: 600;
 }
+#pbOpen:active {
+  background: rgba(127, 127, 127, 0.14);
+}
 .pbar .pbl {
-  font-size: 14px;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  opacity: 0.75;
 }
 .pbt {
   font-size: 22px;
   font-weight: 800;
   font-stretch: 115%;
   font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+.pbar .pbt {
+  color: var(--tag);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .pbar .pbt {
+    background: var(--tag);
+    color: var(--tagink);
+    padding: 0 6px;
+    border-radius: 6px;
+  }
 }
 .pbar .pbs {
   font-size: 14px;
+  opacity: 0.9;
 }
+.pbdots {
+  display: inline-flex;
+  gap: 3px;
+}
+.pbdots i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--sc);
+  box-shadow: 0 0 0 1.5px var(--ink);
+}
+/* "View" is a round chevron button; its word stays for screen readers */
 .pbar .pbgo {
   margin-inline-start: auto;
-  font-size: 13px;
-  padding: 2px 10px;
-  border: 1.5px solid currentColor;
-  border-radius: 99px;
+  position: relative;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: 50%;
+  background: var(--bg);
+  color: transparent;
+  font-size: 1px;
+  overflow: hidden;
+}
+.pbar .pbgo::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  margin: -2px 0 0 -5px;
+  border-top: 2.5px solid var(--ink);
+  border-left: 2.5px solid var(--ink);
+  transform: rotate(45deg);
 }
 .pbar .pbn {
   flex: 1 1 100%;
   font-size: 13px;
   font-weight: 600;
-  opacity: 0.85;
+  opacity: 0.8;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pbt.bump {
+    animation: bump 0.35s ease-out;
+  }
+  @keyframes bump {
+    40% {
+      transform: scale(1.08);
+    }
+  }
+  .pbar .pbt {
+    display: inline-block;
+  }
 }
 /* with manual picks, "N manual" and Reset share the second line with "+$X vs best", so the bar stays two lines tall */
 .pbar.man .pbn {
-  padding-inline-end: 150px;
+  padding-inline-end: 184px;
   min-height: 44px;
   display: flex;
   align-items: center;
@@ -1267,8 +1340,9 @@ button.info[aria-expanded="true"] {
 .pbman {
   position: absolute;
   right: 8px;
-  bottom: 6px;
+  bottom: 10px;
   display: flex;
+  pointer-events: none; /* a tap on "N manual" opens the plan like the rest of the bar; only Reset is its own button */
   align-items: center;
   gap: 8px;
   font-size: 13px;
@@ -1277,17 +1351,27 @@ button.info[aria-expanded="true"] {
 .pbman span {
   background: var(--tag);
   color: var(--tagink);
-  padding: 2px 8px;
-  border-radius: 6px;
+  padding: 3px 9px;
+  border-radius: 99px;
 }
 .pbar #pbReset {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   min-height: 40px;
   min-width: 64px;
   padding: 4px 14px;
   color: var(--bg);
-  border-color: currentColor;
+  border: 1.5px solid currentColor;
+  border-radius: 99px;
   background: none;
   font-size: 14px;
+}
+.pbar #pbReset::before {
+  content: "↺";
+  font-size: 16px;
+  line-height: 1;
 }
 /* bottom sheet */
 body.noscroll {
@@ -1317,7 +1401,7 @@ body.noscroll {
   background: var(--bg);
   color: var(--ink);
   border-radius: 16px 16px 0 0;
-  padding: 10px 16px calc(14px + env(safe-area-inset-bottom, 0px));
+  padding: 22px 16px calc(14px + env(safe-area-inset-bottom, 0px));
   box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.25);
 }
 @media (min-width: 700px) {
@@ -1389,4 +1473,44 @@ body.noscroll {
   border-radius: 6px;
   background: var(--tag);
   color: var(--tagink);
+}
+
+/* a grab handle on the sheet, and a slide up / fade in when it opens */
+.shpanel::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  width: 40px;
+  height: 4px;
+  margin-left: -20px;
+  border-radius: 99px;
+  background: var(--line);
+}
+.shstore {
+  background: var(--card);
+  border-radius: 0 10px 10px 0;
+  padding: 8px 12px;
+}
+.shstore li:first-child {
+  border-top: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sheet:not([hidden]) .shpanel {
+    animation: shup 0.22s ease-out;
+  }
+  .sheet:not([hidden]) .shbg {
+    animation: shfade 0.22s ease-out;
+  }
+  @keyframes shup {
+    from {
+      transform: translateY(40px);
+      opacity: 0.4;
+    }
+  }
+  @keyframes shfade {
+    from {
+      opacity: 0;
+    }
+  }
 }
