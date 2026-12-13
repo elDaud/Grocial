@@ -101,6 +101,8 @@ node tests/optimizer.test.js             # the store-choice rules (planStores), 
 
 It needs Node and Playwright with Chromium. Add one precise case for each new bug you fix.
 
+After changing `css/app.css`, `js/app.js` or `js/optimizer.js`, run `node tools/stamp.js`. It stamps their links in `index.html` with a hash of each file (`js/app.js?v=…`), so a phone never mixes a new page with an old cached script; the tests fail while a stamp is out of date.
+
 ## Data model
 
 - **`products/{id}`** stores `{ name, category, unit, prices, more?, updated }`.
