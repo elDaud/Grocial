@@ -13,12 +13,20 @@ Grocial is a grocery cost optimizer. It compares prices across Walmart, Wegmans,
     - After you tap a store's price for an item, that pick is fixed and the other items are re-optimized around it. The bar then reads "Your plan $15.80 · 3 stores, +$0.50 vs best ($15.30)" with a "1 manual" count and a Reset button that puts every item back on its best store. In the sheet, picked items are marked "manual".
     - The desktop layout has no bar: the plan is already beside the list.
   - A "Fewer stores or lower price?" table shows the best plan with 1, 2, 3 or 4 stores, trip costs included, which one your settings pick, and why the others were skipped.
+- **Stores** (top of the Price list tab, or "Edit stores" in the header): the store list is saved data, not code.
+  - Add a store by typing its name. It gets its own id and colour and is compared from then on.
+  - Rename, recolour, move up or down, and add an optional search link (`https://…{q}…`) used by "Look it up" in the product form.
+  - Untick **Compare** to keep a store's prices but leave it out of plans and screens.
+  - Tick **Halal meat** on every store you buy halal meat from. Meat (not fish) is bought only at those stores.
+  - **Archive** a store that has prices or budget trips (restorable, prices kept); **Delete** an empty one.
+  - With more than 5 stores, the price table shows 5 store columns plus "Other stores", and each list item shows its 4 cheapest stores plus "+N".
+  - Stores with prices for only part of your list are named under the plan total.
 - **Trip settings** (a dropdown under the shopping list): rules for when an extra store is worth the trip. Each rule has a checkbox to turn it off.
   - Minimum basket per extra store (default $25): a second or third store is used only if this much of your list is bought there.
   - Minimum savings per extra store (default $5, in 50-cent steps): a store is used only if it saves at least this much over buying those items at your other stores.
   - Trip cost per extra store (default $5), for gas and time.
   - Most stores in one trip (1 to 3, default 3).
-  - Zubaidah as a fixed stop when the list has meat (default on): no trip cost, no minimums, and it doesn't count toward the limit.
+  - The halal meat store as a free stop when the list has meat (default on): no trip cost, no minimums, and it doesn't count toward the limit. With several halal stores, the plan picks one as the free stop; a second one in the same plan counts like any other store.
   - A store that is the only one with a price for an item is always used.
 - **Units:** type a product, enter the quantity and pick a unit. The unit starts on the product's usual one and lists every size that fits:
   - eggs: boxes of 12, 14, 18 or 30, or single eggs
@@ -100,7 +108,7 @@ Each case checks exact numbers or exact state. Run it after every change:
 
 ```
 node tests/regression.test.js            # everything, about 2 minutes
-node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui] [bar]
+node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui] [bar] [stores]
 node tests/optimizer.test.js             # the store-choice rules (planStores), under a second
 ```
 
@@ -124,6 +132,9 @@ After changing `css/app.css`, `js/app.js` or `js/optimizer.js`, run `node tools/
 - **`state/budget`** stores `{ monthly, trips: [{ id, date, store, amount, note, cats? }] }`.
   - `date` is a local `YYYY-MM-DD`.
   - `cats` splits the amount by category for trips logged from the in-store checklist.
+- **`state/stores`** stores `{ stores: [{ id, name, color, on?, archived?, tags?, search?, estimate? }] }`, in display order.
+  - Missing means the starting four (Walmart, Wegmans, Zubaidah tagged `halal-meat`, Al-Aqsa), so nothing is migrated.
+  - `id` never changes, so prices, list picks and budget trips stay linked through a rename. `on: false` = not compared; `archived` = the date it was archived.
 - **`state/meta`** stores `{ seeded }`, the date the starter prices were loaded for this account, so they load only once.
 
 ## Why prices aren't pulled automatically

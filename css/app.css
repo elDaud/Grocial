@@ -739,10 +739,10 @@ nav a {
   }
 }
 
-/* header: price-tag logo, wordmark, store chips; a stripe of the four store colours on top */
+/* header: price-tag logo, wordmark, store chips; a stripe of the store colours on top (--stripe is set from the store list) */
 header.band {
   background:
-    linear-gradient(90deg, #2a64c5 0 25%, #8a4b2f 25% 50%, #1f7a4c 50% 75%, #b8770a 75%) top / 100% 6px
+    var(--stripe, linear-gradient(90deg, #2a64c5 0 25%, #8a4b2f 25% 50%, #1f7a4c 50% 75%, #b8770a 75%)) top / 100% 6px
       no-repeat,
     var(--bg);
   padding-top: clamp(22px, 3vw, 36px);
@@ -1513,4 +1513,77 @@ body.noscroll {
       opacity: 0;
     }
   }
+}
+
+/* stores panel (Price list tab) */
+.stl {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.stl li {
+  padding: 8px 0 8px 10px;
+  border-bottom: 1px solid var(--line);
+  border-inline-start: 4px solid var(--sc);
+  margin-bottom: 4px;
+}
+.stl li.off {
+  opacity: 0.65;
+}
+.strow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.strow input[type="color"] {
+  width: 34px;
+  height: 30px;
+  padding: 2px;
+  flex: none;
+}
+.strow .stn {
+  flex: 1 1 140px;
+  min-width: 0;
+  font-weight: 600;
+}
+.strow .chk {
+  margin: 0;
+  white-space: nowrap;
+}
+.stb {
+  display: flex;
+  gap: 4px;
+  margin-inline-start: auto;
+}
+.stq {
+  margin-top: 6px;
+  width: 100%;
+  font-size: 13px;
+}
+.stadd {
+  margin-top: 10px;
+  align-items: flex-end;
+}
+.dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--sc);
+  margin-inline-end: 5px;
+  vertical-align: 1px;
+}
+.storechips a {
+  color: inherit;
+}
+.pb.more strong {
+  color: var(--ink);
+}
+
+details.partial {
+  margin: 6px 0 10px;
+}
+details.partial summary {
+  cursor: pointer;
 }

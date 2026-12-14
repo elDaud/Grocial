@@ -46,6 +46,7 @@ async function open(data = {}, opts = {}) {
   // tests that aren't about store rules seed neutral rules (no minimums, no trip cost) so they check prices only;
   // pass settings: {} to get the app's real defaults ($25 basket, $5 savings, $5 trip, 3 stores)
   const seed = { products: data.products || [], list: data.list || { items: [] }, settings: data.settings || NEUTRAL };
+  if (data.stores) seed.stores = data.stores; // a saved store list: { stores: [{ id, name, color, ... }] }
   // seed once per context: a reload shows what the app saved, never the seed again
   // opts.fresh: a first visit, nothing saved in this browser
   if (!opts.fresh) await page.addInitScript(s => { if (!localStorage.getItem('__seeded')) { localStorage.setItem('gco-v1', s); localStorage.setItem('__seeded', '1'); } }, JSON.stringify(seed));

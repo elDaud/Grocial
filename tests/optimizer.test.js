@@ -112,4 +112,75 @@ test('[opt] bad or missing options fall back to the defaults', () => {
   eq(r.opts, DEFAULTS);
 });
 
+// ---------- several halal stores, many stores ----------
+const S5 = ['walmart', 'wegmans', 'zubaidah', 'alaqsa', 'halalhub'];
+const items5 = (...rows) => rows.map(r => ({ costs: Object.fromEntries(S5.map((s, i) => [s, r[i]])) }));
+
+test('[opt] two halal stores as free stops: meat goes to the cheaper one, which adds no trip and is not counted', () => {
+  // meat at Zubaidah $12 or Halal Hub $10; milk at Walmart $4
+  const its = items5([null, null, 12, null, 10], [4, 5, null, null, null]);
+  const r = planStores({ stores: S5, items: its, free: ['zubaidah', 'halalhub'], opts: { ...NONE, trip: 5, maxStores: 1 } });
+  eq([r.chosen.stores, r.chosen.counted, r.chosen.tripCost, r.chosen.score, r.relaxed], [['walmart', 'halalhub'], ['walmart'], 0, 14, null]);
+});
+
+test('[opt] only one free stop per plan: a second halal store in the same plan counts and costs a trip', () => {
+  // goat only at Zubaidah ($20), chicken only at Halal Hub ($8): both stores are needed
+  const its = items5([null, null, 20, null, null], [null, null, null, null, 8], [4, null, null, null, null]);
+  const r = planStores({ stores: S5, items: its, free: ['zubaidah', 'halalhub'], opts: { ...NONE, trip: 5, maxStores: 3 } });
+  eq([r.chosen.stores, r.chosen.counted.length, r.chosen.tripCost, r.chosen.score], [['walmart', 'zubaidah', 'halalhub'], 2, 5, 37]);
+});
+
+// a small seeded random number generator, so the many-store cases are the same on every run
+const rng = (seed) => () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+// reference answer by brute force over every set: no minimums, trip cost per extra store, store limit
+function brute(stores, its, trip, maxStores) {
+  let best = null;
+  for (let m = 1; m < 1 << stores.length; m++) {
+    const sub = stores.filter((s, i) => (m >> i) & 1);
+    if (sub.length > maxStores) continue;
+    let total = 0, ok = true;
+    const used = new Set();
+    for (const it of its) {
+      let b = null;
+      for (const s of sub) if (it.costs[s] != null && (b == null || it.costs[s] < it.costs[b] - 1e-9)) b = s;
+      if (b == null) { ok = false; break; }
+      total += it.costs[b]; used.add(b);
+    }
+    if (!ok || used.size < sub.length) continue;
+    const score = Math.round((total + trip * (sub.length - 1)) * 100) / 100;
+    if (!best || score < best.score - 1e-9 || (Math.abs(score - best.score) < 1e-9 && sub.length < best.stores.length)) best = { stores: sub, score };
+  }
+  return best;
+}
+
+test('[opt] 16 stores: only sets within the store limit (plus one) are tried, and the answer matches a full search', () => {
+  const r0 = rng(7);
+  const st = Array.from({ length: 16 }, (_, i) => 's' + i);
+  const its = Array.from({ length: 25 }, () => ({ costs: Object.fromEntries(st.map(s => [s, r0() < 0.7 ? Math.round((2 + r0() * 8) * 100) / 100 : null])) }));
+  const t = Date.now();
+  const r = planStores({ stores: st, items: its, opts: { ...NONE, trip: 1.5, maxStores: 3 } });
+  const ms = Date.now() - t;
+  const ref = brute(st, its, 1.5, 3);
+  eq([r.chosen.stores, r.chosen.score, r.approx], [ref.stores, ref.score, false]);
+  ok(r.tried === 2516 && ms < 1000, 'tried ' + r.tried + ' sets in ' + ms + ' ms'); // 16 + 120 + 560 + 1820 sets of 1 to 4 stores, not 65,535
+});
+
+test('[opt] 40 stores stay quick; stores with no price for the list are not searched', () => {
+  const r0 = rng(11);
+  const st = Array.from({ length: 40 }, (_, i) => 's' + i);
+  const its = Array.from({ length: 30 }, () => ({ costs: Object.fromEntries(st.map((s, i) => [s, i < 30 && r0() < 0.6 ? Math.round((2 + r0() * 8) * 100) / 100 : null])) }));
+  const t = Date.now();
+  const r = planStores({ stores: st, items: its, opts: { ...NONE, trip: 2, maxStores: 3 } });
+  ok(r.chosen && r.tried <= 30000 && Date.now() - t < 3000, r.tried + ' sets, ' + (Date.now() - t) + ' ms');
+  ok(r.chosen.stores.every(s => +s.slice(1) < 30));
+});
+
+test('[opt] when no plan within the limit can price everything, a greedy pick covers the list and is flagged approximate', () => {
+  // 14 stores, each the only one with a price for one item
+  const st = Array.from({ length: 14 }, (_, i) => 's' + i);
+  const its = st.map((s, i) => ({ costs: { [s]: 1 + i } }));
+  const r = planStores({ stores: st, items: its, opts: { ...NONE, maxStores: 3 } });
+  eq([r.approx, r.chosen.stores.length, r.chosen.pick.every(Boolean), r.chosen.total, r.relaxed], [true, 14, true, 105, 'maxStores']);
+});
+
 run();

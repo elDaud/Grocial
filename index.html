@@ -9,7 +9,7 @@
       href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/app.css?v=42e83d7ad6" />
+    <link rel="stylesheet" href="css/app.css?v=8207e1e2b4" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -39,7 +39,7 @@
           </div>
           <div class="status" id="status">Connecting to saved data…</div>
         </div>
-        <ul class="storechips" aria-label="Stores compared">
+        <ul class="storechips" id="chips" aria-label="Stores compared">
           <li style="--sc: #2a64c5">Walmart</li>
           <li style="--sc: #8a4b2f">Wegmans</li>
           <li style="--sc: #1f7a4c">Zubaidah <span class="mut">· halal meat</span></li>
@@ -131,17 +131,18 @@
 
                 <label class="chk rule"><input type="checkbox" id="u-maxStores" checked /> Most stores in one trip: <span id="s-maxStoresV">3</span></label>
                 <input id="s-maxStores" type="range" min="1" max="3" step="1" value="3" aria-label="Most stores in one trip" />
-                <p class="sm mut">Not counting the Zubaidah meat stop.</p>
+                <p class="sm mut">Not counting the <span class="hN">Zubaidah</span> meat stop.</p>
 
                 <label class="chk"
-                  ><input type="checkbox" id="s-zubaidahFixed" checked /> Zubaidah is a fixed stop when my list has
-                  meat</label
+                  ><input type="checkbox" id="s-zubaidahFixed" checked /> <span class="hN">Zubaidah</span> is a free stop when my
+                  list has meat</label
                 >
-                <p class="sm mut">You go there for halal meat anyway. <button type="button" class="info" data-info="i-zub" aria-expanded="false" aria-controls="i-zub" aria-label="About the Zubaidah stop">i</button></p>
+                <p class="sm mut">You go there for halal meat anyway. <button type="button" class="info" data-info="i-zub" aria-expanded="false" aria-controls="i-zub" aria-label="About the halal meat stop">i</button></p>
                 <p class="sm infotext" id="i-zub" hidden>
-                  Halal meat only comes from Zubaidah, so you go anyway. It adds no trip cost, has no minimums and doesn't count
-                  toward the store limit, and anything else that's cheapest there is bought there too. Turn it off to treat
-                  Zubaidah like any other store.
+                  Halal meat only comes from <span class="hN">Zubaidah</span>, so you go anyway. It adds no trip cost, has no
+                  minimums and doesn't count toward the store limit, and anything else that's cheapest there is bought there
+                  too. With several halal stores, the plan picks the one that suits your list. Turn it off to treat halal
+                  stores like any other store. Mark halal stores in Stores on the Price list tab.
                 </p>
                 <div class="row" style="margin-top: 10px">
                   <button class="ghost nf" id="s-reset">Reset to defaults</button>
@@ -184,10 +185,10 @@
             <p class="sm mut" id="guessNote" style="margin: 6px 0 0; min-height: 20px"></p>
             <div class="links" id="look"></div>
             <div class="warn hide" id="meatNote">
-              Meat is halal-only, so it's always bought at Zubaidah. Only Zubaidah's price is used.
+              Meat is halal-only, so it's always bought at <span class="hN">Zubaidah</span>. Only halal stores' prices are used.
             </div>
             <div class="warn hide" id="fishNote">
-              Fish is halal from any store, so all four stores are compared.
+              Fish is halal from any store, so every store is compared.
             </div>
             <p class="sm mut hide" id="bagNote" style="margin: 10px 0 0">
               Sold in a bag? Enter the bag's price and weight, for example Price $4.99, Pack size 4, Unit lb.
@@ -220,6 +221,27 @@
             </details>
             </div>
           </details>
+          <details class="card addcard" id="storesBox">
+            <summary>Stores <span class="mut" id="stCount"></span></summary>
+            <div class="addbody">
+              <p class="sm mut">
+                The stores you compare, in the order they're shown. Untick Compare to keep a store's prices but leave it
+                out of plans. Tick Halal meat on every store you buy halal meat from.
+              </p>
+              <ul class="stl" id="stList"></ul>
+              <div class="row stadd">
+                <div style="flex: 2 1 200px">
+                  <label for="stNew">New store</label><input id="stNew" placeholder="e.g. Aldi" maxlength="40" />
+                </div>
+                <button class="pri nf" id="stAdd">Add store</button>
+              </div>
+              <p class="msg" id="stMsg" role="status"></p>
+              <details class="hide" id="stArch">
+                <summary>Archived stores</summary>
+                <ul class="stl" id="stArchList"></ul>
+              </details>
+            </div>
+          </details>
           <div class="row" style="margin-bottom: 6px">
             <div style="flex: 2 1 240px">
               <label for="q">Search</label><input id="q" placeholder="Search products" />
@@ -232,7 +254,7 @@
           <div class="opts" id="cats"></div>
           <p class="sm mut">
             Rates are normalized to the product's unit. The highlighted rate is the cheapest. Meat shows
-            Zubaidah only.
+            <span class="hN">Zubaidah</span> only.
           </p>
           <div class="scroll">
             <table class="stack" id="ptable">
@@ -362,7 +384,7 @@
       </div>
     </div>
 
-    <script src="js/optimizer.js?v=0e9928e191"></script>
-    <script src="js/app.js?v=488b344109"></script>
+    <script src="js/optimizer.js?v=5469c3fc31"></script>
+    <script src="js/app.js?v=d0324f7eeb"></script>
   </body>
 </html>

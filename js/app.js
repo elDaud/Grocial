@@ -13,12 +13,36 @@
 //   boot ................. load data and connect to Claude when available
 {
   // ---------- units and sizes ----------
-  const STORES = [
-    { id: "walmart", n: "Walmart", c: "#2a64c5" },
-    { id: "wegmans", n: "Wegmans", c: "#8a4b2f" },
-    { id: "zubaidah", n: "Zubaidah", c: "#1f7a4c" },
+  // the store list is saved data (state/stores), edited in the Stores panel on the Price list tab. These four are
+  // the starting list for anyone who hasn't changed it; their ids are what saved prices, lists and trips use.
+  // In memory a store is { id, n: name, c: colour, on, archived, tags, search, est }.
+  //   on: false ... kept with its prices but not compared; archived: a date, hidden everywhere but old budget trips
+  //   tags ........ "halal-meat" marks a store meat may be bought at (the halal rule)
+  //   search ...... a store search link with {q} where the product name goes
+  //   est ......... included in "Estimate with Claude"
+  const DEFAULT_STORES = [
+    { id: "walmart", n: "Walmart", c: "#2a64c5", search: "https://www.walmart.com/search?q={q}", est: true },
+    { id: "wegmans", n: "Wegmans", c: "#8a4b2f", search: "https://www.wegmans.com/shop/search?query={q}", est: true },
+    { id: "zubaidah", n: "Zubaidah", c: "#1f7a4c", tags: ["halal-meat"] },
     { id: "alaqsa", n: "Al-Aqsa", c: "#b8770a" },
   ];
+  // colours for new stores, picked in order, skipping ones already used
+  const PALETTE = ["#0b6e8a", "#7a3e9d", "#c2410c", "#4d7c0f", "#be185d", "#1d4ed8", "#a16207", "#0f766e", "#6d28d9", "#b91c1c", "#475569", "#15803d"];
+  const HALAL = "halal-meat";
+  let storeList = DEFAULT_STORES.map((s) => ({ ...s })), // every store, archived ones too, in display order
+    STORES = []; // the stores compared: active and not archived, in display order
+  const storeById = (id) => storeList.find((s) => s.id === id) || null;
+  const halalAt = (id) => !!storeById(id)?.tags?.includes(HALAL);
+  const halalStores = () => STORES.filter((s) => halalAt(s.id));
+  // "Zubaidah", "Zubaidah or Halal Hub", or "a halal store" when none is active
+  const halalNames = () => {
+    const h = halalStores().map((s) => s.n);
+    return h.length ? (h.length > 1 ? h.slice(0, -1).join(", ") + " or " + h.at(-1) : h[0]) : "a halal store";
+  };
+  function applyStores() {
+    STORES = storeList.filter((s) => s.on !== false && !s.archived);
+  }
+  applyStores();
   const CATS = ["Dairy", "Vegetables", "Fruits", "Cereals", "Meats", "Spices", "Condiments"];
   const SIZE = {
     lb: [
@@ -260,7 +284,7 @@
   const factor = (cmp, su) => (SIZE[dim(cmp)].find((x) => x[0] === su) || [0, null])[1];
   // a store can sell a product in more than one size (e.g. 2 lb and 5 lb bags): the main price plus p.more[store]
   function offers(p, sid) {
-    if (meatOnly(p) && sid !== "zubaidah") return [];
+    if (meatOnly(p) && !halalAt(sid)) return [];
     return [p.prices?.[sid], ...(Array.isArray(p.more?.[sid]) ? p.more[sid] : [])]
       .map((e) => {
         if (!e || !(+e.price > 0) || !(+e.size > 0)) return null;
@@ -304,7 +328,9 @@
   const LS = "gco-v1";
   function lsSave() {
     try {
-      localStorage.setItem(LS, JSON.stringify({ products, list, settings, saved, shop, budget }));
+      const d = { products, list, settings, saved, shop, budget };
+      if (storesSaved) d.stores = storesDoc();
+      localStorage.setItem(LS, JSON.stringify(d));
     } catch (e) {}
   }
   // keep only well-formed data so a corrupted save can't stop the app from starting
@@ -335,7 +361,7 @@
           id: i.id,
           qty: cleanQty(i.qty),
           ...(typeof i.u === "string" ? { u: i.u } : {}),
-          ...(STORES.some((s) => s.id === i.s) ? { s: i.s } : {}), // a store the shopper picked for this item
+          ...(typeof i.s === "string" && i.s ? { s: i.s } : {}), // a store the shopper picked for this item
         })),
     };
   }
@@ -348,7 +374,65 @@
       saved = cleanSaved(d.saved);
       shop = cleanShop(d.shop);
       budget = cleanBudget(d.budget);
+      setStores(d.stores);
     } catch (e) {}
+  }
+  // ---------- store list ----------
+  // saved as { stores: [{ id, name, color, on?, archived?, tags?, search?, estimate? }] }; nothing saved = the
+  // starting four, so a user who never edits stores has nothing new written and nothing to migrate
+  let storesSaved = false;
+  const okColor = (c) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c);
+  const okSearch = (u) => typeof u === "string" && /^https:\/\/[^\s]+$/.test(u) && u.includes("{q}");
+  const storeKey = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  function cleanStores(d) {
+    const out = [];
+    for (const r of Array.isArray(d?.stores) ? d.stores : []) {
+      if (!r || typeof r.id !== "string" || !/^[a-z0-9-]{1,40}$/.test(r.id) || out.some((s) => s.id === r.id)) continue;
+      const n = String(r.name ?? r.n ?? "").trim().replace(/\s+/g, " ").slice(0, 40);
+      if (!n || out.some((s) => storeKey(s.n) === storeKey(n))) continue;
+      const s = { id: r.id, n, c: okColor(r.color ?? r.c) ? (r.color ?? r.c) : "" };
+      if (r.on === false) s.on = false;
+      if (typeof r.archived === "string" && r.archived) s.archived = r.archived;
+      const tags = Array.isArray(r.tags) ? [...new Set(r.tags.filter((t) => typeof t === "string" && /^[a-z0-9-]{1,30}$/.test(t)))] : [];
+      if (tags.length) s.tags = tags;
+      if (okSearch(r.search)) s.search = r.search;
+      if (r.estimate === true || r.est === true) s.est = true;
+      out.push(s);
+    }
+    for (const s of out) if (!s.c) s.c = nextColor(out);
+    return out;
+  }
+  function nextColor(list) {
+    const used = new Set(list.map((s) => (s.c || "").toLowerCase()));
+    return PALETTE.find((c) => !used.has(c)) || PALETTE[list.length % PALETTE.length];
+  }
+  function storesDoc() {
+    return {
+      stores: storeList.map((s) => ({
+        id: s.id,
+        name: s.n,
+        color: s.c,
+        ...(s.on === false ? { on: false } : {}),
+        ...(s.archived ? { archived: s.archived } : {}),
+        ...(s.tags?.length ? { tags: s.tags } : {}),
+        ...(s.search ? { search: s.search } : {}),
+        ...(s.est ? { estimate: true } : {}),
+      })),
+    };
+  }
+  // put a saved store list in place (null or an empty list keeps the starting four)
+  function setStores(d) {
+    const c = cleanStores(d);
+    storesSaved = c.length > 0;
+    storeList = storesSaved ? c : DEFAULT_STORES.map((s) => ({ ...s }));
+    applyStores();
+  }
+  function saveStores() {
+    storesSaved = true;
+    applyStores();
+    if (db) db.doc("state/stores").set(storesDoc()).catch(err);
+    else lsSave();
+    storesChanged();
   }
   function cleanSaved(d) {
     return {
@@ -378,7 +462,7 @@
           .map((k) => [k, true]),
       ),
       paid: nums(d?.paid, 1e5),
-      off: Object.fromEntries(Object.entries(nums(d?.off, 100)).filter(([k, v]) => v > 0 && STORES.some((s) => s.id === k))),
+      off: Object.fromEntries(Object.entries(nums(d?.off, 100)).filter(([k, v]) => v > 0 && /^[a-z0-9-]{1,40}$/.test(k))),
     };
   }
   function cleanBudget(d) {
@@ -461,9 +545,16 @@
   const STORE_ALIAS = { walmart: "walmart", wegmans: "wegmans", wegman: "wegmans", zubaidah: "zubaidah", alaqsa: "alaqsa", aqsa: "alaqsa" };
   const UNIT_ALIAS = { piece: "each", pieces: "each", pc: "each", ea: "each", gallon: "gal", gallons: "gal", lbs: "lb", pound: "lb", pounds: "lb" };
   const starterId = (name) => "s-" + norm(name).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  // a store column is matched to one of your stores (not archived) by name or id, ignoring case, spaces and
+  // punctuation; the old spellings (Wegman, Aqsa) still work. A row for a store you don't have is skipped.
   function starterStore(s) {
-    const k = String(s || "").toLowerCase().replace(/[^a-z]/g, "");
-    return STORE_ALIAS[k] || STORE_ALIAS[Object.keys(STORE_ALIAS).find((a) => k.startsWith(a))] || null;
+    const k = storeKey(s);
+    if (!k) return null;
+    const live = storeList.filter((x) => !x.archived);
+    const hit = live.find((x) => storeKey(x.n) === k || storeKey(x.id) === k);
+    if (hit) return hit.id;
+    const a = STORE_ALIAS[k.replace(/[^a-z]/g, "")] || STORE_ALIAS[Object.keys(STORE_ALIAS).find((a) => k.startsWith(a))];
+    return a && live.some((x) => x.id === a) ? a : null;
   }
   function starterUnit(u) {
     const k = String(u || "").trim().replace(/^per\s+/i, "");
@@ -591,7 +682,7 @@
   const VIEWS = ["plan", "shop", "prices", "budget"];
   function route() {
     const h = location.hash.slice(1),
-      v = h === "add" ? "prices" : VIEWS.includes(h) ? h : "plan";
+      v = h === "add" || h === "stores" ? "prices" : VIEWS.includes(h) ? h : "plan";
     for (const x of VIEWS) {
       $("#v-" + x).classList.toggle("hide", v !== x);
       $("#t-" + x).classList.toggle("on", v === x);
@@ -599,6 +690,10 @@
     if (h === "trips") {
       $("#tripSettings").open = true;
       $("#tripSettings").scrollIntoView({ block: "start" });
+    }
+    if (h === "stores") {
+      $("#storesBox").open = true;
+      setTimeout(() => $("#storesBox").scrollIntoView({ block: "start" }), 30);
     }
     if (h === "add") openForm();
     if (v !== "plan") closeSugg(), closeSheet(false);
@@ -630,7 +725,7 @@
   const OPT_DEF = { ...window.GrocialOpt.DEFAULTS, zubaidahFixed: true };
   const RULES = ["minBasket", "minSave", "trip", "maxStores"];
   // a rule that is ticked off (settings.on[k] === false) has no effect: no minimum, no trip cost, no store limit
-  const RULE_OFF = { minBasket: 0, minSave: 0, trip: 0, maxStores: STORES.length };
+  const RULE_OFF = { minBasket: 0, minSave: 0, trip: 0, maxStores: 99 };
   const ruleOn = (k) => !(settings.on && settings.on[k] === false);
   function ruleValue(k) {
     const v = settings[k];
@@ -639,6 +734,7 @@
   function optSettings() {
     const o = {};
     for (const k of RULES) o[k] = ruleOn(k) ? ruleValue(k) : RULE_OFF[k];
+    if (!ruleOn("maxStores")) o.maxStores = STORES.length;
     o.on = Object.fromEntries(RULES.map((k) => [k, ruleOn(k)]));
     o.zubaidahFixed = settings.zubaidahFixed !== false;
     return o;
@@ -684,6 +780,8 @@
     const unpriced = rows.filter((r, i) => !pricedIdx.includes(i)).map((r) => r.p.name);
     const os = optSettings();
     const hasMeat = pricedIdx.some((i) => meatOnly(rows[i].p));
+    // the halal meat stop: one halal store is a fixed stop; with several, the plan picks one as the free stop
+    const halal = os.zubaidahFixed && hasMeat ? halalStores().map((s) => s.id) : [];
     // items the shopper pinned to a store (price buttons on the list) that still has a price for them
     const manual = pricedIdx.filter((i) => rows[i].it.s && lineAt[i][rows[i].it.s]).length;
     const planWith = (pins) =>
@@ -695,7 +793,8 @@
             at = pin && lineAt[i][pin] ? { [pin]: lineAt[i][pin] } : lineAt[i];
           return { costs: Object.fromEntries(Object.entries(at).map(([s, l]) => [s, l.cost])) };
         }),
-        fixed: os.zubaidahFixed && hasMeat ? ["zubaidah"] : [],
+        fixed: halal.length === 1 ? halal : [],
+        free: halal.length > 1 ? halal : [],
         opts: os,
       });
     const res = planWith(true);
@@ -716,9 +815,14 @@
       s,
       a: { total: Math.round(pricedIdx.reduce((t, i) => t + lineAt[i][s.id].cost, 0) * 100) / 100 },
     }));
-    return { rows, best, unpriced, singles, res, os, lineAt, manual, free };
+    // stores compared on only part of the list: { store, priced, of } for each active store missing a price
+    const partial = pricedIdx.length
+      ? STORES.map((s) => ({ s, priced: pricedIdx.filter((i) => lineAt[i][s.id]).length, of: pricedIdx.filter((i) => !meatOnly(rows[i].p) || halalAt(s.id)).length }))
+          .filter((x) => x.priced > 0 && x.priced < x.of)
+      : [];
+    return { rows, best, unpriced, singles, res, os, lineAt, manual, free, partial };
   }
-  const sName = (id) => (STORES.find((s) => s.id === id) || { n: id }).n;
+  const sName = (id) => (storeById(id) || { n: id }).n;
   const dollars = (n) => (Math.abs(n - Math.round(n)) < 0.005 ? "$" + Math.round(n) : money(n));
   // why a plan breaks the settings, in one short phrase
   function whyNot(p, os) {
@@ -737,7 +841,8 @@
   function tradeoffHtml(res, os) {
     if (!res.chosen) return "";
     const ch = res.chosen;
-    const fixedNote = ch.stores.length > ch.counted.length ? " (the Zubaidah meat stop adds no trip cost)" : "";
+    const stop = ch.stores.find((s) => !ch.counted.includes(s));
+    const fixedNote = stop ? " (the " + esc(sName(stop)) + " meat stop adds no trip cost)" : "";
     let h =
       '<div class="tradeoff"><h3>Fewer stores or lower price?</h3><p class="sm">Cheaper plans can be skipped if a store isn\'t worth the trip.</p><p class="sm mut">' +
       res.options
@@ -782,13 +887,14 @@
   }
   // one line on the plan listing the rules that are on
   function rulesHtml(os) {
-    const parts = [];
+    const parts = [],
+      halalStop = os.zubaidahFixed && halalStores().length > 0;
     if (os.on.minBasket) parts.push("an extra store needs " + dollars(os.minBasket) + "+ of items");
     if (os.on.minSave) parts.push("an extra store must save " + dollars(os.minSave) + "+");
     if (os.on.trip) parts.push("each extra stop counts as " + dollars(os.trip));
     if (os.on.maxStores)
-      parts.push("up to " + os.maxStores + " store" + (os.maxStores === 1 ? "" : "s") + (os.zubaidahFixed ? " plus Zubaidah for meat" : ""));
-    else if (os.zubaidahFixed) parts.push("Zubaidah is a fixed meat stop");
+      parts.push("up to " + os.maxStores + " store" + (os.maxStores === 1 ? "" : "s") + (halalStop ? " plus " + esc(halalNames()) + " for meat" : ""));
+    else if (halalStop) parts.push(halalStores().length > 1 ? esc(halalNames()) + " is a free meat stop" : esc(halalNames()) + " is a fixed meat stop");
     return (
       '<p class="sm mut rules">Settings: ' +
       (parts.length ? parts.join("; ") : "no store rules, so every item goes to its cheapest store") +
@@ -797,6 +903,7 @@
   }
   // under each list item: what it costs at every store that has a price. Green is the cheapest, red the priciest,
   // yellow the store the plan uses (the optimal one, or the one you tapped)
+  const lpOpen = new Set(); // items whose every store price is shown (with more than 5 stores)
   function renderListPrices(o) {
     let any = false;
     for (const el of document.querySelectorAll("#slist [data-lp]")) {
@@ -817,9 +924,27 @@
         lo = Math.min(...cs),
         hi = Math.max(...cs),
         spread = cs.length > 1 && hi - lo >= 0.005;
+      // up to 5 stores: a fixed column per store, so the same store lines up under every item. More: the 4
+      // cheapest (and the one the plan uses), sorted by cost, and "+N" to show the rest for this item
+      const many = STORES.length > 5,
+        open = lpOpen.has(it.id);
+      let shown = STORES.filter((s) => at[s.id]);
+      let hidden = 0;
+      if (many) {
+        shown.sort((a, b) => at[a.id].cost - at[b.id].cost);
+        if (!open && shown.length > 5) {
+          const keep = shown.slice(0, 4);
+          if (cur && !keep.some((s) => s.id === cur)) keep[3] = shown.find((s) => s.id === cur);
+          hidden = shown.length - keep.length;
+          shown = keep;
+        }
+      }
       el.innerHTML =
-        '<div class="lpb">' +
-        STORES.map((s, k) => {
+        '<div class="lpb" style="grid-template-columns:repeat(' +
+        (many ? Math.min(5, shown.length + (hidden ? 1 : 0)) : Math.max(STORES.length, 1)) +
+        ',minmax(0,1fr))">' +
+        shown.map((s) => {
+          const k = many ? -1 : STORES.indexOf(s);
           const l = at[s.id];
           if (!l) return "";
           const on = s.id === cur,
@@ -828,9 +953,9 @@
             '<button type="button" class="pb ' +
             tag +
             (on ? " on" : "") +
-            '" style="grid-column:' +
-            (k + 1) +
-            '" data-ps="' +
+            '"' +
+            (k >= 0 ? ' style="grid-column:' + (k + 1) + '"' : "") +
+            ' data-ps="' +
             s.id +
             '" data-pid="' +
             esc(it.id) +
@@ -845,6 +970,9 @@
             "</strong></button>"
           );
         }).join("") +
+        (hidden
+          ? '<button type="button" class="pb more" data-lpmore="' + esc(it.id) + '" aria-label="Show ' + hidden + " more store" + (hidden > 1 ? "s" : "") + '"><strong>+' + hidden + "</strong><span>more</span></button>"
+          : "") +
         "</div>" +
         (it.s && at[it.s]
           ? '<p class="sm mut lpnote">You picked ' +
@@ -1012,7 +1140,7 @@
     const byStore = {};
     best.lines.filter(Boolean).forEach((l) => (byStore[l.s] = byStore[l.s] || []).push(l));
     const cheapSingle = singles.slice().sort((a, b) => a.a.total - b.a.total)[0];
-    const meatMissing = rows.some(({ p }) => meatOnly(p) && rate(p, "zubaidah") == null);
+    const meatMissing = rows.some(({ p }) => meatOnly(p) && !halalStores().some((s) => rate(p, s.id) != null));
     let h =
       '<div class="total"><span class="big">' +
       money(best.total) +
@@ -1041,7 +1169,17 @@
         (unpriced.length > 1 ? "them" : "it") +
         ".</div>";
     if (meatMissing)
-      h += '<div class="warn">Meat needs a Zubaidah price, since meat is halal-only from Zubaidah.</div>';
+      h += halalStores().length
+        ? '<div class="warn">Meat needs a ' + esc(halalNames()) + " price, since meat is halal-only from " + esc(halalNames()) + ".</div>"
+        : '<div class="warn">Meat is bought only at halal stores, and none is on. Tick Halal meat on a store in <a href="#stores">Stores</a>.</div>';
+    if (o.partial.length)
+      h +=
+        '<details class="sm mut partial"><summary>' +
+        (o.partial.length === 1 ? esc(o.partial[0].s.n) + " is" : o.partial.length + " stores are") +
+        " missing some prices, so they were compared on part of your list</summary><p>" +
+        o.partial.map((x) => esc(x.s.n) + " was compared on " + x.priced + " of " + x.of + " items").join("; ") +
+        '. Add their missing prices on the <a href="#prices">Price list</a> to compare them fully.</p></details>';
+    if (res.approx) h += '<p class="sm mut">With this many stores, the plan is a close estimate rather than the exact best.</p>';
     h += tradeoffHtml(res, os) + rulesHtml(os);
     h +=
       '<div class="receipts">' +
@@ -1350,6 +1488,12 @@
     }
   });
   $("#slist").addEventListener("click", (e) => {
+    const more = e.target.closest("[data-lpmore]");
+    if (more) {
+      lpOpen.add(more.dataset.lpmore);
+      renderPlan();
+      return;
+    }
     // a price button: buy this item at that store; tapping your pick again (or "Use the best plan") goes back to the plan's choice
     const pb = e.target.closest("[data-ps],[data-auto]");
     if (pb) {
@@ -1383,6 +1527,8 @@
   const SLIDERS = RULES;
   const showRule = (k, v) => (k === "maxStores" ? String(v) : k === "minSave" ? money(v) : dollars(v));
   function renderSettings() {
+    // the store limit goes up to one less than the stores compared (at least 3, at most 6)
+    $("#s-maxStores").max = Math.min(6, Math.max(3, STORES.length - 1));
     for (const k of SLIDERS) {
       const v = ruleValue(k),
         on = ruleOn(k);
@@ -1433,6 +1579,7 @@
   };
   function buildStoreForms() {
     const u = dim($("#funit").value);
+    $("#fstore").innerHTML = STORES.map((s) => '<option value="' + s.id + '">' + esc(s.n) + "</option>").join("");
     $("#sforms").innerHTML = STORES.map(
       (s) =>
         '<div class="sbox" id="sb-' +
@@ -1456,7 +1603,7 @@
         '</select></div></div><input class="vlab" id="vl-' +
         s.id +
         '" placeholder="Variety (optional), e.g. Honeycrisp" aria-label="Variety at ' +
-        s.n +
+        esc(s.n) +
         '"><div id="mo-' +
         s.id +
         '"></div><button type="button" class="linkb" data-more="' +
@@ -1469,11 +1616,11 @@
     updRates();
   }
   // the form shows one store at a time, picked in the Store dropdown, so it stays short on a phone
-  let fStore = STORES[0].id,
+  let fStore = STORES[0]?.id,
     fromList = false; // the form was opened by typing a new product in the shopping list: saving adds it there
-  $("#fstore").innerHTML = STORES.map((s) => '<option value="' + s.id + '">' + s.n + "</option>").join("");
   function showStore(sid) {
     if (sid) fStore = sid;
+    if (!STORES.some((s) => s.id === fStore)) fStore = STORES[0]?.id;
     $("#fstore").value = fStore;
     STORES.forEach((s) => $("#sb-" + s.id)?.classList.toggle("cur", s.id === fStore));
   }
@@ -1549,7 +1696,7 @@
     $("#fishNote").classList.toggle("hide", !(p.category === "Meats" && !meat));
     STORES.forEach((s) => {
       const r = rate(p, s.id),
-        off = meat && s.id !== "zubaidah";
+        off = meat && !halalAt(s.id);
       $("#sb-" + s.id).classList.toggle("off", off);
       for (const k of ["pr-", "sz-", "su-", "vl-"]) $("#" + k + s.id).disabled = off;
       $("#sb-" + s.id)
@@ -1578,12 +1725,12 @@
                   "</div>",
               )
               .join("")
-          : meat && s.id !== "zubaidah"
+          : meat && !halalAt(s.id)
             ? '<span class="mut">Not used (halal)</span>'
             : '<span class="mut">No price</span>';
     });
     // flag a rate that's probably a unit mistake: egg boxes priced per single egg, or 4x+ another store
-    const rs = STORES.map((s) => (meat && s.id !== "zubaidah" ? null : rate(p, s.id)));
+    const rs = STORES.map((s) => (meat && !halalAt(s.id) ? null : rate(p, s.id)));
     const lo = Math.min(...rs.filter((r) => r > 0));
     const warned = new Set();
     STORES.forEach((s, i) => {
@@ -1599,11 +1746,11 @@
         $("#rt-" + s.id).insertAdjacentHTML("beforeend", '<div class="warn">' + esc(w) + "</div>");
       }
     });
-    if (meat && fStore !== "zubaidah") showStore("zubaidah");
+    if (meat && !halalAt(fStore) && halalStores().length) showStore(halalStores()[0].id);
     const per = "/" + (UL[p.unit] || "piece");
     [...$("#fstore").options].forEach((o, i) => {
       const s = STORES[i],
-        off = meat && s.id !== "zubaidah";
+        off = meat && !halalAt(s.id);
       o.disabled = off;
       o.textContent =
         s.n + (off ? " (not used: halal)" : rs[i] != null ? " · " + rmoney(rs[i]) + per + (warned.has(s.id) ? " ⚠" : "") : "");
@@ -1637,12 +1784,12 @@
       return;
     }
     const q = encodeURIComponent(n);
-    $("#look").innerHTML =
-      '<span class="mut">Look it up:</span><a href="https://www.walmart.com/search?q=' +
-      q +
-      '" target="_blank" rel="noopener">Walmart search</a><a href="https://www.wegmans.com/shop/search?query=' +
-      q +
-      '" target="_blank" rel="noopener">Wegmans search</a>';
+    // each store with a search link in the Stores panel opens its own search page; nothing is scraped
+    const links = STORES.filter((s) => s.search);
+    $("#look").innerHTML = links.length
+      ? '<span class="mut">Look it up:</span>' +
+        links.map((s) => '<a href="' + esc(s.search.replace("{q}", q)) + '" target="_blank" rel="noopener">' + esc(s.n) + " search</a>").join("")
+      : "";
   }
   let curDim = "lb",
     touched = { c: false, u: false },
@@ -1779,7 +1926,7 @@
     $("#funit").value = "lb";
     curDim = "lb";
     curCmp = "lb";
-    fStore = STORES[0].id;
+    fStore = STORES[0]?.id;
     buildStoreForms();
     updLook();
     $("#formTitle").textContent = "Add a product to the price list";
@@ -1827,7 +1974,7 @@
       ...Object.entries(f.more || {}).flatMap(([s, a]) => a.map((e) => [s, e])),
     ].find(([s, e]) => !(e.price > 0) || !(e.size > 0));
     if (bad) {
-      m.textContent = STORES.find((s) => s.id === bad[0]).n + ": price and size must be above 0.";
+      m.textContent = sName(bad[0]) + ": price and size must be above 0.";
       showStore(bad[0]);
       return;
     }
@@ -1841,6 +1988,13 @@
       return;
     }
     const id = editId || "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    // the form shows only the stores you compare: keep the prices this product has at your other stores
+    const old = editId && products.find((p) => p.id === editId);
+    if (old) {
+      const inForm = (sid) => STORES.some((s) => s.id === sid);
+      for (const [sid, e] of Object.entries(old.prices || {})) if (!inForm(sid)) f.prices[sid] = e;
+      for (const [sid, a] of Object.entries(old.more || {})) if (!inForm(sid)) (f.more = f.more || {})[sid] = a;
+    }
     $("#save").disabled = true;
     try {
       await putProduct({ id, ...f, updated: new Date().toISOString().slice(0, 10) });
@@ -1902,7 +2056,7 @@
         { modelTier: "quick" },
       );
       let n = 0;
-      for (const s of ["walmart", "wegmans"]) {
+      for (const s of ["walmart", "wegmans"].filter((id) => STORES.some((x) => x.id === id))) {
         const e = r && r[s];
         if (e && +e.price > 0) {
           $("#pr-" + s).value = (+e.price).toFixed(2);
@@ -1967,11 +2121,24 @@
     $("#emptyPrices").classList.toggle("hide", products.length > 0);
     clearTimeout(delT);
     pendingDel = null;
+    // a column for each of your first 5 stores; with more, one "Other stores" column shows the best of the rest
+    const cols = STORES.length > 6 ? STORES.slice(0, 5) : STORES,
+      rest = STORES.slice(cols.length);
+    $("#ptable thead").innerHTML =
+      "<tr><th>Product</th><th>Unit</th>" +
+      cols.map((s) => '<th class="num"><span class="dot" style="--sc:' + s.c + '"></span>' + esc(s.n) + "</th>").join("") +
+      (rest.length ? '<th class="num">Other stores</th>' : "") +
+      "<th></th></tr>";
     $("#ptable tbody").innerHTML =
       rows
         .map((p) => {
           const rs = STORES.map((s) => rate(p, s.id));
           const min = Math.min(...rs.filter((r) => r != null));
+          let other = null;
+          rest.forEach((s) => {
+            const r = rs[STORES.indexOf(s)];
+            if (r != null && (!other || r < other.r)) other = { r, s };
+          });
           return (
             "<tr><td><strong>" +
             esc(p.name) +
@@ -1982,14 +2149,14 @@
             "</td><td>per " +
             ul(p.unit) +
             "</td>" +
-            STORES.map((s, i) => {
+            cols.map((s, i) => {
               const r = rs[i],
                 bo = bestOffer(p, s.id),
                 e = bo?.e,
                 n = offers(p, s.id).length;
               if (r == null)
                 return (
-                  '<td class="num mut">' + (meatOnly(p) && s.id !== "zubaidah" ? "halal: n/a" : "–") + "</td>"
+                  '<td class="num mut">' + (meatOnly(p) && !halalAt(s.id) ? "halal: n/a" : "–") + "</td>"
                 );
               return (
                 '<td class="num"><span class="' +
@@ -2008,6 +2175,11 @@
                 "</span></td>"
               );
             }).join("") +
+            (rest.length
+              ? other
+                ? '<td class="num"><span class="' + (other.r === min ? "best" : "") + '">' + rmoney(other.r) + '</span><span class="src">' + esc(other.s.n) + "</span></td>"
+                : '<td class="num mut">–</td>'
+              : "") +
             '<td class="num" style="white-space:nowrap"><button class="x" data-add="' +
             esc(p.id) +
             '" title="Add to list">+ List</button> <button class="x" data-ed="' +
@@ -2019,7 +2191,7 @@
         })
         .join("") ||
       (products.length
-        ? '<tr><td colspan="7" class="mut">No products match ' +
+        ? '<tr><td colspan="' + (cols.length + (rest.length ? 4 : 3)) + '" class="mut">No products match ' +
           (q ? '"' + esc($("#q").value.trim()) + '"' : "") +
           (q && catF !== "All" ? " in " : "") +
           (catF !== "All" ? esc(catF) : "") +
@@ -2079,8 +2251,8 @@
     );
   }
   const plural = (n, w) => n + " " + w + (n === 1 ? "" : "s");
-  const storeName = (id) => STORES.find((s) => s.id === id)?.n || "Other store";
-  const storeColor = (id) => STORES.find((s) => s.id === id)?.c || "var(--mut)";
+  const storeName = (id) => storeById(id)?.n || "Other store";
+  const storeColor = (id) => storeById(id)?.c || "var(--mut)";
 
   // ---------- saved lists ----------
   function renderSaved() {
@@ -2600,9 +2772,14 @@
       )
       .join("");
   }
-  $("#tStore").innerHTML =
-    STORES.map((s) => '<option value="' + s.id + '">' + s.n + "</option>").join("") +
-    '<option value="other">Other store</option>';
+  function buildTripStores() {
+    const v = $("#tStore").value;
+    $("#tStore").innerHTML =
+      STORES.map((s) => '<option value="' + s.id + '">' + esc(s.n) + "</option>").join("") +
+      '<option value="other">Other store</option>';
+    if (v && [...$("#tStore").options].some((o) => o.value === v)) $("#tStore").value = v;
+  }
+  buildTripStores();
   $("#tDate").value = today();
   $("#bPrev").onclick = () => ((bMonth = shiftMonth(bMonth || today().slice(0, 7), -1)), renderBudget());
   $("#bNext").onclick = () => ((bMonth = shiftMonth(bMonth || today().slice(0, 7), 1)), renderBudget());
@@ -2657,6 +2834,10 @@
       '<tr class="tedit"><td colspan="4"><div class="ped"><div class="row"><div><label for="te-date">Date</label><input id="te-date" type="date" value="' +
       esc(t.date) +
       '"></div><div><label for="te-store">Store</label><select id="te-store">' +
+      // a trip at a store that's off or archived keeps its store
+      (STORES.some((s) => s.id === t.store) || t.store === "other" || !storeById(t.store)
+        ? ""
+        : '<option value="' + esc(t.store) + '">' + esc(storeName(t.store)) + "</option>") +
       $("#tStore").innerHTML.replace('value="' + t.store + '"', 'value="' + t.store + '" selected') +
       '</select></div><div style="flex:2 1 160px"><label for="te-note">Note</label><input id="te-note" value="' +
       esc(t.note) +
@@ -2726,7 +2907,226 @@
     renderBudget();
   });
 
+
+  // ---------- stores panel ----------
+  // the store list on the Price list tab: add, rename, recolour, reorder, Compare on/off, Halal meat, search link,
+  // archive (a store with prices or budget trips) or delete (an empty one). Every change is saved at once.
+  const pricesAt = (id) => products.filter((p) => p.prices?.[id] || p.more?.[id]?.length).length;
+  const tripsAt = (id) => budget.trips.filter((t) => t.store === id).length;
+  function stMsg(t) {
+    $("#stMsg").textContent = t;
+  }
+  function renderStores() {
+    const live = storeList.filter((s) => !s.archived),
+      arch = storeList.filter((s) => s.archived);
+    $("#stCount").textContent = "· " + STORES.length + " compared" + (live.length > STORES.length ? ", " + (live.length - STORES.length) + " off" : "");
+    // don't redraw under the cursor while a name or link is being typed
+    const a = document.activeElement;
+    if (a && $("#stList").contains(a) && (a.matches(".stn,.stq"))) return;
+    $("#stList").innerHTML = live
+      .map((s, i) => {
+        const n = pricesAt(s.id),
+          nm = esc(s.n);
+        return (
+          '<li data-st="' + s.id + '" style="--sc:' + s.c + '"' + (s.on === false ? ' class="off"' : "") + '><div class="strow">' +
+          '<input type="color" value="' + s.c + '" data-sc aria-label="Colour for ' + nm + '">' +
+          '<input class="stn" value="' + nm + '" maxlength="40" data-sn aria-label="Name of ' + nm + '">' +
+          '<label class="chk"><input type="checkbox" data-son' + (s.on !== false ? " checked" : "") + "> Compare</label>" +
+          '<label class="chk"><input type="checkbox" data-sh' + (s.tags?.includes(HALAL) ? " checked" : "") + "> Halal meat</label>" +
+          '<span class="sm mut nowrap">' + n + " price" + (n === 1 ? "" : "s") + "</span>" +
+          '<span class="stb"><button type="button" class="x" data-sup aria-label="Move ' + nm + ' up"' + (i ? "" : " disabled") + ">↑</button>" +
+          '<button type="button" class="x" data-sdn aria-label="Move ' + nm + ' down"' + (i < live.length - 1 ? "" : " disabled") + ">↓</button>" +
+          (n || tripsAt(s.id)
+            ? '<button type="button" class="x" data-sarch>Archive</button>'
+            : '<button type="button" class="x" data-sdel>Delete</button>') +
+          "</span></div>" +
+          '<input class="stq" data-sq value="' + esc(s.search || "") + '" placeholder="Search link (optional), e.g. https://www.store.com/search?q={q}" aria-label="Search link for ' + nm + '">' +
+          "</li>"
+        );
+      })
+      .join("");
+    $("#stArch").classList.toggle("hide", !arch.length);
+    $("#stArchList").innerHTML = arch
+      .map(
+        (s) =>
+          '<li data-st="' + s.id + '" style="--sc:' + s.c + '"><div class="strow"><span class="dot"></span><strong>' + esc(s.n) +
+          '</strong><span class="sm mut">archived ' + esc(s.archived) + " · " + pricesAt(s.id) + ' prices kept</span><button type="button" class="x" data-srest>Restore</button></div></li>',
+      )
+      .join("");
+  }
+  // header chips: the stores compared, halal ones marked, and a link to edit them
+  function renderChips() {
+    const w = 100 / Math.max(STORES.length, 1);
+    $("header.band").style.setProperty("--stripe", "linear-gradient(90deg," + STORES.map((s, i) => s.c + " " + i * w + "% " + (i + 1) * w + "%").join(",") + ")");
+    const max = 6,
+      shown = STORES.slice(0, max);
+    $("#chips").innerHTML =
+      shown.map((s) => '<li style="--sc:' + s.c + '">' + esc(s.n) + (halalAt(s.id) ? ' <span class="mut">· halal meat</span>' : "") + "</li>").join("") +
+      (STORES.length > max ? '<li class="mut">+' + (STORES.length - max) + " more</li>" : "") +
+      (halalStores().length ? '<li class="mut">Fish from any store</li>' : "") +
+      '<li class="mut"><a href="#stores">Edit stores</a></li>';
+  }
+  function renderHalalText() {
+    for (const e of document.querySelectorAll(".hN")) e.textContent = halalNames();
+  }
+  // a store id made from its name: "Al-Aqsa" -> "al-aqsa", unique among every store (archived ones too)
+  function newStoreId(name) {
+    const base = String(name).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32) || "store";
+    let id = base,
+      k = 2;
+    while (storeById(id)) id = base + "-" + k++;
+    return id;
+  }
+  // a name problem, or "" when the name can be used
+  function nameProblem(name, id) {
+    if (!name) return "Give the store a name.";
+    if (name.length > 40) return "Keep the name to 40 characters.";
+    const dup = storeList.find((s) => s.id !== id && storeKey(s.n) === storeKey(name));
+    return dup ? "You already have a store called " + dup.n + (dup.archived ? " (archived: restore it instead)" : "") + "." : "";
+  }
+  $("#stAdd").onclick = () => {
+    const n = $("#stNew").value.trim().replace(/\s+/g, " ");
+    const bad = nameProblem(n);
+    if (bad) return stMsg(bad);
+    const s = { id: newStoreId(n), n, c: nextColor(storeList) };
+    storeList.push(s);
+    $("#stNew").value = "";
+    stMsg("Added " + n + ". Add its prices on any product (Edit), and it's compared from now on.");
+    saveStores();
+  };
+  $("#stNew").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") $("#stAdd").click();
+  });
+  function storeOf(el) {
+    return storeById(el.closest("[data-st]")?.dataset.st);
+  }
+  $("#stList").addEventListener("change", (e) => {
+    const t = e.target,
+      s = storeOf(t);
+    if (!s) return;
+    if (t.matches("[data-sn]")) {
+      const n = t.value.trim().replace(/\s+/g, " ");
+      const bad = nameProblem(n, s.id);
+      if (bad) {
+        t.value = s.n;
+        return stMsg(bad);
+      }
+      if (n === s.n) return;
+      stMsg("Renamed " + s.n + " to " + n + ".");
+      s.n = n;
+    } else if (t.matches("[data-sc]")) {
+      if (!okColor(t.value)) return;
+      s.c = t.value;
+    } else if (t.matches("[data-son]")) {
+      if (!t.checked && STORES.length <= 1) {
+        t.checked = true;
+        return stMsg("Keep at least one store to compare.");
+      }
+      if (t.checked) delete s.on;
+      else s.on = false;
+      stMsg(t.checked ? s.n + " is compared again." : s.n + " is off: its prices are kept but it isn't compared.");
+      if (!t.checked && halalAt(s.id) && halalStores().length === 1) stMsg(s.n + " is off. Meat now has no halal store to come from.");
+    } else if (t.matches("[data-sh]")) {
+      const tags = (s.tags || []).filter((x) => x !== HALAL);
+      if (t.checked) tags.push(HALAL);
+      if (tags.length) s.tags = tags;
+      else delete s.tags;
+      stMsg(t.checked ? "Meat can now come from " + s.n + "." : s.n + " is no longer a halal meat store.");
+    } else if (t.matches("[data-sq]")) {
+      const u = t.value.trim();
+      if (u && !okSearch(u)) {
+        t.value = s.search || "";
+        return stMsg("Use a link that starts with https:// and has {q} where the product name goes.");
+      }
+      if (u) s.search = u;
+      else delete s.search;
+      stMsg(u ? "Saved the search link for " + s.n + "." : "Removed the search link for " + s.n + ".");
+    } else return;
+    saveStores();
+  });
+  $("#stList").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && e.target.matches(".stn,.stq")) e.target.blur();
+  });
+  $("#stList").addEventListener("click", (e) => {
+    const b = e.target.closest("button"),
+      s = b && storeOf(b);
+    if (!s) return;
+    const live = storeList.filter((x) => !x.archived);
+    if (b.matches("[data-sup],[data-sdn]")) {
+      const i = live.indexOf(s),
+        j = i + (b.matches("[data-sup]") ? -1 : 1);
+      if (j < 0 || j >= live.length) return;
+      // swap with the neighbour among the live stores; archived ones keep their places at the end
+      [live[i], live[j]] = [live[j], live[i]];
+      storeList = [...live, ...storeList.filter((x) => x.archived)];
+      saveStores();
+      $('#stList [data-st="' + s.id + '"] ' + (b.matches("[data-sup]") ? "[data-sup]" : "[data-sdn]"))?.focus();
+      return;
+    }
+    if (b.matches("[data-sarch],[data-sdel]")) {
+      if (s.on !== false && STORES.length <= 1) return stMsg("Keep at least one store to compare.");
+      const lastHalal = halalAt(s.id) && halalStores().length === 1 && s.on !== false;
+      if (b.matches("[data-sdel]")) {
+        storeList = storeList.filter((x) => x !== s);
+        stMsg("Deleted " + s.n + "." + (lastHalal ? " Meat now has no halal store to come from." : ""));
+      } else {
+        s.archived = today();
+        stMsg("Archived " + s.n + ". Its " + pricesAt(s.id) + " prices are kept; restore it below." + (lastHalal ? " Meat now has no halal store to come from." : ""));
+      }
+      saveStores();
+    }
+  });
+  $("#stArchList").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-srest]"),
+      s = b && storeOf(b);
+    if (!s) return;
+    delete s.archived;
+    // back at the end of the live stores
+    storeList = [...storeList.filter((x) => !x.archived && x !== s), s, ...storeList.filter((x) => x.archived)];
+    stMsg("Restored " + s.n + ".");
+    saveStores();
+  });
+  // after the store list changes (here, or from another device): rebuild what's drawn per store, keeping
+  // whatever is typed in the product form for stores that are still there
+  function storesChanged() {
+    const keep = {};
+    for (const b of document.querySelectorAll("#sforms .sbox")) {
+      const id = b.id.slice(3);
+      keep[id] = {
+        pr: $("#pr-" + id)?.value,
+        sz: $("#sz-" + id)?.value,
+        su: $("#su-" + id)?.value,
+        vl: $("#vl-" + id)?.value,
+        src: $("#pr-" + id)?.dataset.src,
+        more: [...b.querySelectorAll(".mwrap")].map((r) => ({
+          price: r.querySelector(".mpr").value,
+          size: r.querySelector(".msz").value,
+          unit: r.querySelector(".msu").value,
+          label: r.querySelector(".mlb").value,
+        })),
+      };
+    }
+    buildStoreForms();
+    for (const s of STORES) {
+      const k = keep[s.id];
+      if (!k) continue;
+      $("#pr-" + s.id).value = k.pr;
+      $("#sz-" + s.id).value = k.sz;
+      if (k.su) $("#su-" + s.id).value = k.su;
+      $("#vl-" + s.id).value = k.vl;
+      if (k.src) $("#pr-" + s.id).dataset.src = k.src;
+      k.more.forEach((e) => addMoreRow(s.id, e));
+    }
+    updRates();
+    updLook();
+    buildTripStores();
+    renderAll();
+  }
+
   function renderAll() {
+    renderChips();
+    renderHalalText();
+    renderStores();
     renderList();
     renderPlan();
     renderCats();
@@ -2740,8 +3140,9 @@
 
   // ---------- boot ----------
   route();
-  buildStoreForms();
   lsLoad();
+  buildStoreForms();
+  buildTripStores();
   renderAll();
   seedLocal();
   (async () => {
@@ -2813,6 +3214,14 @@
       () => {},
     );
     watch("saved", cleanSaved, (v) => (saved = v));
+    db.doc("state/stores").onSnapshot(
+      (s) => {
+        if (s.metadata.hasPendingWrites) return;
+        setStores(s.exists ? s.data() : null);
+        storesChanged();
+      },
+      () => {},
+    );
     watch("shop", cleanShop, (v) => (shop = v));
     watch("budget", cleanBudget, (v) => (budget = v));
     db.doc("state/settings").onSnapshot(
