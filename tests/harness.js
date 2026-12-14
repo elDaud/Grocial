@@ -47,9 +47,11 @@ async function open(data = {}, opts = {}) {
   // pass settings: {} to get the app's real defaults ($25 basket, $5 savings, $5 trip, 3 stores)
   const seed = { products: data.products || [], list: data.list || { items: [] }, settings: data.settings || NEUTRAL };
   if (data.stores) seed.stores = data.stores; // a saved store list: { stores: [{ id, name, color, ... }] }
+  // opts.raw: seed this saved-data object exactly as given (e.g. a file saved by an older version)
+  const seedText = JSON.stringify(opts.raw || seed);
   // seed once per context: a reload shows what the app saved, never the seed again
   // opts.fresh: a first visit, nothing saved in this browser
-  if (!opts.fresh) await page.addInitScript(s => { if (!localStorage.getItem('__seeded')) { localStorage.setItem('gco-v1', s); localStorage.setItem('__seeded', '1'); } }, JSON.stringify(seed));
+  if (!opts.fresh) await page.addInitScript(s => { if (!localStorage.getItem('__seeded')) { localStorage.setItem('gco-v1', s); localStorage.setItem('__seeded', '1'); } }, seedText);
   await page.goto(APP + (opts.hash || ''));
   await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'), null, { timeout: 8000 });
   return { page, errors, ctx };

@@ -1,0 +1,27 @@
+{
+  "products": [
+    { "id": "p-milk", "name": "Whole milk", "category": "Dairy", "unit": "gal", "updated": "2026-12-01",
+      "prices": { "walmart": { "price": 3.48, "size": 1, "unit": "gal", "src": "manual", "at": "2026-12-01" },
+                  "wegmans": { "price": 2.19, "size": 0.5, "unit": "half gal", "src": "manual", "at": "2026-12-01" },
+                  "alaqsa": { "price": 3.99, "size": 1, "unit": "gal", "src": "manual", "at": "2026-12-01" } } },
+    { "id": "p-rice", "name": "Basmati rice", "category": "Cereals", "unit": "lb", "updated": "2026-12-02",
+      "prices": { "walmart": { "price": 12.98, "size": 10, "unit": "lb", "src": "manual", "at": "2026-12-02" },
+                  "zubaidah": { "price": 11.99, "size": 10, "unit": "lb", "src": "manual", "at": "2026-12-02" },
+                  "alaqsa": { "price": 1.5, "size": 1, "unit": "lb", "src": "manual", "at": "2026-12-02" } },
+      "more": { "alaqsa": [{ "price": 10.99, "size": 10, "unit": "lb", "src": "manual", "at": "2026-12-02" }] } },
+    { "id": "p-chicken", "name": "Chicken thighs", "category": "Meats", "unit": "lb", "updated": "2026-12-03",
+      "prices": { "walmart": { "price": 1.98, "size": 1, "unit": "lb", "src": "manual", "at": "2026-12-03" },
+                  "zubaidah": { "price": 3.49, "size": 1, "unit": "lb", "src": "manual", "at": "2026-12-03" } } },
+    { "id": "p-apple", "name": "Apples", "category": "Fruits", "unit": "lb", "updated": "2026-12-03",
+      "prices": { "wegmans": { "price": 1.99, "size": 1, "unit": "lb", "src": "manual", "at": "2026-12-03", "label": "Honeycrisp" },
+                  "walmart": { "price": 1.49, "size": 1, "unit": "lb", "src": "manual", "at": "2026-12-03", "label": "Gala" } } }
+  ],
+  "list": { "items": [ { "id": "p-milk", "qty": 2 }, { "id": "p-rice", "qty": 1, "u": "bag:10" }, { "id": "p-chicken", "qty": 3 }, { "id": "p-apple", "qty": 2, "s": "wegmans" } ] },
+  "settings": { "minBasket": 0, "minSave": 0, "trip": 0, "maxStores": 3, "zubaidahFixed": true },
+  "saved": { "lists": [ { "id": "l-week", "name": "Weekly", "items": [ { "id": "p-milk", "qty": 1 }, { "id": "p-chicken", "qty": 2 } ], "at": "2026-12-05" } ] },
+  "shop": { "checked": { "p-milk": true }, "paid": { "p-milk": 6.5 }, "off": { "alaqsa": 10 } },
+  "budget": { "monthly": 400, "trips": [
+    { "id": "t-1", "date": "2026-12-06", "store": "zubaidah", "amount": 42.1, "note": "meat run" },
+    { "id": "t-2", "date": "2026-12-07", "store": "walmart", "amount": 18.25, "note": "",
+      "items": [ { "n": "Whole milk", "c": "Dairy", "a": 6.96 } ] } ] }
+}

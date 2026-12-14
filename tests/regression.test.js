@@ -1147,4 +1147,45 @@ test('[stores] starter prices: a row for a store you added is loaded; a row for 
   } finally { await ctx.close(); }
 });
 
+// Saved data written by the version before stores became data (main at #11): no stores field, no version field.
+// It must load as-is: same store ids, prices, lists, trips and ticks, Zubaidah still the halal meat store, and
+// nothing rewritten until the user edits stores.
+const OLD_SAVE = require('./fixtures/main-saved-data.json');
+test('[stores] saved data from before store editing loads unchanged and keeps the halal rule', () => withPage({}, async page => {
+  const s0 = await stored(page);
+  eq(s0, OLD_SAVE, 'loading writes nothing new');
+  eq('stores' in s0, false);
+  // same plan as the old version: chicken is cheaper at Walmart but goes to Zubaidah
+  const p = await plan(page);
+  ok(p.startsWith('$32.40'), p.slice(0, 80));
+  ok(p.includes('Zubaidah (meat stop)'), p.slice(0, 300));
+  const lines = await receipts(page);
+  eq(lines.stores.Zubaidah, ['3 lb @ $3.49 = $10.47'], 'chicken at Zubaidah, not Walmart at $1.98');
+  eq(lines.stores['Al-Aqsa'], ['1 bag of 10 lb @ $10.99 = $10.99'], 'the extra size and the bag unit survive');
+  ok((await page.textContent('header')).includes('halal meat'), 'header marks Zubaidah halal');
+  // Reset to starter prices: merged by name, ids kept, stores still not written
+  await prices(page);
+  await page.click('#starterReset'); await page.click('#starterReset');
+  await page.waitForFunction(() => document.querySelector('#starterMsg').textContent.startsWith('Restored'));
+  let s = await stored(page);
+  eq('stores' in s, false, 'reset does not touch stores');
+  eq(s.products.map(p => p.id), ['p-milk', 'p-rice', 'p-chicken', 'p-apple', 's-eggs', 's-oranges', 's-lamb-chops']);
+  eq([s.list, s.saved, s.shop, s.budget], [OLD_SAVE.list, OLD_SAVE.saved, OLD_SAVE.shop, OLD_SAVE.budget]);
+  // the first store edit writes the store list: the four ids kept, Zubaidah tagged halal-meat, data untouched
+  await page.goto(page.url().split('#')[0] + '#stores');
+  await page.fill(storeRow(page, 'alaqsa') + ' [data-sn]', 'Al-Aqsa Supermarket'); await page.press(storeRow(page, 'alaqsa') + ' [data-sn]', 'Enter');
+  s = await stored(page);
+  eq(s.stores.stores.map(x => x.id + ':' + (x.tags || []).join(',')), ['walmart:', 'wegmans:', 'zubaidah:halal-meat', 'alaqsa:']);
+  eq([s.list, s.saved, s.shop, s.budget], [OLD_SAVE.list, OLD_SAVE.saved, OLD_SAVE.shop, OLD_SAVE.budget]);
+  eq(s.products.find(p => p.id === 'p-rice').prices, OLD_SAVE.products[1].prices);
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
+  ok((await plan(page)).includes('Zubaidah (meat stop)'), 'halal rule after reload');
+}, { raw: OLD_SAVE, starter: STARTER }));
+
+test('[stores] a broken stores field falls back to the four starting stores', () => withPage({}, async page => {
+  eq(await page.$$eval('#fstore option', o => o.map(x => x.value)), ['walmart', 'wegmans', 'zubaidah', 'alaqsa']);
+  ok((await plan(page)).includes('Zubaidah (meat stop)'));
+}, { raw: { ...OLD_SAVE, stores: { stores: [{ id: 'Bad Id!', name: '' }, null, 'x'] } } }));
+
 run();
