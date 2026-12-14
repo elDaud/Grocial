@@ -1015,4 +1015,136 @@ test('[bar] tapping the bar opens the plan as a bottom sheet by store; one tap c
     eq(await bar(page), ['Your plan $10.20 · 3 stores View +$0.50 vs best ($9.70)', '1 manual Reset']);
   }, A34S));
 
+// =====================================================================
+// [stores] the store list as saved data: add, rename, Compare on/off, halal tag, archive, many stores
+// =====================================================================
+const chips = page => page.$$eval('#chips li', ls => ls.map(l => l.textContent.trim()));
+const storeRow = (page, id) => '#stList [data-st="' + id + '"]';
+const ST = (id, name, color, x = {}) => ({ id, name, color, ...x });
+const FOUR = [ST('walmart', 'Walmart', '#2a64c5'), ST('wegmans', 'Wegmans', '#8a4b2f'), ST('zubaidah', 'Zubaidah', '#1f7a4c', { tags: ['halal-meat'] }), ST('alaqsa', 'Al-Aqsa', '#b8770a')];
+
+test('[stores] nothing saved: the four starting stores, nothing new written, and the header links to Edit stores', () => withPage(
+  { products: [P('m', 'Milk', 'Dairy', 'gal', { walmart: [3, 1, 'gal'] })] }, async page => {
+    eq(await chips(page), ['Walmart', 'Wegmans', 'Zubaidah · halal meat', 'Al-Aqsa', 'Fish from any store', 'Edit stores']);
+    eq('stores' in (await stored(page)), false, 'no store list is written until one is changed');
+    await page.click('#chips a[href="#stores"]');
+    await page.waitForFunction(() => !document.querySelector('#v-prices').classList.contains('hide'));
+    eq([await page.isVisible('#v-prices'), await page.evaluate(() => document.querySelector('#storesBox').open)], [true, true]);
+    eq(await page.$$eval('#stList [data-st]', ls => ls.map(l => l.dataset.st)), ['walmart', 'wegmans', 'zubaidah', 'alaqsa']);
+    ok((await text(page, '#stCount')).includes('4 compared'));
+  }));
+
+test('[stores] add Aldi by name: saved with a new id and colour, in the product form, and the plan uses its prices', () => withPage(
+  { products: [P('m', 'Milk', 'Dairy', 'gal', { walmart: [3.5, 1, 'gal'], wegmans: [4, 1, 'gal'] })], list: { items: [{ id: 'm', qty: 1 }] } }, async page => {
+    await page.goto(page.url().split('#')[0] + '#stores');
+    await page.fill('#stNew', 'Aldi'); await page.click('#stAdd');
+    const s = (await stored(page)).stores.stores;
+    eq(s.map(x => x.id), ['walmart', 'wegmans', 'zubaidah', 'alaqsa', 'aldi']);
+    eq([s[4].name, /^#[0-9a-f]{6}$/.test(s[4].color), s[0].search], ['Aldi', true, 'https://www.walmart.com/search?q={q}']);
+    ok((await text(page, '#stMsg')).startsWith('Added Aldi.'));
+    ok((await chips(page)).includes('Aldi'));
+    // a price at Aldi through the product form
+    await page.click('#ptable [data-ed="m"]');
+    await st(page, 'aldi'); await page.fill('#pr-aldi', '2.89'); await page.click('#save');
+    eq((await stored(page)).products[0].prices.aldi.price, 2.89);
+    eq(await page.$$eval('#ptable thead th', t => t.map(x => x.textContent)), ['Product', 'Unit', 'Walmart', 'Wegmans', 'Zubaidah', 'Al-Aqsa', 'Aldi', '']);
+    await page.click('#t-plan');
+    eq((await receipts(page)).stores, { Aldi: ['1 gal @ $2.89 = $2.89'] });
+    // the same name again, in any case or spacing, is refused
+    await page.goto(page.url().split('#')[0] + '#stores');
+    await page.fill('#stNew', ' ALDI '); await page.click('#stAdd');
+    eq([await text(page, '#stMsg'), (await stored(page)).stores.stores.length], ['You already have a store called Aldi.', 5]);
+  }));
+
+test('[stores] a second halal store: meat goes to the cheaper one as the free stop, and the texts name both', () => withPage(
+  { products: [P('c', 'Chicken thighs', 'Meats', 'lb', { walmart: [1, 1, 'lb'], zubaidah: [4, 1, 'lb'], hub: [3, 1, 'lb'] }), P('o', 'Onions', 'Vegetables', 'lb', { walmart: [1, 1, 'lb'] })],
+    stores: { stores: [...FOUR, ST('hub', 'Halal Hub', '#7a3e9d', { tags: ['halal-meat'] })] },
+    list: { items: [{ id: 'c', qty: 2 }, { id: 'o', qty: 1 }] }, settings: { minBasket: 0, minSave: 0, trip: 5, maxStores: 1 } }, async page => {
+    eq((await receipts(page)).stores, { Walmart: ['1 lb @ $1.00 = $1.00'], 'Halal Hub': ['2 lb @ $3.00 = $6.00'] });
+    ok((await plan(page)).includes('up to 1 store plus Zubaidah or Halal Hub for meat'), await plan(page));
+    ok((await text(page, '#planOut .tradeoff')).includes('(the Halal Hub meat stop adds no trip cost)'));
+    eq(await chips(page), ['Walmart', 'Wegmans', 'Zubaidah · halal meat', 'Al-Aqsa', 'Halal Hub · halal meat', 'Fish from any store', 'Edit stores']);
+    // untick Halal meat on Halal Hub: meat goes back to Zubaidah
+    await page.goto(page.url().split('#')[0] + '#stores');
+    await page.uncheck(storeRow(page, 'hub') + ' [data-sh]');
+    eq((await stored(page)).stores.stores[4].tags, undefined);
+    await page.click('#t-plan');
+    eq((await receipts(page)).stores, { Walmart: ['1 lb @ $1.00 = $1.00'], Zubaidah: ['2 lb @ $4.00 = $8.00'] });
+  }));
+
+test('[stores] Compare off: the store is left out of plans and the form, and editing a product keeps its prices there', () => withPage(
+  { products: [P('m', 'Milk', 'Dairy', 'gal', { walmart: [3.5, 1, 'gal'], alaqsa: [3, 1, 'gal'] })], list: { items: [{ id: 'm', qty: 1 }] } }, async page => {
+    eq(Object.keys((await receipts(page)).stores), ['Al-Aqsa']);
+    await page.goto(page.url().split('#')[0] + '#stores');
+    await page.uncheck(storeRow(page, 'alaqsa') + ' [data-son]');
+    eq((await stored(page)).stores.stores[3].on, false);
+    ok(!(await chips(page)).includes('Al-Aqsa'));
+    await page.click('#ptable [data-ed="m"]');
+    eq(await page.$$eval('#fstore option', o => o.map(x => x.value)), ['walmart', 'wegmans', 'zubaidah']);
+    await page.fill('#pr-walmart', '3.25'); await page.click('#save');
+    eq((await stored(page)).products[0].prices.alaqsa.price, 3, 'the price at the store that is off is kept');
+    await page.click('#t-plan');
+    eq((await receipts(page)).stores, { Walmart: ['1 gal @ $3.25 = $3.25'] });
+    // the last compared store can't be turned off
+    await page.goto(page.url().split('#')[0] + '#stores');
+    for (const id of ['wegmans', 'zubaidah']) await page.uncheck(storeRow(page, id) + ' [data-son]');
+    await page.click(storeRow(page, 'walmart') + ' [data-son]');
+    eq([await page.isChecked(storeRow(page, 'walmart') + ' [data-son]'), await text(page, '#stMsg')], [true, 'Keep at least one store to compare.']);
+  }));
+
+test('[stores] rename, reorder, archive and restore a store with prices; delete an empty one; bad search links are refused', () => withPage(
+  { products: [P('m', 'Milk', 'Dairy', 'gal', { alaqsa: [3, 1, 'gal'] })], stores: { stores: [...FOUR, ST('empty', 'Corner Shop', '#475569')] } }, async page => {
+    await page.goto(page.url().split('#')[0] + '#stores');
+    await page.fill(storeRow(page, 'alaqsa') + ' [data-sn]', 'Al Aqsa Market'); await page.press(storeRow(page, 'alaqsa') + ' [data-sn]', 'Enter');
+    await page.click(storeRow(page, 'alaqsa') + ' [data-sup]');
+    let s = (await stored(page)).stores.stores;
+    eq(s.map(x => x.id + ':' + x.name), ['walmart:Walmart', 'wegmans:Wegmans', 'alaqsa:Al Aqsa Market', 'zubaidah:Zubaidah', 'empty:Corner Shop']);
+    // a store with prices is archived (prices kept); an empty one is deleted
+    eq(await page.$eval(storeRow(page, 'alaqsa') + ' .stb button:last-child', b => b.textContent), 'Archive');
+    await page.click(storeRow(page, 'alaqsa') + ' [data-sarch]');
+    await page.click(storeRow(page, 'empty') + ' [data-sdel]');
+    s = (await stored(page)).stores.stores;
+    eq([s.map(x => x.id), !!s[2].archived, (await stored(page)).products[0].prices.alaqsa.price], [['walmart', 'wegmans', 'alaqsa', 'zubaidah'], true, 3]);
+    eq(await page.$$eval('#ptable thead th', t => t.map(x => x.textContent)), ['Product', 'Unit', 'Walmart', 'Wegmans', 'Zubaidah', '']);
+    ok((await page.textContent('#stArchList')).includes('Al Aqsa Market'), await page.textContent('#stArchList'));
+    await page.click('#stArch summary'); await page.click('#stArchList [data-srest]');
+    eq((await stored(page)).stores.stores.map(x => x.id + (x.archived ? '*' : '')), ['walmart', 'wegmans', 'zubaidah', 'alaqsa']);
+    // search links: https with {q}, used by "Look it up" in the product form
+    await page.fill(storeRow(page, 'alaqsa') + ' [data-sq]', 'http://example.com/?q=milk'); await page.press(storeRow(page, 'alaqsa') + ' [data-sq]', 'Enter');
+    ok((await text(page, '#stMsg')).startsWith('Use a link that starts with https://'), await text(page, '#stMsg'));
+    await page.fill(storeRow(page, 'alaqsa') + ' [data-sq]', 'https://example.com/find?q={q}'); await page.press(storeRow(page, 'alaqsa') + ' [data-sq]', 'Enter');
+    await form(page); await page.fill('#fname', 'Dates');
+    eq(await page.$$eval('#look a', a => a.map(x => x.textContent + ' ' + x.getAttribute('href'))),
+      ['Al Aqsa Market search https://example.com/find?q=Dates'], 'only stores with a search link (the seeded list has no others)');
+  }));
+
+test('[stores] eight stores: 5 table columns plus Other stores, 4 price buttons plus +N, a store limit up to 6, and partly priced stores are named', () => {
+  const extra = ['Aldi', 'Lidl', 'Tops', 'Costco'].map((n, i) => ST(n.toLowerCase(), n, ['#0b6e8a', '#7a3e9d', '#c2410c', '#4d7c0f'][i]));
+  const all = { walmart: [5, 1, 'lb'], wegmans: [6, 1, 'lb'], zubaidah: [4.5, 1, 'lb'], alaqsa: [4, 1, 'lb'], aldi: [3.5, 1, 'lb'], lidl: [3, 1, 'lb'], tops: [7, 1, 'lb'], costco: [2.5, 1, 'lb'] };
+  return withPage({ products: [P('o', 'Onions', 'Vegetables', 'lb', all), P('r', 'Rice', 'Cereals', 'lb', { walmart: [1, 1, 'lb'], costco: [0.9, 1, 'lb'] })],
+    stores: { stores: [...FOUR, ...extra] }, list: { items: [{ id: 'o', qty: 1 }, { id: 'r', qty: 1 }] } }, async page => {
+    const btn = await page.$$eval('#slist [data-lp="o"] .pb', b => b.map(x => x.dataset.ps || x.textContent));
+    eq(btn, ['costco', 'lidl', 'aldi', 'alaqsa', '+4more']);
+    await page.click('#slist [data-lpmore="o"]');
+    eq((await page.$$('#slist [data-lp="o"] .pb')).length, 8);
+    ok((await plan(page)).includes('6 stores are missing some prices') && (await page.textContent('#planOut .partial')).includes('Lidl was compared on 1 of 2 items'), await plan(page));
+    await page.click('#t-prices');
+    eq(await page.$$eval('#ptable thead th', t => t.map(x => x.textContent)), ['Product', 'Unit', 'Walmart', 'Wegmans', 'Zubaidah', 'Al-Aqsa', 'Aldi', 'Other stores', '']);
+    eq(await page.$eval('#ptable tbody tr:first-child td:nth-child(8)', td => [...td.children].map(c => c.textContent)), ['$2.50', 'Costco']);
+    eq(await page.$eval('#s-maxStores', e => e.max), '6');
+    eq((await chips(page)).slice(-4), ['Lidl', '+2 more', 'Fish from any store', 'Edit stores']);
+  });
+});
+
+test('[stores] starter prices: a row for a store you added is loaded; a row for a store you don\'t have is skipped', async () => {
+  const starter = { items: [{ name: 'Milk', cohort: 'Dairy', store: 'aldi', price: 2.9, unit: 'gal' }, { name: 'Milk', cohort: 'Dairy', store: 'Sams Club', price: 2, unit: 'gal' }, { name: 'Milk', cohort: 'Dairy', store: 'Wegman', price: 3.6, unit: 'gal' }] };
+  const { page, ctx } = await open({ products: [], stores: { stores: [...FOUR, ST('aldi', 'ALDI', '#0b6e8a')] } }, { starter });
+  try {
+    await page.goto(page.url().split('#')[0] + '#prices');
+    await page.click('#starterReset'); await page.click('#starterReset');
+    await page.waitForFunction(() => document.querySelector('#starterMsg').textContent.startsWith('Restored'));
+    eq(Object.keys((await stored(page)).products[0].prices), ['aldi', 'wegmans']);
+  } finally { await ctx.close(); }
+});
+
 run();
