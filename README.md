@@ -1,6 +1,6 @@
 # Grocial
 
-Grocial is a grocery cost optimizer. It compares prices across Walmart, Wegmans, Zubaidah Grocery Store and Al-Aqsa Supermarket, and tells you where to buy each item on your shopping list.
+Grocial is a grocery cost optimizer (tagline: "Grocery smart, spend less"). It compares prices across Walmart, Wegmans, Zubaidah Grocery Store and Al-Aqsa Supermarket, and tells you where to buy each item on your shopping list.
 
 ## Features
 
@@ -73,6 +73,8 @@ tests/harness.js         Playwright helpers for the tests
 tests/regression.test.js the regression suite (Playwright)
 tests/optimizer.test.js  unit tests for planStores (Node only, under a second)
 docs/IDEAS.md            ideas and roadmap
+icons/                   logo, favicon and phone icons (grocial-icon.svg is the master; banner logos in light and dark)
+manifest.webmanifest     name and icons for "Add to Home Screen"
 ```
 
 ## How to run
