@@ -1587,3 +1587,17 @@ details.partial {
 details.partial summary {
   cursor: pointer;
 }
+
+/* Also called: the tick and the box it opens under the product name */
+.akachk {
+  margin-top: 10px;
+}
+#akaBox {
+  margin-top: 6px;
+}
+#meatCheck .row {
+  flex-wrap: wrap;
+}
+#meatCheck .cat {
+  flex: 0 0 auto;
+}

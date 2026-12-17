@@ -14,7 +14,7 @@
       href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/app.css?v=8207e1e2b4" />
+    <link rel="stylesheet" href="css/app.css?v=bd3be5f7a1" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -183,6 +183,12 @@
                 </select>
               </div>
             </div>
+            <label class="chk akachk"><input type="checkbox" id="akaOn" /> Also called (other names for this product)</label>
+            <div class="hide" id="akaBox">
+              <label for="faka">Other names, separated by commas</label
+              ><input id="faka" placeholder="e.g. capsicum, shimla mirch" maxlength="300" />
+              <p class="sm mut" id="akaKnown" style="margin: 4px 0 0"></p>
+            </div>
             <p class="sm infotext" id="i-cmp" hidden>How stores are compared. Pick per piece for things sold in packs, like bread.</p>
             <p class="sm mut" id="guessNote" style="margin: 6px 0 0; min-height: 20px"></p>
             <div class="links" id="look"></div>
@@ -191,6 +197,10 @@
             </div>
             <div class="warn hide" id="fishNote">
               Fish is halal from any store, so every store is compared.
+            </div>
+            <div class="warn hide" id="meatAsk">
+              This looks like meat. It's only kept to <span class="hN">Zubaidah</span> when Category is Meats.
+              <button type="button" class="linkb" id="setMeats">Set to Meats</button>
             </div>
             <p class="sm mut hide" id="bagNote" style="margin: 10px 0 0">
               Sold in a bag? Enter the bag's price and weight, for example Price $4.99, Pack size 4, Unit lb.
@@ -228,7 +238,7 @@
             <div class="addbody">
               <p class="sm mut">
                 The stores you compare, in the order they're shown. Untick Compare to keep a store's prices but leave it
-                out of plans. Tick Halal meat on every store you buy halal meat from.
+                out of plans. Tick Zabiha Halal Meat on every store you buy halal meat from.
               </p>
               <ul class="stl" id="stList"></ul>
               <div class="row stadd">
@@ -253,6 +263,7 @@
               ><input id="area" placeholder="City or ZIP" />
             </div>
           </div>
+          <div class="warn hide" id="meatCheck" role="status"></div>
           <div class="opts" id="cats"></div>
           <p class="sm mut">
             Rates are normalized to the product's unit. The highlighted rate is the cheapest. Meat shows
@@ -387,6 +398,6 @@
     </div>
 
     <script src="js/optimizer.js?v=5469c3fc31"></script>
-    <script src="js/app.js?v=d0324f7eeb"></script>
+    <script src="js/app.js?v=93f22cbe69"></script>
   </body>
 </html>
