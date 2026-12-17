@@ -14,7 +14,7 @@
       href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/app.css?v=bd3be5f7a1" />
+    <link rel="stylesheet" href="css/app.css?v=86ef9eae50" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -254,6 +254,32 @@
               </details>
             </div>
           </details>
+          <details class="card addcard" id="shareBox">
+            <summary>Share prices with friends <span class="mut" id="shCount"></span></summary>
+            <div class="addbody">
+              <p class="sm mut">
+                Send your prices to friends as a link or a file, and import theirs. Only product names and prices are
+                shared, with the name you choose below and your area if you set one. Your list, budget and trips stay
+                private. A friend's price is used only where you have no price of your own.
+              </p>
+              <div class="row">
+                <div style="flex: 2 1 200px">
+                  <label for="shName">Your name, as friends see it</label
+                  ><input id="shName" maxlength="30" placeholder="e.g. MD" />
+                </div>
+                <button class="pri nf" id="shLink">Copy share link</button>
+                <button class="ghost nf" id="shFile">Download file</button>
+              </div>
+              <div class="row">
+                <button class="ghost nf" id="shPick">Import a friend's file</button>
+                <input type="file" id="shImport" accept=".json,application/json" class="vh" tabindex="-1" aria-hidden="true" />
+              </div>
+              <label class="chk"><input type="checkbox" id="shUse" /> Use friends' prices where I have none</label>
+              <p class="msg" id="shMsg" role="status"></p>
+              <div id="shReview" class="hide"></div>
+              <ul class="stl" id="shFriends"></ul>
+            </div>
+          </details>
           <div class="row" style="margin-bottom: 6px">
             <div style="flex: 2 1 240px">
               <label for="q">Search</label><input id="q" placeholder="Search products" />
@@ -398,6 +424,6 @@
     </div>
 
     <script src="js/optimizer.js?v=5469c3fc31"></script>
-    <script src="js/app.js?v=21b4714ed5"></script>
+    <script src="js/app.js?v=4efcd9a19b"></script>
   </body>
 </html>
