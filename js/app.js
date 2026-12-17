@@ -851,7 +851,15 @@
     }));
     // stores compared on only part of the list: { store, priced, of } for each active store missing a price
     const partial = pricedIdx.length
-      ? STORES.map((s) => ({ s, priced: pricedIdx.filter((i) => lineAt[i][s.id]).length, of: pricedIdx.filter((i) => !meatOnly(rows[i].p) || halalAt(s.id)).length }))
+      ? STORES.map((s) => ({
+          s,
+          priced: pricedIdx.filter((i) => lineAt[i][s.id]).length,
+          // a chosen variety is sold only at its own store, so it isn't missing anywhere else
+          of: pricedIdx.filter((i) => {
+            const u = String(rows[i].it.u || "");
+            return (!meatOnly(rows[i].p) || halalAt(s.id)) && (!u.startsWith("var:") || u.split(":")[1] === s.id);
+          }).length,
+        }))
           .filter((x) => x.priced > 0 && x.priced < x.of)
       : [];
     return { rows, best, unpriced, singles, res, os, lineAt, manual, free, partial };

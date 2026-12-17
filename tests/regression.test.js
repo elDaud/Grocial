@@ -1253,6 +1253,7 @@ test('[fix] two varieties are two list lines; a variety at a store named with a 
     await addItem(page, 'Apples', 1, 'var:price-rite:Gala');
     eq((await stored(page)).list.items, [{ id: 'ap', qty: 3, u: 'var:price-rite:Gala' }, { id: 'ap', qty: 3, u: 'var:walmart:Honeycrisp' }]);
     eq(await receipts(page), { total: '$8.10', stores: { Walmart: ['3 lb Honeycrisp @ $1.50 = $4.50'], 'Price Rite': ['3 lb Gala @ $1.20 = $3.60'] } });
+    ok(!(await plan(page)).includes('missing some prices'), 'a variety is sold only at its own store: no store counts as missing it');
     // removing one variety keeps the other
     await page.click('#slist [data-rm="ap|var:price-rite:Gala"]');
     eq((await stored(page)).list.items, [{ id: 'ap', qty: 3, u: 'var:walmart:Honeycrisp' }]);
