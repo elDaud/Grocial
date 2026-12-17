@@ -86,11 +86,24 @@
     /\b(spices?|masala|garam|turmeric|haldi|cumin|jeera|zeera|cinnamon|cardamom|elaichi|cloves|nutmeg|mace|paprika|cayenne|oregano|thyme|rosemary|basil leaves|bay leaf|bay leaves|fenugreek seeds|kasuri methi|saffron|zaatar|za'atar|sumac|allspice|star anise|fennel seeds?|saunf|ajwain|carom|nigella|kalonji|mustard seeds?|poppy seeds?|sesame seeds?|peppercorns?|black pepper|white pepper|red pepper flakes|chil(i|e|li) (powder|flakes)|red chil(i|e|li) powder|curry powder|garlic powder|onion powder|ginger powder|coriander (powder|seeds?)|dhania powder|seasoning|salt)\b/;
   const CONDIMENT =
     /\b(ketchup|catsup|mustard|mayo(nnaise)?|sauces?|sriracha|salsa|chutney|pickles?|achaar|achar|relish|vinegar|soy|tahini|hummus|pesto|dressing|honey|jam|jelly|syrup|molasses|(olive|vegetable|canola|corn|sunflower|mustard|sesame|avocado|coconut|cooking) oil|oil|tomato paste|ginger garlic paste|(garlic|ginger) paste)\b/;
+  const MEAT =
+    /\b(chicken|beef|lamb|mutton|goat|veal|turkey|steaks?|ribeye|sirloin|brisket|shanks?|mince|ground (beef|lamb|goat|turkey)|kebabs?|kabobs?|kofta|keema|qeema|meat|meats|meatballs?|liver|gizzards?|wings?|thighs?|drumsticks?|breasts?|legs?|leg (pieces?|quarters?)|boneless|bone[ -]?in|bones?|tenders?|nuggets?|ribs|chops|sausages?|pepperoni|salami|hot ?dogs?|franks?|frankfurters?|wieners?|bacon|ham|jerky|bologna|chorizo|pastrami|corned beef|patty|patties|shawarma|gyros?|deli|sujuk|sucuk|basturma|pastirma|nihari|haleem)\b/;
+  const BUNS = /\b(hot ?dog|hamburger|burger|slider) (buns?|rolls?)\b/;
+  // a name with a meat word in it, whatever its category: the form warns when it isn't saved under Meats
+  const looksMeat = (name) => {
+    const n = String(name || "").toLowerCase();
+    return MEAT.test(n) && !BUNS.test(n) && !isFish(n);
+  };
   const GUESS = [
     [/\b(oil|vinegar|syrup|soy sauce)\b/, "Condiments", "gal"],
     [SPICE, "Spices", "lb"],
     [CONDIMENT, "Condiments", "lb"],
     [/\b(juices?|coconut water|nectar|lemonade|limeade)\b/, "Fruits", "gal"],
+    // buns for burgers and hot dogs are bread, not meat
+    [BUNS, "Cereals", "each"],
+    // meat comes before dairy and grains, so "butter chicken" or "chicken cheese kebab" is meat (halal rule)
+    [FISH, "Meats", "lb"],
+    [MEAT, "Meats", "lb"],
     [/\b(egg ?nog)\b/, "Dairy", "gal"],
     [/\begg (noodles?|rolls?|wrappers?)\b/, "Cereals", "lb"],
     [/\b18\b.*\beggs?\b|\beggs?\b.*\b18\b/, "Dairy", "box18"],
@@ -105,12 +118,6 @@
     [/\bcornstarch\b/, "Cereals", "lb"],
     [/\b(yogh?urt|labneh|greek yogurt|cream cheese|sour cream|cottage)\b/, "Dairy", "lb"],
     [/\b(cheese|paneer|mozzarella|cheddar|feta|halloumi|parmesan|butter|ghee|cream)\b/, "Dairy", "lb"],
-    [FISH, "Meats", "lb"],
-    [
-      /\b(chicken|beef|lamb|mutton|goat|veal|turkey|steaks?|ribeye|sirloin|brisket|shanks?|mince|ground (beef|lamb|goat|turkey)|kebabs?|kofta|keema|qeema|meat|liver|gizzards?|wings?|thighs?|drumsticks?|breasts?|legs?|leg (pieces?|quarters?)|boneless|bone[ -]?in|bones?|tenders?|nuggets?|ribs|chops|sausages?)\b/,
-      "Meats",
-      "lb",
-    ],
     [
       /\b(cereal|oats|oatmeal|granola|muesli|corn ?flakes|cheerios|rice|basmati|flour|atta|pasta|spaghetti|noodles|bread|pita|naan|roti|chapatt?is?|parathas?|tortillas?|bagels?|quinoa|couscous|bulgur|semolina|sooji|suji|rava|besan|poha|barley|lentils?|dal|daal|beans)\b/,
       "Cereals",
@@ -241,7 +248,7 @@
   const defU = (cmp) => (cmp === "box12" ? "box of 12" : cmp === "box18" ? "box of 18" : qopts(cmp)[0][0]);
   const qopt = (cmp, u) =>
     (cmp === "lb" && /^bag:\d*\.?\d+$/.test(u || "") && +u.slice(4) > 0 ? bagOpt(u.slice(4)) : null) ||
-    (/^var:[a-z]+:.+$/.test(u || "")
+    (/^var:[a-z0-9-]+:.+$/.test(u || "")
       ? varOpt(cmp, u.split(":")[1], u.split(":").slice(2).join(":"))
       : null) ||
     qopts(cmp).find((o) => o[0] === u) ||
@@ -250,6 +257,9 @@
     const o = qopt(cmp, u);
     return +q === 1 ? o[1] : o[2];
   };
+  // a list line's key: the product id, plus the variety when one is chosen, so Gala and Honeycrisp are two lines
+  const lk = (it) => it.id + (typeof it.u === "string" && it.u.startsWith("var:") ? "|" + it.u : "");
+  const findLine = (k) => list.items.find((i) => lk(i) === k);
   // list quantity in the product's compare-by unit, e.g. 2 boxes of 18 eggs = 3 boxes of 12
   const toCmp = (p, it) => (cleanQty(it.qty) * qopt(p.unit, it.u)[3]) / (CMP[p.unit] || CMP.each)[1];
   const unitOpts = (cmp, sel, p) => {
@@ -517,7 +527,27 @@
     }
   }
   let listBusy = Promise.resolve();
+  // in-store ticks and typed prices belong to a list line: drop them when the line leaves the list
+  function pruneShop() {
+    const ks = new Set(list.items.map(lk));
+    let ch = false;
+    for (const m of [shop.checked, shop.paid])
+      for (const k of Object.keys(m))
+        if (!ks.has(k)) {
+          delete m[k];
+          ch = true;
+        }
+    if (ch) saveState("shop");
+  }
+  // a typed price is for the amount on the list when it was typed: changing the amount drops it
+  function dropPaid(k) {
+    if (k in shop.paid) {
+      delete shop.paid[k];
+      saveState("shop");
+    }
+  }
   function saveList() {
+    pruneShop();
     renderPlan();
     renderShop();
     if (db) {
@@ -746,15 +776,18 @@
       const b = bagOffer(p, s, o[3]);
       return { r: b ? b.r : null, mw: b ? b.w : null };
     }
-    return { r: rate(p, s), mw: null };
+    // any other size (lb, oz, gal, piece...): the store's loose or single price, not a big bag's cheaper rate.
+    // With no loose price, its nearest size (as for bags), noted on the receipt for a per-lb product
+    const b = bagOffer(p, s, (CMP[p.unit] || CMP.each)[1]);
+    return { r: b ? b.r : null, mw: b ? b.w : null };
   }
   // the cost of one list line at every store; the choice of stores is made by GrocialOpt.planStores (js/optimizer.js)
   function optimize() {
     const rows = list.items
-      .map((it) => ({ it, p: products.find((p) => p.id === it.id) }))
+      .map((it) => ({ it, k: lk(it), p: products.find((p) => p.id === it.id) }))
       .filter((r) => r.p && cleanQty(r.it.qty) > 0);
     const ids = STORES.map((s) => s.id);
-    const lineAt = rows.map(({ it, p }) => {
+    const lineAt = rows.map(({ it, p, k }) => {
       const o = qopt(p.unit, it.u),
         bag = o[0].startsWith("bag:"),
         qty = cleanQty(it.qty),
@@ -765,12 +798,13 @@
         const ur = (r * o[3]) / (CMP[p.unit] || CMP.each)[1];
         at[s] = {
           p,
+          k,
           qty,
           u: o[0],
           ur,
           s,
           r,
-          mw: bag && Math.abs(mw - o[3]) >= 0.005 ? mw : null,
+          mw: mw != null && (bag || p.unit === "lb") && Math.abs(mw - (bag ? o[3] : 1)) >= 0.005 ? mw : null,
           cost: Math.round(ur * qty * 100 + 1e-7) / 100,
         };
       }
@@ -817,7 +851,15 @@
     }));
     // stores compared on only part of the list: { store, priced, of } for each active store missing a price
     const partial = pricedIdx.length
-      ? STORES.map((s) => ({ s, priced: pricedIdx.filter((i) => lineAt[i][s.id]).length, of: pricedIdx.filter((i) => !meatOnly(rows[i].p) || halalAt(s.id)).length }))
+      ? STORES.map((s) => ({
+          s,
+          priced: pricedIdx.filter((i) => lineAt[i][s.id]).length,
+          // a chosen variety is sold only at its own store, so it isn't missing anywhere else
+          of: pricedIdx.filter((i) => {
+            const u = String(rows[i].it.u || "");
+            return (!meatOnly(rows[i].p) || halalAt(s.id)) && (!u.startsWith("var:") || u.split(":")[1] === s.id);
+          }).length,
+        }))
           .filter((x) => x.priced > 0 && x.priced < x.of)
       : [];
     return { rows, best, unpriced, singles, res, os, lineAt, manual, free, partial };
@@ -907,7 +949,7 @@
   function renderListPrices(o) {
     let any = false;
     for (const el of document.querySelectorAll("#slist [data-lp]")) {
-      const i = o.rows.findIndex((r) => r.p.id === el.dataset.lp);
+      const i = o.rows.findIndex((r) => r.k === el.dataset.lp);
       const at = i >= 0 ? o.lineAt[i] : null;
       if (!at || !Object.keys(at).length) {
         el.innerHTML = i >= 0 ? '<span class="sm mut">No price yet</span>' : "";
@@ -927,7 +969,7 @@
       // up to 5 stores: a fixed column per store, so the same store lines up under every item. More: the 4
       // cheapest (and the one the plan uses), sorted by cost, and "+N" to show the rest for this item
       const many = STORES.length > 5,
-        open = lpOpen.has(it.id);
+        open = lpOpen.has(lk(it));
       let shown = STORES.filter((s) => at[s.id]);
       let hidden = 0;
       if (many) {
@@ -958,7 +1000,7 @@
             ' data-ps="' +
             s.id +
             '" data-pid="' +
-            esc(it.id) +
+            esc(lk(it)) +
             '" aria-pressed="' +
             on +
             '" aria-label="' +
@@ -971,14 +1013,14 @@
           );
         }).join("") +
         (hidden
-          ? '<button type="button" class="pb more" data-lpmore="' + esc(it.id) + '" aria-label="Show ' + hidden + " more store" + (hidden > 1 ? "s" : "") + '"><strong>+' + hidden + "</strong><span>more</span></button>"
+          ? '<button type="button" class="pb more" data-lpmore="' + esc(lk(it)) + '" aria-label="Show ' + hidden + " more store" + (hidden > 1 ? "s" : "") + '"><strong>+' + hidden + "</strong><span>more</span></button>"
           : "") +
         "</div>" +
         (it.s && at[it.s]
           ? '<p class="sm mut lpnote">You picked ' +
             esc(sName(it.s)) +
             '. <button type="button" class="linkb" data-auto="' +
-            esc(it.id) +
+            esc(lk(it)) +
             '">Use the best plan</button></p>'
           : "");
     }
@@ -1171,7 +1213,7 @@
     if (meatMissing)
       h += halalStores().length
         ? '<div class="warn">Meat needs a ' + esc(halalNames()) + " price, since meat is halal-only from " + esc(halalNames()) + ".</div>"
-        : '<div class="warn">Meat is bought only at halal stores, and none is on. Tick Halal meat on a store in <a href="#stores">Stores</a>.</div>';
+        : '<div class="warn">Meat is bought only at halal stores, and none is on. Tick Zabiha Halal Meat on a store in <a href="#stores">Stores</a>.</div>';
     if (o.partial.length)
       h +=
         '<details class="sm mut partial"><summary>' +
@@ -1258,19 +1300,19 @@
           '</span></span><input type="number" min="0" step="any" value="' +
           esc(it.qty) +
           '" data-q="' +
-          esc(p.id) +
+          esc(lk(it)) +
           '" aria-label="Quantity of ' +
           esc(p.name) +
           '"><select data-u="' +
-          esc(p.id) +
+          esc(lk(it)) +
           '" aria-label="Unit for ' +
           esc(p.name) +
           '">' +
           unitOpts(p.unit, qopt(p.unit, it.u)[0], p) +
           '</select><button class="x" data-rm="' +
-          esc(p.id) +
+          esc(lk(it)) +
           '" aria-label="Remove">✕</button><div class="lp" data-lp="' +
-          esc(p.id) +
+          esc(lk(it)) +
           '"></div></li>',
       )
       .join("");
@@ -1278,16 +1320,13 @@
   function addToList(p, qty, u) {
     const cmp = p.unit || products.find((x) => x.id === p.id)?.unit;
     u = qopt(cmp, u)[0];
-    const ex = list.items.find((i) => i.id === p.id);
-    if (ex && u.startsWith("var:") && ex.u !== u) {
-      // switching to a specific variety: keep the amount, now of that variety
-      ex.qty = cleanQty(((+ex.qty || 0) * qopt(cmp, ex.u)[3]) / qopt(cmp, u)[3] + qty);
-      ex.u = u;
-    } else if (ex) {
-      const eu = qopt(cmp, ex.u);
-      ex.qty = cleanQty((+ex.qty || 0) + (qty * qopt(cmp, u)[3]) / eu[3]);
-    } // same product again: add it in the unit already on the list
-    else list.items.push(u === defU(cmp) ? { id: p.id, qty } : { id: p.id, qty, u });
+    // the same product in a size already on the list adds up in that line's unit; a variety is its own line
+    const k = lk({ id: p.id, u }),
+      ex = list.items.find((i) => lk(i) === k);
+    if (ex) {
+      ex.qty = cleanQty((+ex.qty || 0) + (qty * qopt(cmp, u)[3]) / qopt(cmp, ex.u)[3]);
+      dropPaid(k);
+    } else list.items.push(u === defU(cmp) ? { id: p.id, qty } : { id: p.id, qty, u });
     renderList();
     saveList();
   }
@@ -1296,34 +1335,142 @@
       .trim()
       .replace(/\s+/g, " ")
       .toLowerCase();
-  $("#addItem").onclick = () => {
-    closeSugg();
-    const n = norm($("#pick").value);
-    const p = products.find((x) => norm(x.name) === n);
+
+  // ---------- product names: plurals, other names ----------
+  // a name's key ignores case, spaces, punctuation, accents and plurals: "Tomatoes" = "tomato", "Half & Half" = "half and half"
+  const singular = (w) =>
+    w.length > 4 && w.endsWith("ies")
+      ? w.slice(0, -3) + "y"
+      : w.length > 4 && w.endsWith("ie")
+        ? w.slice(0, -2) + "y"
+        : w.length > 4 && /(ches|shes|xes|oes|sses)$/.test(w)
+          ? w.slice(0, -2)
+          : w.length > 3 && w.endsWith("s") && !/(ss|us|is)$/.test(w)
+            ? w.slice(0, -1)
+            : w;
+  const nameKey = (s) =>
+    norm(s)
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/&/g, " and ")
+      .replace(/[^\p{L}\p{N} ]+/gu, " ")
+      .split(" ")
+      .filter(Boolean)
+      .map(singular)
+      .join(" ");
+  // built-in other names for the same product; typing any of them finds a product saved under another.
+  // fresh: only the leaves, so "coriander powder" or "coriander seeds" never match cilantro
+  const ALIASES = [
+    { n: ["cilantro", "coriander", "coriander leaves", "fresh coriander", "dhania", "dhaniya", "hara dhania"], fresh: true },
+    { n: ["bell pepper", "capsicum", "shimla mirch", "sweet pepper"] },
+    { n: ["eggplant", "brinjal", "baingan", "aubergine"] },
+    { n: ["okra", "bhindi", "lady finger", "ladies finger"] },
+    { n: ["chickpeas", "garbanzo", "garbanzo beans", "chana", "kabuli chana"] },
+    { n: ["zucchini", "courgette"] },
+    { n: ["green onion", "scallion", "spring onion"] },
+    { n: ["yogurt", "yoghurt", "dahi", "curd"] },
+    { n: ["cornstarch", "corn starch", "cornflour", "corn flour"] },
+    { n: ["bottle gourd", "lauki", "doodhi", "calabash"] },
+    { n: ["bitter gourd", "bitter melon", "karela"] },
+    { n: ["fenugreek leaves", "methi"] },
+    { n: ["spinach", "palak"] },
+    { n: ["potato", "aloo"] },
+    { n: ["onion", "pyaz", "pyaaz"] },
+    { n: ["tomato", "tamatar"] },
+    { n: ["garlic", "lahsun", "lehsun"] },
+    { n: ["ginger", "adrak"] },
+    { n: ["mint", "pudina"] },
+    { n: ["red lentils", "masoor dal", "masoor daal", "masoor"] },
+    { n: ["ground beef", "beef mince", "minced beef", "beef keema", "beef qeema"] },
+    { n: ["ghee", "clarified butter"] },
+    { n: ["whole wheat flour", "atta", "chapati flour", "chapatti flour"] },
+    { n: ["all purpose flour", "plain flour", "maida"] },
+    { n: ["semolina", "sooji", "suji", "rava"] },
+    { n: ["gram flour", "besan", "chickpea flour"] },
+    { n: ["cumin", "jeera", "zeera"] },
+    { n: ["turmeric", "haldi"] },
+    { n: ["cardamom", "elaichi"] },
+    { n: ["arugula", "rocket"] },
+    { n: ["romaine", "cos lettuce"] },
+    { n: ["cantaloupe", "muskmelon"] },
+    { n: ["powdered sugar", "icing sugar", "confectioners sugar"] },
+    { n: ["baking soda", "bicarbonate of soda", "bicarb"] },
+    { n: ["green beans", "string beans", "french beans"] },
+  ].map((g) => ({ ...g, k: g.n.map(nameKey) }));
+  const NOT_FRESH = /\b(powder|seed|ground)\b/;
+  const FRESH_RE = new RegExp("(^| )(" + ALIASES.filter((g) => g.fresh).flatMap((g) => g.k).join("|") + ")( |$)");
+  // the same name with one other name swapped in: "fresh capsicum" -> "fresh bell pepper", ...
+  function nameVariants(key) {
+    const out = [key];
+    if (!key) return out;
+    for (const g of ALIASES) {
+      if (g.fresh && NOT_FRESH.test(key)) continue;
+      for (const m of g.k) {
+        const re = new RegExp("(^| )" + m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "( |$)");
+        if (!re.test(key)) continue;
+        for (const o of g.k) if (o !== m) out.push(key.replace(re, "$1" + o + "$2"));
+      }
+    }
+    return [...new Set(out)];
+  }
+  // a product's names: its own and the ones you added under Also called
+  const namesOf = (p) => [p.name, ...(Array.isArray(p.aka) ? p.aka : [])];
+  const builtInNames = (name) => {
+    const k = nameKey(name);
+    return nameVariants(k).filter((v) => v !== k);
+  };
+  // the product a typed name means: its name, an Also called name, or a built-in other name (in that order)
+  function findProduct(v) {
+    const k = nameKey(v);
+    if (!k) return null;
+    const by = (keys, own) => products.find((p) => (own ? [p.name] : namesOf(p)).some((n) => keys.includes(nameKey(n))));
+    return by([k], true) || by([k], false) || by(nameVariants(k), false) || null;
+  }
+  // a name not in the price list: open the add-product form with it, and put it on the list once saved
+  function newFromPick() {
     const raw = $("#pqty").value.trim();
     const q = raw === "" ? 1 : +raw;
     if (!(q > 0) || q > MAXQ) {
       $("#pickHint").textContent = "Enter a quantity above 0" + (q > MAXQ ? " and up to " + MAXQ : "") + ".";
       return;
     }
-    if (!p) {
-      if (n) {
-        if (editId) resetForm();
-        $("#fname").value = $("#pick").value.trim();
-        $("#fname").dispatchEvent(new Event("input"));
-        $("#pickHint").textContent = "Not in the price list yet. Fill in its prices, then save.";
-        fromList = true;
-        $("#fmsg").textContent = '"' + $("#fname").value + '" isn\'t in the price list yet. Add a price for any store, then save: it goes straight onto your list.';
-        updLook();
-        location.hash = "#prices";
-        openForm("#pr-" + fStore);
-      }
+    if (!norm($("#pick").value)) return;
+    closeSugg();
+    if (editId) resetForm();
+    $("#fname").value = $("#pick").value.trim();
+    $("#fname").dispatchEvent(new Event("input"));
+    $("#pickHint").textContent = "Not in the price list yet. Fill in its prices, then save.";
+    fromList = true;
+    $("#fmsg").textContent = '"' + $("#fname").value + '" isn\'t in the price list yet. Add a price for any store, then save: it goes straight onto your list.';
+    updLook();
+    location.hash = "#prices";
+    openForm("#pr-" + fStore);
+  }
+  $("#addItem").onclick = () => {
+    closeSugg();
+    const typed = $("#pick").value.trim(),
+      n = norm(typed);
+    const p = findProduct(typed);
+    const raw = $("#pqty").value.trim();
+    const q = raw === "" ? 1 : +raw;
+    if (!(q > 0) || q > MAXQ) {
+      $("#pickHint").textContent = "Enter a quantity above 0" + (q > MAXQ ? " and up to " + MAXQ : "") + ".";
       return;
     }
+    if (!p && n && matchProducts(typed).length) {
+      // close matches in the price list: pick one (Enter takes the highlighted one) or choose + Add for a new product
+      renderSugg(true);
+      suggMark(0);
+      $("#pick").focus();
+      $("#pickHint").textContent = "Pick a match above (Enter adds the highlighted one), or choose + Add for a new product.";
+      return;
+    }
+    if (!p) return void newFromPick();
     addToList(p, cleanQty(q), $("#punit").value);
     $("#pick").value = "";
     $("#pqty").value = 1;
     updPickUnit();
+    if (nameKey(p.name) !== nameKey(typed)) $("#pickHint").textContent = "Added " + p.name + ' (you typed "' + typed + '").';
   };
   for (const id of ["#pick", "#pqty"])
     $(id).addEventListener("keydown", (e) => {
@@ -1332,7 +1479,7 @@
   // show the unit next to Qty as you type: the saved product's unit, or the likely unit for a new name
   function updPickUnit() {
     const v = $("#pick").value.trim();
-    const p = products.find((x) => norm(x.name) === norm(v));
+    const p = findProduct(v);
     const g = !p && v ? guess(v) : null;
     const u = p ? p.unit : g?.u;
     const sel = $("#punit"),
@@ -1352,7 +1499,8 @@
     sel.dataset.cmp = u || "";
     sel.dataset.pid = p?.id || "";
     $("#pickHint").textContent = p
-      ? "Priced per " + ul(p.unit) + ". Pick another size if you're buying a different one."
+      ? (nameKey(p.name) !== nameKey(v) ? "That's " + p.name + " in your price list. " : "") +
+        "Priced per " + ul(p.unit) + ". Pick another size if you're buying a different one."
       : g
         ? "New product, likely priced per " + ul(g.u) + ". Press Add to enter its prices."
         : HINT;
@@ -1367,15 +1515,29 @@
   let sugg = [],
     suggAt = -1;
   function matchProducts(q) {
-    const words = norm(q).split(" ").filter(Boolean);
-    if (!words.length) return [];
+    const raw = norm(q);
+    if (!raw) return [];
+    // what you typed, its plural-free key, and each other name for it
+    const queries = [...new Set([raw, ...nameVariants(nameKey(q))])].map((x) => x.split(" ").filter(Boolean));
     return products
       .map((p) => {
-        const n = norm(p.name);
-        if (!words.every((w) => n.includes(w))) return null;
-        const w0 = words[0];
-        const score = n.startsWith(w0) ? 0 : n.split(/[^a-z0-9]+/).some((x) => x.startsWith(w0)) ? 1 : 2;
-        return { p, score };
+        let best = null;
+        for (const n of namesOf(p)) {
+          const nr = norm(n),
+            nk = nameKey(n),
+            fresh = !NOT_FRESH.test(nk);
+          queries.forEach((words, qi) => {
+            const wq = words.join(" ");
+            // an other name for fresh leaves (cilantro -> coriander) never finds coriander powder or seeds
+            if (!words.length || (!fresh && wq !== raw && wq !== nameKey(q) && FRESH_RE.test(wq))) return;
+            if (!words.every((w) => nr.includes(w) || nk.includes(singular(w)))) return;
+            const w0 = words[0],
+              starts = (x) => x.startsWith(w0) || x.startsWith(singular(w0));
+            const score = starts(nr) || starts(nk) ? 0 : nk.split(" ").some(starts) || nr.split(/[^\p{L}\p{N}]+/u).some(starts) ? 1 : 2;
+            if (best == null || score < best) best = score;
+          });
+        }
+        return best == null ? null : { p, score: best };
       })
       .filter(Boolean)
       .sort((a, b) => a.score - b.score || a.p.name.localeCompare(b.p.name))
@@ -1390,11 +1552,12 @@
     }
     return best;
   }
-  function renderSugg() {
+  function renderSugg(force) {
     const v = $("#pick").value.trim(),
       box = $("#sugg");
-    const exact = products.find((p) => norm(p.name) === norm(v));
-    sugg = !v || exact || document.activeElement !== $("#pick") ? [] : matchProducts(v);
+    const exact = findProduct(v);
+    const open = force === true || document.activeElement === $("#pick");
+    sugg = !v || exact || !open ? [] : matchProducts(v);
     suggAt = -1;
     const items = sugg.map((p, i) => {
       const c = cheapest(p);
@@ -1413,7 +1576,7 @@
       );
     });
     // nothing in the price list by that name: offer to add it
-    if (v && !exact && document.activeElement === $("#pick") && !sugg.some((p) => norm(p.name).startsWith(norm(v))))
+    if (v && !exact && open)
       items.push('<li role="option" id="sg' + sugg.length + '" data-i="new" class="new"><span>+ Add "' + esc(v) + '" to the price list</span></li>');
     box.innerHTML = items.join("");
     box.classList.toggle("hide", !items.length);
@@ -1422,8 +1585,7 @@
   }
   function pickSugg(li) {
     if (li.dataset.i === "new") {
-      closeSugg();
-      $("#addItem").click();
+      newFromPick();
       return;
     }
     const p = sugg[+li.dataset.i];
@@ -1433,6 +1595,14 @@
     updPickUnit();
     $("#pqty").focus();
     $("#pqty").select();
+  }
+  // highlight suggestion i (-1: none)
+  function suggMark(i) {
+    const lis = [...$("#sugg").querySelectorAll("li")];
+    suggAt = i < lis.length ? i : -1;
+    lis.forEach((li, j) => li.classList.toggle("on", j === suggAt));
+    if (suggAt >= 0) $("#pick").setAttribute("aria-activedescendant", lis[suggAt].id);
+    else $("#pick").removeAttribute("aria-activedescendant");
   }
   function closeSugg() {
     sugg = [];
@@ -1455,11 +1625,8 @@
     if (!lis.length) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      suggAt = (suggAt + (e.key === "ArrowDown" ? 1 : -1) + lis.length + 1) % (lis.length + 1);
-      if (suggAt === lis.length) suggAt = -1;
-      lis.forEach((li, i) => li.classList.toggle("on", i === suggAt));
-      if (suggAt >= 0) $("#pick").setAttribute("aria-activedescendant", lis[suggAt].id);
-      else $("#pick").removeAttribute("aria-activedescendant");
+      let at = (suggAt + (e.key === "ArrowDown" ? 1 : -1) + lis.length + 1) % (lis.length + 1);
+      suggMark(at === lis.length ? -1 : at);
     } else if (e.key === "Enter" && suggAt >= 0) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -1467,22 +1634,34 @@
     } else if (e.key === "Escape") closeSugg();
   });
   $("#slist").addEventListener("change", (e) => {
-    const uid = e.target.dataset.u;
-    if (uid) {
-      const it = list.items.find((i) => i.id === uid),
-        p = products.find((x) => x.id === uid);
+    const uk = e.target.dataset.u;
+    if (uk) {
+      const it = findLine(uk),
+        p = it && products.find((x) => x.id === it.id);
       if (it && p) {
+        dropPaid(uk);
         if (e.target.value === defU(p.unit)) delete it.u;
         else it.u = e.target.value;
+        // now the same line as another one (e.g. both Gala): add it into that line
+        const k = lk(it),
+          other = list.items.find((i) => i !== it && lk(i) === k);
+        if (other) {
+          other.qty = cleanQty((+other.qty || 0) + ((+it.qty || 0) * qopt(p.unit, it.u)[3]) / qopt(p.unit, other.u)[3]);
+          list.items = list.items.filter((i) => i !== it);
+          dropPaid(k);
+        }
+        renderList();
         saveList();
       }
       return;
     }
-    const id = e.target.dataset.q;
-    if (!id) return;
-    const it = list.items.find((i) => i.id === id);
+    const qk = e.target.dataset.q;
+    if (!qk) return;
+    const it = findLine(qk);
     if (it) {
-      it.qty = cleanQty(e.target.value);
+      const q = cleanQty(e.target.value);
+      if (q !== cleanQty(it.qty)) dropPaid(qk);
+      it.qty = q;
       e.target.value = it.qty;
       saveList();
     }
@@ -1497,26 +1676,41 @@
     // a price button: buy this item at that store; tapping your pick again (or "Use the best plan") goes back to the plan's choice
     const pb = e.target.closest("[data-ps],[data-auto]");
     if (pb) {
-      const it = list.items.find((i) => i.id === (pb.dataset.pid || pb.dataset.auto));
+      const it = findLine(pb.dataset.pid || pb.dataset.auto);
       if (!it) return;
       if (pb.dataset.auto || it.s === pb.dataset.ps) delete it.s;
       else if (pb.getAttribute("aria-pressed") === "true" && !it.s) return;
       else it.s = pb.dataset.ps;
       saveList();
       const back = pb.dataset.auto
-        ? $('#slist [data-pid="' + CSS.escape(it.id) + '"].on')
-        : $('#slist [data-pid="' + CSS.escape(it.id) + '"][data-ps="' + pb.dataset.ps + '"]');
+        ? $('#slist [data-pid="' + CSS.escape(lk(it)) + '"].on')
+        : $('#slist [data-pid="' + CSS.escape(lk(it)) + '"][data-ps="' + pb.dataset.ps + '"]');
       back?.focus({ preventScroll: true });
       return;
     }
     const id = e.target.dataset.rm;
     if (!id) return;
-    list.items = list.items.filter((i) => i.id !== id);
+    list.items = list.items.filter((i) => lk(i) !== id);
     renderList();
     saveList();
   });
+  // two taps, like deleting a product: the first asks, a second within 3 seconds clears
+  let clearT = null;
   $("#clearList").onclick = () => {
+    const b = $("#clearList");
     if (!list.items.length) return;
+    if (!clearT) {
+      b.dataset.was = b.textContent;
+      b.textContent = "Clear all " + list.items.length + "?";
+      clearT = setTimeout(() => {
+        clearT = null;
+        b.textContent = b.dataset.was;
+      }, 3000);
+      return;
+    }
+    clearTimeout(clearT);
+    clearT = null;
+    b.textContent = b.dataset.was;
     list.items = [];
     renderList();
     saveList();
@@ -1572,7 +1766,8 @@
   };
 
   // ---------- product form ----------
-  $("#fcat").innerHTML = CATS.map((c) => "<option>" + c + "</option>").join("");
+  // no category until one is picked or guessed: a name the app doesn't know must not land in Dairy unseen
+  $("#fcat").innerHTML = '<option value="">Pick a category</option>' + CATS.map((c) => "<option>" + c + "</option>").join("");
   const sizeOpts = () => {
     const cmp = $("#funit").value;
     return SIZE[dim(cmp)].map((x) => "<option" + (x[0] === natU(cmp) ? " selected" : "") + ">" + x[0] + "</option>").join("");
@@ -1680,12 +1875,14 @@
         }));
       if (rows.length) more[s.id] = rows;
     });
+    const name = $("#fname").value.trim().replace(/\s+/g, " ");
     return {
-      name: $("#fname").value.trim().replace(/\s+/g, " "),
+      name,
       category: $("#fcat").value,
       unit,
       prices,
       ...(Object.keys(more).length ? { more } : {}),
+      ...((a) => (a.length ? { aka: a } : {}))(readAka(name)),
     };
   }
   function updRates() {
@@ -1694,6 +1891,7 @@
     const meat = meatOnly(p);
     $("#meatNote").classList.toggle("hide", !meat);
     $("#fishNote").classList.toggle("hide", !(p.category === "Meats" && !meat));
+    $("#meatAsk").classList.toggle("hide", !(looksMeat(p.name) && p.category !== "Meats"));
     STORES.forEach((s) => {
       const r = rate(p, s.id),
         off = meat && !halalAt(s.id);
@@ -1777,6 +1975,25 @@
         ? ""
         : "Enter a price for any store. Pick another store above to add more.";
   }
+  // Also called: other names you type for this product, comma separated; used only while the box is ticked
+  function readAka(name) {
+    if (!$("#akaOn").checked) return [];
+    const out = [];
+    for (const x of $("#faka").value.split(/[,;\n]/)) {
+      const n = x.trim().replace(/\s+/g, " ").slice(0, 40);
+      if (n && nameKey(n) !== nameKey(name) && !out.some((o) => nameKey(o) === nameKey(n))) out.push(n);
+    }
+    return out.slice(0, 10);
+  }
+  function updAka() {
+    $("#akaBox").classList.toggle("hide", !$("#akaOn").checked);
+    const known = builtInNames($("#fname").value);
+    $("#akaKnown").textContent = known.length ? "Already found by: " + known.join(", ") + "." : "";
+  }
+  $("#akaOn").onchange = () => {
+    updAka();
+    if ($("#akaOn").checked) $("#faka").focus();
+  };
   function updLook() {
     const n = $("#fname").value.trim();
     if (!n) {
@@ -1833,6 +2050,10 @@
     touched.c = true;
     updRates();
   };
+  $("#setMeats").onclick = () => {
+    $("#fcat").value = "Meats";
+    $("#fcat").onchange();
+  };
   let gT,
     aiAsked = "";
   function applyGuess(c, u, how) {
@@ -1857,6 +2078,7 @@
   }
   $("#fname").oninput = () => {
     updLook();
+    updAka();
     if (editId) {
       updRates();
       return;
@@ -1876,7 +2098,7 @@
     $("#guessNote").textContent = "";
     if (autoSet) {
       autoSet = false;
-      if (!touched.c) $("#fcat").value = "Dairy";
+      if (!touched.c) $("#fcat").value = "";
       if (!touched.u && $("#funit").value !== "lb") {
         $("#funit").value = "lb";
         $("#funit").onchange();
@@ -1922,7 +2144,10 @@
     autoSet = false;
     $("#guessNote").textContent = "";
     $("#fname").value = "";
-    $("#fcat").value = "Dairy";
+    $("#akaOn").checked = false;
+    $("#faka").value = "";
+    updAka();
+    $("#fcat").value = "";
     $("#funit").value = "lb";
     curDim = "lb";
     curCmp = "lb";
@@ -1938,6 +2163,9 @@
     touched = { c: true, u: true };
     $("#guessNote").textContent = "";
     $("#fname").value = p.name;
+    $("#akaOn").checked = !!p.aka?.length;
+    $("#faka").value = (p.aka || []).join(", ");
+    updAka();
     $("#fcat").value = p.category;
     $("#funit").value = p.unit;
     curDim = dim(p.unit);
@@ -1969,6 +2197,13 @@
       m.textContent = "Give the product a name first.";
       return;
     }
+    if (!f.category) {
+      m.textContent = "Pick a category for " + f.name + ".";
+      $("#fcat").focus();
+      return;
+    }
+    // saved outside Meats although the name sounds like meat (you saw the warning): remember it's not meat
+    if (looksMeat(f.name) && f.category !== "Meats") f.notMeat = true;
     const bad = [
       ...Object.entries(f.prices),
       ...Object.entries(f.more || {}).flatMap(([s, a]) => a.map((e) => [s, e])),
@@ -1982,22 +2217,50 @@
       m.textContent = "This product was deleted while you were editing it. Saving it as a new product.";
       editId = null;
     }
-    const dup = products.find((p) => norm(p.name) === norm(f.name) && p.id !== editId);
+    // the same name (plurals and case ignored), or a name another product is also called
+    const others = products.filter((p) => p.id !== editId);
+    const dup = others.find((p) => nameKey(p.name) === nameKey(f.name));
     if (dup) {
-      m.textContent = '"' + f.name + '" is already in the list. Use Edit on the Price list tab to change it.';
+      m.textContent = '"' + f.name + '" is already in the list' + (dup.name !== f.name ? " as " + dup.name : "") + ". Use Edit on the Price list tab to change it.";
       return;
+    }
+    for (const n of [f.name, ...(f.aka || [])]) {
+      const o = others.find((p) => namesOf(p).some((x) => nameKey(x) === nameKey(n)));
+      if (o) {
+        m.textContent = '"' + n + '" is already a name for ' + o.name + ". Use a different name, or edit " + o.name + ".";
+        return;
+      }
     }
     const id = editId || "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     // the form shows only the stores you compare: keep the prices this product has at your other stores
     const old = editId && products.find((p) => p.id === editId);
+    let changed = !old;
     if (old) {
       const inForm = (sid) => STORES.some((s) => s.id === sid);
       for (const [sid, e] of Object.entries(old.prices || {})) if (!inForm(sid)) f.prices[sid] = e;
       for (const [sid, a] of Object.entries(old.more || {})) if (!inForm(sid)) (f.more = f.more || {})[sid] = a;
+      // a price you didn't change keeps the date it was checked (and where it came from); only new or changed ones get today
+      const same = (a, b) => a && b && +a.price === +b.price && +a.size === +b.size && a.unit === b.unit && (a.label || "") === (b.label || "");
+      const keep = (e, was) => (was && same(e, was) ? Object.assign(e, { at: was.at, src: was.src }) : ((changed = true), e));
+      for (const [sid, e] of Object.entries(f.prices)) if (inForm(sid)) keep(e, old.prices?.[sid]);
+      for (const [sid, a] of Object.entries(f.more || {})) {
+        if (!inForm(sid)) continue;
+        const pool = [...(old.more?.[sid] || [])];
+        for (const e of a) {
+          const i = pool.findIndex((x) => same(e, x));
+          keep(e, i >= 0 ? pool.splice(i, 1)[0] : null);
+        }
+      }
+      // a price taken away also counts as a change
+      for (const sid of Object.keys(old.prices || {})) if (inForm(sid) && !f.prices[sid]) changed = true;
+      for (const [sid, a] of Object.entries(old.more || {})) if (inForm(sid) && (f.more?.[sid] || []).length !== a.length) changed = true;
+      for (const e of [...Object.values(f.prices), ...Object.values(f.more || {}).flat()]) if (e.at === undefined) delete e.at;
+      for (const e of [...Object.values(f.prices), ...Object.values(f.more || {}).flat()]) if (e.src === undefined) e.src = "manual";
     }
     $("#save").disabled = true;
     try {
-      await putProduct({ id, ...f, updated: new Date().toISOString().slice(0, 10) });
+      const upd = changed || !old.updated ? new Date().toISOString().slice(0, 10) : old.updated;
+      await putProduct({ id, ...f, updated: upd });
       m.textContent = m.textContent.startsWith("This product was deleted")
         ? "Saved " + f.name + " again as a new product."
         : "Saved " + f.name + ".";
@@ -2114,11 +2377,12 @@
     saveSettings();
   };
   function renderTable() {
-    const q = $("#q").value.trim().toLowerCase();
+    const q = norm($("#q").value);
     const rows = products
-      .filter((p) => (catF === "All" || p.category === catF) && (!q || p.name.toLowerCase().includes(q)))
+      .filter((p) => (catF === "All" || p.category === catF) && (!q || namesOf(p).some((n) => norm(n).includes(q)) || matchProducts(q).includes(p)))
       .sort((a, b) => CATS.indexOf(a.category) - CATS.indexOf(b.category) || a.name.localeCompare(b.name));
     $("#emptyPrices").classList.toggle("hide", products.length > 0);
+    renderMeatCheck();
     clearTimeout(delT);
     pendingDel = null;
     // a column for each of your first 5 stores; with more, one "Other stores" column shows the best of the rest
@@ -2145,6 +2409,7 @@
             '</strong><span class="cat">' +
             esc(p.category) +
             "</span>" +
+            (p.aka?.length ? '<span class="src">also called ' + esc(p.aka.join(", ")) + "</span>" : "") +
             (p.updated ? '<span class="src">updated ' + esc(p.updated) + "</span>" : "") +
             "</td><td>per " +
             ul(p.unit) +
@@ -2198,6 +2463,45 @@
           ".</td></tr>"
         : "");
   }
+  // products that sound like meat but aren't under Meats (saved before the halal check), so the Zubaidah rule skips them
+  function renderMeatCheck() {
+    const sus = products.filter((p) => p.category !== "Meats" && !p.notMeat && looksMeat(p.name));
+    $("#meatCheck").classList.toggle("hide", !sus.length);
+    $("#meatCheck").innerHTML = sus.length
+      ? "<p style=\"margin:0 0 6px\">" +
+        (sus.length === 1
+          ? "This product sounds like meat but isn't under Meats, so it can be bought at any store, not only"
+          : "These products sound like meat but aren't under Meats, so they can be bought at any store, not only") +
+        ' <span class="hN">' +
+        esc(halalNames()) +
+        "</span>.</p>" +
+        sus
+          .map(
+            (p) =>
+              '<div class="row" style="align-items:center;gap:8px;margin-top:4px"><strong>' +
+              esc(p.name) +
+              '</strong> <span class="cat">' +
+              esc(p.category) +
+              '</span><button type="button" class="ghost nf" data-mk-meat="' +
+              esc(p.id) +
+              '">Move to Meats</button><button type="button" class="ghost nf" data-mk-not="' +
+              esc(p.id) +
+              '">Not meat</button></div>',
+          )
+          .join("")
+      : "";
+  }
+  $("#meatCheck").addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    const p = b && products.find((x) => x.id === (b.dataset.mkMeat || b.dataset.mkNot));
+    if (!p) return;
+    const q = { ...p };
+    if (b.dataset.mkMeat) {
+      q.category = "Meats";
+      delete q.notMeat;
+    } else q.notMeat = true;
+    await putProduct(q).catch(err);
+  });
   let pendingDel = null,
     delT;
   $("#ptable").addEventListener("click", async (e) => {
@@ -2357,15 +2661,15 @@
   // They change the in-store totals and what's logged to the budget, never the regular price list.
   const r2 = (n) => Math.round(n * 100) / 100;
   // what a planned line costs today: the price you typed, else the plan's cost less the store's % off
-  const paidCost = (l) => (l.p.id in shop.paid ? shop.paid[l.p.id] : r2(l.cost * (1 - (shop.off[l.s] || 0) / 100)));
+  const paidCost = (l) => (l.k in shop.paid ? shop.paid[l.k] : r2(l.cost * (1 - (shop.off[l.s] || 0) / 100)));
   let editing = null; // product id whose price editor is open, or "off:<store>" for a store's % off
   function renderShop() {
     const { rows, best } = optimize();
     const lines = best ? best.lines.filter(Boolean) : [];
     const by = {};
     lines.forEach((l) => (by[l.s] = by[l.s] || []).push(l));
-    const unpriced = rows.filter((r) => !lines.some((l) => l.p.id === r.p.id));
-    const done = rows.filter((r) => shop.checked[r.p.id]).length;
+    const unpriced = rows.filter((r) => !lines.some((l) => l.k === r.k));
+    const done = rows.filter((r) => shop.checked[r.k]).length;
     $("#shopReset").classList.toggle("hide", !done);
     $("#finish").classList.toggle("hide", !lines.length);
     $("#shopHint").classList.toggle("hide", !lines.length);
@@ -2382,17 +2686,17 @@
       " in your cart" +
       (done === rows.length ? ". All done!" : ".");
     const sum = (ls, f) => r2(ls.reduce((a, l) => a + f(l), 0));
-    const tick = (p, sub, l) => {
-      const on = !!shop.checked[p.id];
+    const tick = (p, sub, l, k) => {
+      const on = !!shop.checked[k];
       let price = "";
       if (l) {
         const now = paidCost(l),
-          sale = now < l.cost - 0.004 || p.id in shop.paid;
+          sale = now < l.cost - 0.004 || k in shop.paid;
         price =
           '<button type="button" class="tp' +
           (sale ? " sale" : "") +
           '" data-edit="' +
-          esc(p.id) +
+          esc(k) +
           '" aria-label="Price paid for ' +
           esc(p.name) +
           ": " +
@@ -2406,23 +2710,23 @@
         '<div class="tick' +
         (on ? " done" : "") +
         '"><input type="checkbox" id="tk-' +
-        esc(p.id) +
+        esc(k) +
         '" data-tick="' +
-        esc(p.id) +
+        esc(k) +
         '"' +
         (on ? " checked" : "") +
         '><label class="tn" for="tk-' +
-        esc(p.id) +
+        esc(k) +
         '">' +
         esc(p.name) +
         "</label>" +
         price +
         '<label class="tq" for="tk-' +
-        esc(p.id) +
+        esc(k) +
         '">' +
         sub +
         "</label></div>";
-      if (l && editing === p.id)
+      if (l && editing === k)
         h +=
           '<div class="ped"><label for="ped-in">Total you paid for ' +
           sub +
@@ -2430,10 +2734,10 @@
           ' $</label><div class="row"><input id="ped-in" type="number" min="0" step="0.01" inputmode="decimal" value="' +
           paidCost(l).toFixed(2) +
           '"><button type="button" class="pri nf" data-psave="' +
-          esc(p.id) +
+          esc(k) +
           '">Save</button>' +
-          (p.id in shop.paid
-            ? '<button type="button" class="ghost nf" data-pclear="' + esc(p.id) + '">Regular price</button>'
+          (k in shop.paid
+            ? '<button type="button" class="ghost nf" data-pclear="' + esc(k) + '">Regular price</button>'
             : "") +
           '<button type="button" class="ghost nf" data-pcancel>Cancel</button></div><p class="mut sm">Regular price ' +
           money(l.cost) +
@@ -2446,13 +2750,13 @@
           planned = sum(ls, (l) => l.cost),
           now = sum(ls, paidCost),
           cart = sum(
-            ls.filter((l) => shop.checked[l.p.id]),
+            ls.filter((l) => shop.checked[l.k]),
             paidCost,
           ),
           off = shop.off[s.id] || 0,
           // savings so far: only what's in the cart (ticked) counts
           saved = r2(
-            ls.filter((l) => shop.checked[l.p.id]).reduce((a, l) => a + l.cost - paidCost(l), 0),
+            ls.filter((l) => shop.checked[l.k]).reduce((a, l) => a + l.cost - paidCost(l), 0),
           );
         const offEd =
           editing === "off:" + s.id
@@ -2490,7 +2794,7 @@
           infoText("i-saved-" + s.id, "Saved vs. regular prices on the items you've ticked: your typed prices and % off today.") +
           infoText("i-off-" + s.id, "Store-wide sale, e.g. 10% off. Prices you typed stay as they are.") +
           offEd +
-          ls.map((l) => tick(l.p, fmtQty(l.qty) + " " + esc(qlabel(l.p.unit, l.u, l.qty)), l)).join("") +
+          ls.map((l) => tick(l.p, fmtQty(l.qty) + " " + esc(qlabel(l.p.unit, l.u, l.qty)), l, l.k)).join("") +
           "</div>"
         );
       })
@@ -2499,7 +2803,7 @@
       h +=
         '<div class="shop" style="--sc:var(--mut)"><h2><span>No price yet</span></h2>' +
         unpriced
-          .map((r) => tick(r.p, fmtQty(cleanQty(r.it.qty)) + " " + esc(qlabel(r.p.unit, r.it.u, r.it.qty))))
+          .map((r) => tick(r.p, fmtQty(cleanQty(r.it.qty)) + " " + esc(qlabel(r.p.unit, r.it.u, r.it.qty)), null, r.k))
           .join("") +
         "</div>";
     $("#shopOut").innerHTML = h;
@@ -2513,7 +2817,7 @@
     $("#paidRow").innerHTML = STORES.filter((s) => by[s.id])
       .map((s) => {
         const t = sum(by[s.id], paidCost),
-          got = by[s.id].filter((l) => shop.checked[l.p.id]);
+          got = by[s.id].filter((l) => shop.checked[l.k]);
         return (
           '<div><label for="paid-' +
           s.id +
@@ -2600,7 +2904,7 @@
       if (!(amount > 0)) continue;
       // split over the items ticked at that store; if none are ticked, over everything planned there
       const all = lines.filter((l) => l.s === inp.dataset.paid),
-        got = all.filter((l) => shop.checked[l.p.id]),
+        got = all.filter((l) => shop.checked[l.k]),
         ls = got.length ? got : all,
         planned = ls.reduce((a, l) => a + paidCost(l), 0) || 1;
       // split what was paid across categories in proportion to the plan
@@ -2632,14 +2936,14 @@
     saveState("budget");
     const saved = r2(
       lines
-        .filter((l) => shop.checked[l.p.id] && added.some((t) => t.store === l.s))
+        .filter((l) => shop.checked[l.k] && added.some((t) => t.store === l.s))
         .reduce((a, l) => a + l.cost - paidCost(l), 0),
     );
     const bought = new Set(Object.keys(shop.checked));
     shop = { checked: {}, paid: {}, off: {} };
     saveState("shop");
     if ($("#finClear").checked) {
-      list.items = list.items.filter((i) => !bought.has(i.id));
+      list.items = list.items.filter((i) => !bought.has(lk(i)));
       renderList();
       saveList();
     }
@@ -2932,7 +3236,7 @@
           '<input type="color" value="' + s.c + '" data-sc aria-label="Colour for ' + nm + '">' +
           '<input class="stn" value="' + nm + '" maxlength="40" data-sn aria-label="Name of ' + nm + '">' +
           '<label class="chk"><input type="checkbox" data-son' + (s.on !== false ? " checked" : "") + "> Compare</label>" +
-          '<label class="chk"><input type="checkbox" data-sh' + (s.tags?.includes(HALAL) ? " checked" : "") + "> Halal meat</label>" +
+          '<label class="chk"><input type="checkbox" data-sh' + (s.tags?.includes(HALAL) ? " checked" : "") + "> Zabiha Halal Meat</label>" +
           '<span class="sm mut nowrap">' + n + " price" + (n === 1 ? "" : "s") + "</span>" +
           '<span class="stb"><button type="button" class="x" data-sup aria-label="Move ' + nm + ' up"' + (i ? "" : " disabled") + ">↑</button>" +
           '<button type="button" class="x" data-sdn aria-label="Move ' + nm + ' down"' + (i < live.length - 1 ? "" : " disabled") + ">↓</button>" +
