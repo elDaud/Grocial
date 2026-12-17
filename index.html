@@ -267,6 +267,7 @@
                   <label for="shName">Your name, as friends see it</label
                   ><input id="shName" maxlength="30" placeholder="e.g. MD" />
                 </div>
+                <button class="pri nf hide" id="shSend">Send my prices</button>
                 <button class="pri nf" id="shLink">Copy share link</button>
                 <button class="ghost nf" id="shFile">Download file</button>
               </div>
@@ -275,6 +276,7 @@
                 <input type="file" id="shImport" accept=".json,application/json" class="vh" tabindex="-1" aria-hidden="true" />
               </div>
               <label class="chk"><input type="checkbox" id="shUse" /> Use friends' prices where I have none</label>
+              <p class="warn hide" id="shComm" role="status"></p>
               <p class="msg" id="shMsg" role="status"></p>
               <div id="shReview" class="hide"></div>
               <ul class="stl" id="shFriends"></ul>
@@ -424,6 +426,6 @@
     </div>
 
     <script src="js/optimizer.js?v=5469c3fc31"></script>
-    <script src="js/app.js?v=4efcd9a19b"></script>
+    <script src="js/app.js?v=c63f04c298"></script>
   </body>
 </html>

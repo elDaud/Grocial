@@ -39,7 +39,10 @@ async function open(data = {}, opts = {}) {
   if (opts.starter !== undefined) await ctx.route(ORIGIN + '/data/starter-prices.json', r => typeof opts.starter === 'number'
     ? r.fulfill({ status: opts.starter, body: '' })
     : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.starter) }));
+  // opts.community replaces data/community-prices.json; opts.inbox sets the "Send my prices" address
+  if (opts.community !== undefined) await ctx.route(ORIGIN + '/data/community-prices.json', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.community) }));
   const page = await ctx.newPage();
+  if (opts.inbox) await page.addInitScript(u => { window.GROCIAL_INBOX = { url: u, to: 'MD' }; }, opts.inbox);
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED|fonts/.test(m.text())) errors.push(m.text()); });

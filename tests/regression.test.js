@@ -1364,4 +1364,30 @@ test('[share] link round trip: import review, alias, friend price used only wher
     ok(!(await stored(page)).products.some(p=>p.shared),'removed');
   });
 });
+test('[share] Send my prices posts the share to the inbox; community prices are offered once for review', async () => {
+  const o = await open({ products: [P('m1', 'Whole milk', 'Dairy', 'gal', { walmart: [3.48, 1, 'gal'] })], settings: { ...NEUTRAL, shareName: 'Sara' } },
+    { hash: '#prices', inbox: 'https://inbox.example/submit', community: { grocial: 1, packs: [
+      { grocial: 1, by: 'Ali', at: '2026-12-15', stores: [{ id: 'w', n: 'Wegmans' }], items: [{ n: 'Milk, whole', u: 'gal', c: 'Dairy', p: { w: [{ price: 3.59, size: 1, unit: 'gal', at: '2026-12-15' }] } }] },
+      { grocial: 1, by: 'Sara', at: '2026-12-10', stores: [], items: [] }] } });
+  try {
+    const { page } = o;
+    let got;
+    await o.ctx.route('https://inbox.example/submit', r => { got = JSON.parse(r.request().postData()); r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"ok":true}' }); });
+    await page.evaluate(() => (document.querySelector('#shareBox').open = true));
+    await page.click('#shSend');
+    await page.waitForFunction(() => /Sent 1 product to MD/.test(document.querySelector('#shMsg').textContent));
+    eq([got.by, got.items[0].n, got.items[0].p.walmart[0].price], ['Sara', 'Whole milk', 3.48]);
+    // Ali's pack is new; Sara's own pack is not offered to Sara
+    ok(/New prices from Ali\b/.test(await page.locator('#shComm').innerText()), 'community banner');
+    await page.click('#commGo');
+    eq(await page.$eval('#shReview select', s => s.selectedOptions[0].textContent), 'Same as Whole milk');
+    await page.click('#rvGo');
+    await page.waitForFunction(() => /Imported/.test(document.querySelector('#shMsg').textContent));
+    const p = (await stored(page)).products[0];
+    eq([p.shared.wegmans[0].by, p.shared.wegmans[0].price, (await stored(page)).settings.commSeen], ['Ali', 3.59, ['Ali|2026-12-15']]);
+    ok(await page.locator('#shComm').isHidden(), 'banner gone after import');
+    eq(o.errors, [], 'page errors');
+  } finally { await o.ctx.close(); }
+});
+
 run();

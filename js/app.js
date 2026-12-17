@@ -3636,6 +3636,9 @@
   // A share is a small JSON "pack" of your own prices (not estimates), sent as a link (#import=..., gzip + base64 in
   // the part of the address that never reaches a server) or a file. Importing one shows each product with its match
   // in your list; nothing is merged until you press Import. A friend's prices go in p.shared, never in your prices.
+  // "Send my prices": posts your share to the price inbox (tools/price-inbox/worker.js), which files it as a GitHub
+  // issue for review before it goes into data/community-prices.json. Empty url = no Send button.
+  const INBOX = { url: "", to: "MD", ...(window.GROCIAL_INBOX || {}) };
   function packPrices() {
     const items = products
       .map((p) => {
@@ -3721,7 +3724,7 @@
     return { by, area, at, stores, items };
   }
   let review = null; // a friend's pack waiting for you to check the matches: { pack, rows, missing, none }
-  function startReview(d) {
+  function startReview(d, commKey) {
     const pack = cleanPack(d);
     if (!pack || !pack.items.length) {
       review = null;
@@ -3752,10 +3755,11 @@
       else sel = "new";
       rows.push({ it, lp, cands, sel, note, exact: !!exact && fits(exact) });
     }
-    review = { pack, rows, missing: [...missing], none: pack.items.length - rows.length };
+    review = { pack, rows, missing: [...missing], none: pack.items.length - rows.length, commKey };
     $("#shMsg").textContent = "";
     $("#shareBox").open = true;
     renderReview();
+    renderShare();
   }
   // a friend's rate that's far from yours at the same store is most often a size or unit typed wrong
   function outlierNote(r) {
@@ -3823,7 +3827,8 @@
       '</button><button class="ghost nf" id="rvNo">Cancel</button></div>';
   }
   async function doImport() {
-    const { pack, rows } = review;
+    const { pack, rows, commKey } = review;
+    if (commKey) markSeen(commKey);
     let got = 0,
       made = 0;
     review = null;
@@ -3891,7 +3896,19 @@
     $("#shUse").checked = settings.useShared !== false;
     const fl = friendsList(),
       names = Object.keys(fl).sort();
-    $("#shCount").textContent = names.length ? "(" + plural(names.length, "friend") + ")" : "";
+    const cn = commNew();
+    $("#shCount").textContent =
+      (names.length ? "(" + plural(names.length, "friend") + ")" : "") + (cn.length ? " · " + cn.length + " new to review" : "");
+    $("#shComm").classList.toggle("hide", !cn.length || !!review);
+    $("#shComm").innerHTML = cn.length
+      ? "New prices from " +
+        cn
+          .slice(0, 4)
+          .map((p) => "<strong>" + esc(String(p.by || "a friend").slice(0, 30)) + "</strong>")
+          .join(", ") +
+        (cn.length > 4 ? " and " + (cn.length - 4) + " more" : "") +
+        ' are in the shared price list. <button class="pri nf" id="commGo">Review</button>'
+      : "";
     $("#shFriends").innerHTML = names
       .map(
         (n) =>
@@ -3937,6 +3954,30 @@
       $("#shMsg").querySelector("input").select();
     }
   };
+  if (INBOX.url) {
+    $("#shSend").textContent = "Send my prices to " + INBOX.to;
+    $("#shSend").classList.remove("hide");
+    $("#shLink").classList.replace("pri", "ghost");
+  }
+  $("#shSend").onclick = async () => {
+    if (needName()) return;
+    const pack = packPrices();
+    if (!pack.items.length) return void ($("#shMsg").textContent = "You have no prices to share yet.");
+    const b = $("#shSend");
+    b.disabled = true;
+    $("#shMsg").textContent = "Sending…";
+    try {
+      const r = await fetch(INBOX.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pack) });
+      const d = await r.json().catch(() => ({}));
+      $("#shMsg").textContent = r.ok
+        ? "Sent " + plural(pack.items.length, "product") + " to " + INBOX.to + ". Thank you!"
+        : d.error || "Couldn't send right now. Try again later.";
+    } catch (e) {
+      $("#shMsg").textContent = "Couldn't send. Check your internet connection and try again.";
+    } finally {
+      b.disabled = false;
+    }
+  };
   $("#shFile").onclick = () => {
     if (needName()) return;
     const pack = packPrices();
@@ -3970,7 +4011,7 @@
   });
   $("#shReview").addEventListener("click", (e) => {
     if (e.target.id === "rvGo") doImport();
-    if (e.target.id === "rvNo") (review = null), renderReview(), ($("#shMsg").textContent = "Import cancelled.");
+    if (e.target.id === "rvNo") (review = null), renderReview(), renderShare(), ($("#shMsg").textContent = "Import cancelled.");
   });
   $("#shFriends").addEventListener("click", async (e) => {
     const by = e.target.dataset?.unshare;
@@ -3988,6 +4029,34 @@
     $("#shMsg").textContent = "Removed " + by + "'s prices.";
     renderAll();
   });
+  // ---------- community prices ----------
+  // data/community-prices.json holds shares that were sent in and reviewed: { grocial: 1, packs: [pack, ...] }.
+  // Each new pack is offered once for review; Import (or Skip all) marks it seen in settings.commSeen.
+  let community = [];
+  const packKey = (p) => String(p.by || "") + "|" + String(p.at || "");
+  const commNew = () =>
+    community.filter(
+      (p) => !(settings.commSeen || []).includes(packKey(p)) && nameKey(p.by || "") !== nameKey(settings.shareName || "-"),
+    );
+  async function loadCommunity() {
+    try {
+      const r = await fetch("data/community-prices.json", { cache: "no-cache" });
+      if (!r.ok) return;
+      const d = await r.json();
+      community = (Array.isArray(d?.packs) ? d.packs : []).filter((p) => p && p.grocial === 1 && Array.isArray(p.items));
+      renderShare();
+    } catch (e) {}
+  }
+  function markSeen(key) {
+    settings.commSeen = [...new Set([...(settings.commSeen || []), key])].slice(-200);
+    saveSettings();
+  }
+  $("#shComm").addEventListener("click", (e) => {
+    if (e.target.id !== "commGo") return;
+    const p = commNew()[0];
+    if (p) startReview(p, packKey(p));
+  });
+
   // opened from a share link: check the matches once the price list has loaded
   async function importFromLink() {
     const m = location.hash.match(/^#import=(.+)$/);
@@ -4011,6 +4080,7 @@
   renderAll();
   seedLocal();
   importFromLink();
+  loadCommunity();
   (async () => {
     for (let i = 0; i < 30 && !(window.claude && window.claude.use); i++)
       await new Promise((r) => setTimeout(r, 100));
