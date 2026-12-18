@@ -40,7 +40,10 @@ async function open(data = {}, opts = {}) {
     ? r.fulfill({ status: opts.starter, body: '' })
     : r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.starter) }));
   // opts.community replaces data/community-prices.json; opts.inbox sets the "Send my prices" address
-  if (opts.community !== undefined) await ctx.route(ORIGIN + '/data/community-prices.json', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(opts.community) }));
+  // the app reads the shared prices from GitHub first: never reach the network in tests
+  await ctx.route('https://raw.githubusercontent.com/**', r => opts.community !== undefined
+    ? r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(opts.community) })
+    : r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"grocial":1,"packs":[]}' }));
   const page = await ctx.newPage();
   if (opts.inbox) await page.addInitScript(u => { window.GROCIAL_INBOX = { url: u, to: 'MD' }; }, opts.inbox);
   const errors = [];

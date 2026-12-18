@@ -327,7 +327,7 @@
   function friendOffers(p, sid) {
     if (meatOnly(p) && !halalAt(sid)) return [];
     const by = {};
-    for (const e of Array.isArray(p.shared?.[sid]) ? p.shared[sid] : [])
+    for (const e of [...(Array.isArray(p.shared?.[sid]) ? p.shared[sid] : []), ...communityFor(p, sid)])
       if (e && e.by && ageDays(whenOf(e)) <= FRESH_DAYS && (!by[e.by] || whenOf(e) > whenOf(by[e.by]))) by[e.by] = e;
     return Object.values(by)
       .map((e) => offerOf(p, e))
@@ -3724,7 +3724,7 @@
     return { by, area, at, stores, items };
   }
   let review = null; // a friend's pack waiting for you to check the matches: { pack, rows, missing, none }
-  function startReview(d, commKey) {
+  function startReview(d) {
     const pack = cleanPack(d);
     if (!pack || !pack.items.length) {
       review = null;
@@ -3755,7 +3755,7 @@
       else sel = "new";
       rows.push({ it, lp, cands, sel, note, exact: !!exact && fits(exact) });
     }
-    review = { pack, rows, missing: [...missing], none: pack.items.length - rows.length, commKey };
+    review = { pack, rows, missing: [...missing], none: pack.items.length - rows.length };
     $("#shMsg").textContent = "";
     $("#shareBox").open = true;
     renderReview();
@@ -3827,8 +3827,7 @@
       '</button><button class="ghost nf" id="rvNo">Cancel</button></div>';
   }
   async function doImport() {
-    const { pack, rows, commKey } = review;
-    if (commKey) markSeen(commKey);
+    const { pack, rows } = review;
     let got = 0,
       made = 0;
     review = null;
@@ -3896,18 +3895,12 @@
     $("#shUse").checked = settings.useShared !== false;
     const fl = friendsList(),
       names = Object.keys(fl).sort();
-    const cn = commNew();
-    $("#shCount").textContent =
-      (names.length ? "(" + plural(names.length, "friend") + ")" : "") + (cn.length ? " · " + cn.length + " new to review" : "");
-    $("#shComm").classList.toggle("hide", !cn.length || !!review);
-    $("#shComm").innerHTML = cn.length
-      ? "New prices from " +
-        cn
-          .slice(0, 4)
-          .map((p) => "<strong>" + esc(String(p.by || "a friend").slice(0, 30)) + "</strong>")
-          .join(", ") +
-        (cn.length > 4 ? " and " + (cn.length - 4) + " more" : "") +
-        ' are in the shared price list. <button class="pri nf" id="commGo">Review</button>'
+    const people = new Set(community.map((p) => p.by).filter((b) => nameKey(b) !== nameKey(settings.shareName || "-")));
+    $("#shCount").textContent = names.length ? "(" + plural(names.length, "friend") + ")" : "";
+    $("#shComm").classList.toggle("hide", !people.size);
+    $("#shComm").textContent = people.size
+      ? "Shared prices from " + plural(people.size, "person") .replace("persons", "people") + " are used where you have no price of your own" +
+        (settings.useShared === false ? " (turned off below)." : ".")
       : "";
     $("#shFriends").innerHTML = names
       .map(
@@ -3929,6 +3922,8 @@
   $("#shName").onchange = (e) => {
     settings.shareName = e.target.value.trim().replace(/\s+/g, " ").slice(0, 30);
     saveSettings();
+    indexCommunity();
+    renderAll();
   };
   $("#shUse").onchange = (e) => {
     settings.useShared = e.target.checked;
@@ -4030,32 +4025,49 @@
     renderAll();
   });
   // ---------- community prices ----------
-  // data/community-prices.json holds shares that were sent in and reviewed: { grocial: 1, packs: [pack, ...] }.
-  // Each new pack is offered once for review; Import (or Skip all) marks it seen in settings.commSeen.
-  let community = [];
-  const packKey = (p) => String(p.by || "") + "|" + String(p.at || "");
-  const commNew = () =>
-    community.filter(
-      (p) => !(settings.commSeen || []).includes(packKey(p)) && nameKey(p.by || "") !== nameKey(settings.shareName || "-"),
-    );
+  // data/community-prices.json holds everyone's checked prices: { grocial: 1, packs: [pack, ...] }, one pack per
+  // person, kept up to date by tools/merge-prices.js. They're used silently, read-only and never saved into your
+  // data: a product gets them when one of its names matches the shared product's name exactly, at stores with
+  // the same name as yours, only where you have no price of your own.
+  const COMMUNITY_URL = "https://raw.githubusercontent.com/elDaud/Grocial/main/data/community-prices.json";
+  let community = [],
+    commIdx = new Map(); // nameKey -> [{ store: storeKey, e: entry with by }]
   async function loadCommunity() {
     try {
-      const r = await fetch("data/community-prices.json", { cache: "no-cache" });
+      // straight from the repo, so a merge shows up within minutes without waiting for the site to rebuild
+      let r = await fetch(COMMUNITY_URL, { cache: "no-cache" }).catch(() => null);
+      if (!r?.ok) r = await fetch("data/community-prices.json", { cache: "no-cache" });
       if (!r.ok) return;
       const d = await r.json();
-      community = (Array.isArray(d?.packs) ? d.packs : []).filter((p) => p && p.grocial === 1 && Array.isArray(p.items));
-      renderShare();
+      community = (Array.isArray(d?.packs) ? d.packs : []).map(cleanPack).filter(Boolean);
+      indexCommunity();
+      renderAll();
     } catch (e) {}
   }
-  function markSeen(key) {
-    settings.commSeen = [...new Set([...(settings.commSeen || []), key])].slice(-200);
-    saveSettings();
+  function indexCommunity() {
+    commIdx = new Map();
+    const me = nameKey(settings.shareName || "");
+    for (const pk of community) {
+      if (me && nameKey(pk.by) === me) continue; // your own prices come back as yours already
+      for (const it of pk.items)
+        for (const n of new Set([it.n, ...it.aka].map(nameKey)))
+          for (const [sid, es] of Object.entries(it.p)) {
+            const a = commIdx.get(n) || [];
+            for (const e of es) a.push({ store: storeKey(pk.stores[sid]), u: it.u, e: { ...e, by: pk.by, ...(pk.area ? { area: pk.area } : {}) } });
+            commIdx.set(n, a);
+          }
+    }
   }
-  $("#shComm").addEventListener("click", (e) => {
-    if (e.target.id !== "commGo") return;
-    const p = commNew()[0];
-    if (p) startReview(p, packKey(p));
-  });
+  function communityFor(p, sid) {
+    if (!commIdx.size) return [];
+    const st = storeKey(sName(sid)),
+      seen = new Set(),
+      out = [];
+    for (const n of namesOf(p))
+      for (const x of commIdx.get(nameKey(n)) || [])
+        if (x.store === st && dim(x.u) === dim(p.unit) && !seen.has(x.e)) seen.add(x.e), out.push(x.e);
+    return out;
+  }
 
   // opened from a share link: check the matches once the price list has loaded
   async function importFromLink() {

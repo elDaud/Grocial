@@ -1364,28 +1364,32 @@ test('[share] link round trip: import review, alias, friend price used only wher
     ok(!(await stored(page)).products.some(p=>p.shared),'removed');
   });
 });
-test('[share] Send my prices posts the share to the inbox; community prices are offered once for review', async () => {
-  const o = await open({ products: [P('m1', 'Whole milk', 'Dairy', 'gal', { walmart: [3.48, 1, 'gal'] })], settings: { ...NEUTRAL, shareName: 'Sara' } },
+test('[share] Send my prices posts the share to the inbox; community prices are used silently for exact name matches', async () => {
+  const o = await open({ products: [P('m1', 'Whole milk', 'Dairy', 'gal', { walmart: [3.48, 1, 'gal'] }), P('e1', 'Eggs', 'Dairy', 'box12', { walmart: [2.97, 1, 'dozen'] })],
+      list: { items: [{ id: 'm1', qty: 1 }] }, settings: { ...NEUTRAL, shareName: 'Sara' } },
     { hash: '#prices', inbox: 'https://inbox.example/submit', community: { grocial: 1, packs: [
-      { grocial: 1, by: 'Ali', at: '2026-12-15', stores: [{ id: 'w', n: 'Wegmans' }], items: [{ n: 'Milk, whole', u: 'gal', c: 'Dairy', p: { w: [{ price: 3.59, size: 1, unit: 'gal', at: '2026-12-15' }] } }] },
-      { grocial: 1, by: 'Sara', at: '2026-12-10', stores: [], items: [] }] } });
+      { grocial: 1, by: 'Ali', at: new Date().toISOString().slice(0, 10), stores: [{ id: 'w', n: 'Wegmans' }], items: [
+        { n: 'Whole Milk', u: 'gal', c: 'Dairy', p: { w: [{ price: 2.99, size: 1, unit: 'gal' }] } },
+        { n: 'Egg whites', u: 'gal', c: 'Dairy', p: { w: [{ price: 1, size: 1, unit: 'gal' }] } }] },
+      { grocial: 1, by: 'Sara', at: '2026-12-10', stores: [{ id: 'w', n: 'Wegmans' }], items: [{ n: 'Eggs', u: 'box12', p: { w: [{ price: 0.5, size: 1, unit: 'dozen' }] } }] }] } });
   try {
     const { page } = o;
     let got;
     await o.ctx.route('https://inbox.example/submit', r => { got = JSON.parse(r.request().postData()); r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"ok":true}' }); });
     await page.evaluate(() => (document.querySelector('#shareBox').open = true));
     await page.click('#shSend');
-    await page.waitForFunction(() => /Sent 1 product to MD/.test(document.querySelector('#shMsg').textContent));
-    eq([got.by, got.items[0].n, got.items[0].p.walmart[0].price], ['Sara', 'Whole milk', 3.48]);
-    // Ali's pack is new; Sara's own pack is not offered to Sara
-    ok(/New prices from Ali\b/.test(await page.locator('#shComm').innerText()), 'community banner');
-    await page.click('#commGo');
-    eq(await page.$eval('#shReview select', s => s.selectedOptions[0].textContent), 'Same as Whole milk');
-    await page.click('#rvGo');
-    await page.waitForFunction(() => /Imported/.test(document.querySelector('#shMsg').textContent));
-    const p = (await stored(page)).products[0];
-    eq([p.shared.wegmans[0].by, p.shared.wegmans[0].price, (await stored(page)).settings.commSeen], ['Ali', 3.59, ['Ali|2026-12-15']]);
-    ok(await page.locator('#shComm').isHidden(), 'banner gone after import');
+    await page.waitForFunction(() => /Sent 2 products to MD/.test(document.querySelector('#shMsg').textContent));
+    eq([got.by, got.items.map(i => i.n).sort()], ['Sara', ['Eggs', 'Whole milk']]);
+    ok(/Shared prices from 1 person/.test(await page.locator('#shComm').innerText()), 'info line');
+    // Ali's Whole Milk (exact name) is used at Wegmans; "Egg whites" never lands on Eggs; Sara's own pack is ignored
+    await page.waitForFunction(() => /Ali's price/.test(document.querySelector('#ptable').innerText));
+    const rows = await page.$$eval('#ptable tbody tr', trs => trs.map(t => t.innerText.replace(/\s+/g, ' ')));
+    ok(rows.some(r => /Whole milk/.test(r) && /\$2\.99/.test(r) && /Ali's price/.test(r)), rows.join('\n'));
+    ok(!rows.some(r => /^Eggs/.test(r) && /\$0\.5/.test(r)), 'own pack not used');
+    const st = await stored(page);
+    ok(!st.products.some(p => p.shared), 'nothing written to your data');
+    await page.goto(page.url().split('#')[0] + '#plan');
+    ok(/Ali's price/.test(await page.locator('#planOut').innerText()), 'plan uses community price');
     eq(o.errors, [], 'page errors');
   } finally { await o.ctx.close(); }
 });
