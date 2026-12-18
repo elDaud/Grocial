@@ -1,0 +1,9 @@
+// Cloudflare builds this repo into the grocial-inbox Worker (Git integration). Only the price inbox is deployed;
+// the app itself stays on GitHub Pages. keep_vars keeps REPO and ORIGINS set in the dashboard; secrets are always kept.
+{
+  "name": "grocial-inbox",
+  "main": "tools/price-inbox/worker.js",
+  "compatibility_date": "2026-12-01",
+  "keep_vars": true,
+  "workers_dev": true
+}
