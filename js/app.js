@@ -3950,7 +3950,7 @@
     }
   };
   if (INBOX.url) {
-    $("#shSend").textContent = "Contribute prices";
+    $("#shSend").textContent = "🤝 Save together";
     $("#shSend").title = "Add your prices to the shared list everyone's app uses";
     $("#shSend").classList.remove("hide");
     $("#shLink").classList.replace("pri", "ghost");
@@ -3966,7 +3966,7 @@
       const r = await fetch(INBOX.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pack) });
       const d = await r.json().catch(() => ({}));
       $("#shMsg").textContent = r.ok
-        ? "Thanks! " + plural(pack.items.length, "product") + " sent to the shared price list."
+        ? "Thanks! Let's build the app together. " + plural(pack.items.length, "product") + " sent to the shared price list."
         : d.error || "Couldn't send right now. Try again later.";
     } catch (e) {
       $("#shMsg").textContent = "Couldn't reach the shared price list. Check your connection, or try again later.";
