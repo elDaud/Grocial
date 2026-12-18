@@ -1,0 +1,26 @@
+# Merges "Send my prices" submissions into data/community-prices.json (see tools/merge-prices.js).
+name: Merge shared prices
+on:
+  issues:
+    types: [opened, unlabeled]
+  schedule:
+    - cron: "17 */3 * * *" # every 3 hours
+  workflow_dispatch:
+permissions:
+  contents: write
+  issues: write
+concurrency:
+  group: merge-prices
+  cancel-in-progress: false
+jobs:
+  merge:
+    if: github.event_name != 'issues' || contains(github.event.issue.labels.*.name, 'price-submission')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node tools/merge-prices.js
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1601,3 +1601,60 @@ details.partial summary {
 #meatCheck .cat {
   flex: 0 0 auto;
 }
+
+/* ---------- price history and friends' prices ---------- */
+.src.dn,
+.hst .dn {
+  color: var(--ok);
+}
+.hst .up {
+  color: var(--acc);
+}
+.src.fr,
+.cat.fr {
+  font-style: italic;
+}
+.histrow td {
+  background: var(--card);
+}
+.hst {
+  margin: 4px 0 10px;
+}
+.hst h4 {
+  margin: 0 0 4px;
+  font-size: 14px;
+}
+.hst ul {
+  margin: 0 0 6px;
+  padding-inline-start: 18px;
+  font-size: 13px;
+}
+.hst .dot,
+#ptable .hst .dot {
+  margin-inline-end: 6px;
+}
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.shrev select {
+  max-width: 220px;
+}
+.src.warnt {
+  color: var(--acc);
+}
+.shurl {
+  width: 100%;
+  margin-top: 4px;
+}
+#shFriends li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  border-inline-start-color: var(--mut);
+}

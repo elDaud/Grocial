@@ -293,21 +293,58 @@
   // unknown size unit -> null, so a typo like "ounce" is treated as unpriced instead of silently as 1 lb
   const factor = (cmp, su) => (SIZE[dim(cmp)].find((x) => x[0] === su) || [0, null])[1];
   // a store can sell a product in more than one size (e.g. 2 lb and 5 lb bags): the main price plus p.more[store]
+  function offerOf(p, e) {
+    if (!e || !(+e.price > 0) || !(+e.size > 0)) return null;
+    const f = factor(p.unit, e.unit);
+    if (f == null) return null;
+    return {
+      e,
+      w: +e.size * f,
+      r: (+e.price / (+e.size * f)) * (CMP[p.unit] || CMP.each)[1],
+      lab: String(e.label || "").trim(),
+    };
+  }
+  // your own prices at a store; with none, a friend's shared price (the middle one when several friends reported)
   function offers(p, sid) {
     if (meatOnly(p) && !halalAt(sid)) return [];
-    return [p.prices?.[sid], ...(Array.isArray(p.more?.[sid]) ? p.more[sid] : [])]
-      .map((e) => {
-        if (!e || !(+e.price > 0) || !(+e.size > 0)) return null;
-        const f = factor(p.unit, e.unit);
-        if (f == null) return null;
-        return {
-          e,
-          w: +e.size * f,
-          r: (+e.price / (+e.size * f)) * (CMP[p.unit] || CMP.each)[1],
-          lab: String(e.label || "").trim(),
-        };
-      })
-      .filter(Boolean);
+    const own = ownOffers(p, sid);
+    if (own.length || settings.useShared === false) return own;
+    const fs = friendOffers(p, sid);
+    return fs.length ? [fs[(fs.length - 1) >> 1]] : [];
+  }
+  function ownOffers(p, sid) {
+    return [p.prices?.[sid], ...(Array.isArray(p.more?.[sid]) ? p.more[sid] : [])].map((e) => offerOf(p, e)).filter(Boolean);
+  }
+  // ---------- friends' prices ----------
+  // p.shared[store] holds prices friends shared: { price, size, unit, label?, at, ts?, by }. Only the newest from
+  // each friend in the last FRESH_DAYS counts, cheapest first.
+  const FRESH_DAYS = 120;
+  const ageDays = (t) => {
+    const ms = Date.parse(t || "");
+    return isFinite(ms) ? (Date.now() - ms) / 864e5 : Infinity;
+  };
+  const whenOf = (e) => e.ts || e.at || "";
+  function friendOffers(p, sid) {
+    if (meatOnly(p) && !halalAt(sid)) return [];
+    const by = {};
+    for (const e of [...(Array.isArray(p.shared?.[sid]) ? p.shared[sid] : []), ...communityFor(p, sid)])
+      if (e && e.by && ageDays(whenOf(e)) <= FRESH_DAYS && (!by[e.by] || whenOf(e) > whenOf(by[e.by]))) by[e.by] = e;
+    return Object.values(by)
+      .map((e) => offerOf(p, e))
+      .filter(Boolean)
+      .sort((a, b) => a.r - b.r);
+  }
+  // the friend whose price a store uses for this product, or "" when it's your own price (or none)
+  const friendAt = (p, sid) => offers(p, sid)[0]?.e?.by || "";
+  // "today", "yesterday", "5 days ago", "3 weeks ago"
+  function ago(t) {
+    const d = Math.floor(ageDays(t));
+    if (!isFinite(d)) return "";
+    if (d < 1) return "today";
+    if (d < 2) return "yesterday";
+    if (d < 14) return d + " days ago";
+    if (d < 60) return Math.round(d / 7) + " weeks ago";
+    return Math.round(d / 30) + " months ago";
   }
   // cheapest rate at a store across its sizes
   function rate(p, sid) {
@@ -731,7 +768,7 @@
     if (v === "shop") renderShop();
     if (v === "budget") renderBudget();
   }
-  addEventListener("hashchange", route);
+  addEventListener("hashchange", () => (/^#import=/.test(location.hash) ? importFromLink() : route()));
   // the add-product form lives at the top of the Price list tab (#add opens it)
   function openForm(focus) {
     $("#addBox").open = true;
@@ -1255,7 +1292,9 @@
                       (Math.abs(l.mw - 1) < 0.005 ? "loose price" : "bag") +
                       ")"
                     : "") +
-                  "</span></span><span>" +
+                  "</span>" +
+                  (friendAt(l.p, l.s) ? ' <span class="cat fr">' + esc(friendAt(l.p, l.s)) + "'s price</span>" : "") +
+                  "</span><span>" +
                   money(l.cost) +
                   "</span></div>",
               )
@@ -2241,7 +2280,8 @@
       for (const [sid, a] of Object.entries(old.more || {})) if (!inForm(sid)) (f.more = f.more || {})[sid] = a;
       // a price you didn't change keeps the date it was checked (and where it came from); only new or changed ones get today
       const same = (a, b) => a && b && +a.price === +b.price && +a.size === +b.size && a.unit === b.unit && (a.label || "") === (b.label || "");
-      const keep = (e, was) => (was && same(e, was) ? Object.assign(e, { at: was.at, src: was.src }) : ((changed = true), e));
+      const keep = (e, was) =>
+        was && same(e, was) ? Object.assign(e, { at: was.at, src: was.src, ts: was.ts }) : ((changed = true), (e.fresh = true), e);
       for (const [sid, e] of Object.entries(f.prices)) if (inForm(sid)) keep(e, old.prices?.[sid]);
       for (const [sid, a] of Object.entries(f.more || {})) {
         if (!inForm(sid)) continue;
@@ -2254,13 +2294,20 @@
       // a price taken away also counts as a change
       for (const sid of Object.keys(old.prices || {})) if (inForm(sid) && !f.prices[sid]) changed = true;
       for (const [sid, a] of Object.entries(old.more || {})) if (inForm(sid) && (f.more?.[sid] || []).length !== a.length) changed = true;
-      for (const e of [...Object.values(f.prices), ...Object.values(f.more || {}).flat()]) if (e.at === undefined) delete e.at;
+      for (const e of [...Object.values(f.prices), ...Object.values(f.more || {}).flat()]) for (const k of ["at", "ts"]) if (e[k] === undefined) delete e[k];
       for (const e of [...Object.values(f.prices), ...Object.values(f.more || {}).flat()]) if (e.src === undefined) e.src = "manual";
     }
     $("#save").disabled = true;
     try {
       const upd = changed || !old.updated ? new Date().toISOString().slice(0, 10) : old.updated;
-      await putProduct({ id, ...f, updated: upd });
+      const hist = logPrices(old, f);
+      await putProduct({
+        id,
+        ...f,
+        updated: upd,
+        ...(Object.keys(hist).length ? { hist } : {}),
+        ...(old?.shared ? { shared: old.shared } : {}),
+      });
       m.textContent = m.textContent.startsWith("This product was deleted")
         ? "Saved " + f.name + " again as a new product."
         : "Saved " + f.name + ".";
@@ -2288,6 +2335,122 @@
       $("#save").disabled = false;
     }
   };
+
+  // ---------- price history ----------
+  // p.hist[store] keeps every price you saved, oldest first: { price, size, unit, label?, src, ts } (ts = full time;
+  // prices saved before history existed carry only their date). A price you didn't change adds nothing.
+  const HIST_MAX = 40;
+  const obsOf = (e, ts) => ({
+    price: +e.price,
+    size: +e.size,
+    unit: e.unit,
+    ...(e.label ? { label: e.label } : {}),
+    src: e.src || "manual",
+    ts,
+  });
+  // the history after a save: the old one, plus each new or changed price in the form (f), stamped now
+  function logPrices(old, f) {
+    const hist = old?.hist ? JSON.parse(JSON.stringify(old.hist)) : {};
+    const now = new Date().toISOString();
+    const byStore = {};
+    for (const [sid, e] of Object.entries(f.prices)) (byStore[sid] = byStore[sid] || []).push(e);
+    for (const [sid, a] of Object.entries(f.more || {})) (byStore[sid] = byStore[sid] || []).push(...a);
+    for (const [sid, es] of Object.entries(byStore)) {
+      const add = es.filter((e) => !old || e.fresh);
+      for (const e of es) delete e.fresh;
+      if (!add.length) continue;
+      // first change since history began: keep the old prices too, dated when they were saved
+      if (old && !hist[sid]?.length)
+        hist[sid] = [old.prices?.[sid], ...(old.more?.[sid] || [])].filter((e) => e && +e.price > 0).map((e) => obsOf(e, e.ts || e.at || ""));
+      for (const e of add) {
+        if (e.src !== "estimate") e.ts = now;
+        (hist[sid] = hist[sid] || []).push(obsOf(e, now));
+      }
+      if (hist[sid].length > HIST_MAX) hist[sid].splice(0, hist[sid].length - HIST_MAX);
+    }
+    return hist;
+  }
+  // the rate of a saved or shared price, in the product's compare unit (null if its unit doesn't convert)
+  const rateOf = (p, e) => offerOf(p, e)?.r ?? null;
+  // your current price at a store is the lowest of the last 90 days (with at least 2 prices to compare)
+  function lowNote(p, sid, r) {
+    const rs = (p.hist?.[sid] || []).filter((o) => ageDays(o.ts) <= 90).map((o) => rateOf(p, o)).filter((x) => x != null);
+    return rs.length >= 2 && Math.max(...rs) > r + 0.004 && r <= Math.min(...rs) + 1e-9 ? "lowest in 90 days" : "";
+  }
+  const fmtWhen = (t) => {
+    const d = new Date(/T/.test(t) ? t : t + "T12:00:00");
+    if (!isFinite(d)) return "date unknown";
+    const day = d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+    return /T/.test(t) ? day + ", " + d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : day;
+  };
+  // the history panel under a product row: your prices per store, newest first, then friends' prices
+  function histHtml(p) {
+    const stores = storeList.filter((s) => p.hist?.[s.id]?.length || p.shared?.[s.id]?.length || p.prices?.[s.id]);
+    if (!stores.length) return '<p class="mut sm">No prices yet.</p>';
+    return stores
+      .map((s) => {
+        const mine = [...(p.hist?.[s.id] || [])].reverse();
+        if (!mine.length && p.prices?.[s.id]) mine.push(obsOf(p.prices[s.id], p.prices[s.id].ts || p.prices[s.id].at || ""));
+        const rows = mine.slice(0, 10).map((o, i) => {
+          const r = rateOf(p, o),
+            prev = mine[i + 1] && rateOf(p, mine[i + 1]),
+            d = r != null && prev != null ? r - prev : 0;
+          return (
+            "<li>" +
+            esc(fmtWhen(o.ts)) +
+            ": <strong>" +
+            money(o.price) +
+            "</strong> / " +
+            esc(o.size) +
+            " " +
+            esc(o.unit) +
+            (o.label ? " · " + esc(o.label) : "") +
+            (r != null ? ' <span class="mut">(' + rmoney(r) + "/" + ul(p.unit) + ")</span>" : "") +
+            (o.src === "estimate" ? ' <span class="cat">estimate</span>' : "") +
+            (Math.abs(d) >= 0.005 ? ' <span class="' + (d < 0 ? "dn" : "up") + '">' + (d < 0 ? "↓ " : "↑ ") + rmoney(Math.abs(d)) + "</span>" : "") +
+            "</li>"
+          );
+        });
+        const fr = Object.values(
+          (p.shared?.[s.id] || []).reduce((a, e) => ((!a[e.by] || whenOf(e) > whenOf(a[e.by])) && (a[e.by] = e), a), {}),
+        )
+          .sort((a, b) => (whenOf(b) > whenOf(a) ? 1 : -1))
+          .map((e) => {
+            const r = rateOf(p, e),
+              old = ageDays(whenOf(e)) > FRESH_DAYS;
+            return (
+              '<li class="fr' +
+              (old ? " mut" : "") +
+              '">' +
+              esc(e.by) +
+              (e.area ? " (" + esc(e.area) + ")" : "") +
+              ", " +
+              esc(fmtWhen(e.at || e.ts)) +
+              ": <strong>" +
+              money(e.price) +
+              "</strong> / " +
+              esc(e.size) +
+              " " +
+              esc(e.unit) +
+              (e.label ? " · " + esc(e.label) : "") +
+              (r != null ? ' <span class="mut">(' + rmoney(r) + "/" + ul(p.unit) + ")</span>" : "") +
+              (old ? " · too old to use" : "") +
+              "</li>"
+            );
+          });
+        return (
+          '<div class="hst"><h4><span class="dot" style="--sc:' +
+          s.c +
+          '"></span>' +
+          esc(s.n) +
+          "</h4>" +
+          (rows.length ? "<ul>" + rows.join("") + "</ul>" : '<p class="mut sm">No prices of yours.</p>') +
+          (fr.length ? '<p class="sm mut">Friends</p><ul>' + fr.join("") + "</ul>" : "") +
+          "</div>"
+        );
+      })
+      .join("");
+  }
 
   // ---------- estimate with Claude ----------
   let sample = null;
@@ -2376,6 +2539,7 @@
     settings.area = e.target.value.trim();
     saveSettings();
   };
+  const histOpen = new Set(); // products whose price history is open on the Price list
   function renderTable() {
     const q = norm($("#q").value);
     const rows = products
@@ -2437,7 +2601,20 @@
                 (e.src === "estimate" ? " · estimate" : e.src === "web" ? " · from website" : "") +
                 (bo.lab ? " · " + esc(bo.lab) : "") +
                 (n > 1 ? " · " + n + " prices" : "") +
-                "</span></td>"
+                "</span>" +
+                (e.by
+                  ? '<span class="src fr">' + esc(e.by) + "'s price · " + esc(ago(whenOf(e))) + "</span>"
+                  : (() => {
+                      const lo = lowNote(p, s.id, r),
+                        fb = settings.useShared === false ? null : friendOffers(p, s.id)[0];
+                      return (
+                        (lo ? '<span class="src dn">' + lo + "</span>" : "") +
+                        (fb && fb.r < r - 0.004
+                          ? '<span class="src fr">' + esc(fb.e.by) + ": " + rmoney(fb.r) + " · " + esc(ago(whenOf(fb.e))) + "</span>"
+                          : "")
+                      );
+                    })()) +
+                "</td>"
               );
             }).join("") +
             (rest.length
@@ -2447,11 +2624,18 @@
               : "") +
             '<td class="num" style="white-space:nowrap"><button class="x" data-add="' +
             esc(p.id) +
-            '" title="Add to list">+ List</button> <button class="x" data-ed="' +
+            '" title="Add to list">+ List</button> <button class="x" data-hist="' +
+            esc(p.id) +
+            '" aria-expanded="' +
+            histOpen.has(p.id) +
+            '">History</button> <button class="x" data-ed="' +
             esc(p.id) +
             '">Edit</button> <button class="x" data-del="' +
             esc(p.id) +
-            '" aria-label="Delete">✕</button></td></tr>'
+            '" aria-label="Delete">✕</button></td></tr>' +
+            (histOpen.has(p.id)
+              ? '<tr class="histrow"><td colspan="' + (cols.length + (rest.length ? 4 : 3)) + '">' + histHtml(p) + "</td></tr>"
+              : "")
           );
         })
         .join("") ||
@@ -2507,6 +2691,11 @@
   $("#ptable").addEventListener("click", async (e) => {
     const b = e.target.closest("button");
     if (!b) return;
+    if (b.dataset.hist) {
+      histOpen.has(b.dataset.hist) ? histOpen.delete(b.dataset.hist) : histOpen.add(b.dataset.hist);
+      renderTable();
+      return;
+    }
     const p = products.find((x) => x.id === (b.dataset.add || b.dataset.ed || b.dataset.del));
     if (!p) return;
     if (b.dataset.add) {
@@ -3440,6 +3629,460 @@
     renderSaved();
     renderShop();
     renderBudget();
+    renderShare();
+  }
+
+  // ---------- share prices with friends ----------
+  // A share is a small JSON "pack" of your own prices (not estimates), sent as a link (#import=..., gzip + base64 in
+  // the part of the address that never reaches a server) or a file. Importing one shows each product with its match
+  // in your list; nothing is merged until you press Import. A friend's prices go in p.shared, never in your prices.
+  // "Contribute prices": posts your share to the price inbox (tools/price-inbox/worker.js), which files it as a GitHub
+  // issue for review before it goes into data/community-prices.json. Empty url = no Send button.
+  const INBOX = { url: "https://grocial-inbox.mdaud1995.workers.dev/submit", to: "MD", ...(window.GROCIAL_INBOX || {}) };
+  function packPrices() {
+    const items = products
+      .map((p) => {
+        const pr = {};
+        for (const s of storeList) {
+          const es = [p.prices?.[s.id], ...(Array.isArray(p.more?.[s.id]) ? p.more[s.id] : [])]
+            .filter((e) => e && +e.price > 0 && +e.size > 0 && e.src !== "estimate")
+            .map((e) => ({
+              price: +e.price,
+              size: +e.size,
+              unit: e.unit,
+              ...(e.label ? { label: e.label } : {}),
+              ...(/^\d{4}-\d{2}-\d{2}/.test(e.at || "") ? { at: e.at.slice(0, 10) } : {}),
+            }));
+          if (es.length) pr[s.id] = es;
+        }
+        return Object.keys(pr).length ? { n: p.name, ...(p.aka?.length ? { aka: p.aka } : {}), c: p.category, u: p.unit, p: pr } : null;
+      })
+      .filter(Boolean);
+    return {
+      grocial: 1,
+      by: (settings.shareName || "").trim() || "A friend",
+      ...(settings.area ? { area: settings.area } : {}),
+      at: today(),
+      stores: storeList.filter((s) => !s.archived).map((s) => ({ id: s.id, n: s.n })),
+      items,
+    };
+  }
+  const b64u = (bytes) => {
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  };
+  const unb64u = (t) => Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  const pipe = async (bytes, stream) => new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
+  async function encodePack(o) {
+    const bytes = new TextEncoder().encode(JSON.stringify(o));
+    if (window.CompressionStream) return "z." + b64u(await pipe(bytes, new CompressionStream("gzip")));
+    return "j." + b64u(bytes);
+  }
+  async function decodePack(code) {
+    const [tag, body] = String(code).split(".");
+    let bytes = unb64u(body || "");
+    if (tag === "z") bytes = await pipe(bytes, new DecompressionStream("gzip"));
+    else if (tag !== "j") throw new Error("not a Grocial link");
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
+  // keep only well-formed parts of a friend's pack
+  function cleanPack(d) {
+    if (!d || d.grocial !== 1 || !Array.isArray(d.items)) return null;
+    const day = (x) => (/^\d{4}-\d{2}-\d{2}$/.test(x || "") && x <= today() ? x : "");
+    const at = day(d.at) || today();
+    const by = String(d.by || "").trim().replace(/\s+/g, " ").slice(0, 30) || "A friend";
+    const area = String(d.area || "").trim().replace(/\s+/g, " ").slice(0, 40);
+    const stores = {};
+    for (const x of Array.isArray(d.stores) ? d.stores : [])
+      if (x && typeof x.id === "string" && typeof x.n === "string" && x.n.trim()) stores[x.id] = x.n.trim().slice(0, 40);
+    const items = d.items
+      .slice(0, 3000)
+      .map((it) => {
+        const n = String(it?.n || "").trim().replace(/\s+/g, " ").slice(0, 80);
+        if (!n || !CMP[it.u]) return null;
+        const p = {};
+        for (const [sid, es] of Object.entries(it.p && typeof it.p === "object" ? it.p : {})) {
+          if (!stores[sid] || !Array.isArray(es)) continue;
+          const okE = es
+            .filter((e) => e && +e.price > 0 && +e.price < 1e4 && +e.size > 0 && +e.size < 1e4 && factor(it.u, e.unit) != null)
+            .slice(0, 10)
+            .map((e) => ({
+              price: Math.round(+e.price * 100) / 100,
+              size: +e.size,
+              unit: e.unit,
+              ...(typeof e.label === "string" && e.label.trim() ? { label: e.label.trim().slice(0, 40) } : {}),
+              at: day(e.at) || at,
+            }));
+          if (okE.length) p[sid] = okE;
+        }
+        if (!Object.keys(p).length) return null;
+        const aka = (Array.isArray(it.aka) ? it.aka : []).filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim().slice(0, 80)).slice(0, 10);
+        return { n, aka, c: CATS.includes(it.c) ? it.c : null, u: it.u, p };
+      })
+      .filter(Boolean);
+    return { by, area, at, stores, items };
+  }
+  let review = null; // a friend's pack waiting for you to check the matches: { pack, rows, missing, none }
+  function startReview(d) {
+    const pack = cleanPack(d);
+    if (!pack || !pack.items.length) {
+      review = null;
+      $("#shMsg").textContent = "That share has no prices the app can read.";
+      return renderReview();
+    }
+    // their stores, matched to yours by name
+    const local = (sid) => storeList.find((s) => !s.archived && storeKey(s.n) === storeKey(pack.stores[sid]))?.id || null;
+    const missing = new Set();
+    const rows = [];
+    for (const it of pack.items) {
+      const lp = {};
+      for (const [sid, es] of Object.entries(it.p)) {
+        const l = local(sid);
+        if (l) lp[l] = es;
+        else missing.add(pack.stores[sid]);
+      }
+      if (!Object.keys(lp).length) continue;
+      const names = [it.n, ...it.aka];
+      const exact = products.find((p) => names.some((n) => namesOf(p).some((x) => nameKey(x) === nameKey(n))));
+      const fits = (p) => dim(p.unit) === dim(it.u);
+      const cands = exact && fits(exact) ? [exact] : [];
+      if (!exact) for (const p of matchProducts(it.n)) if (fits(p) && cands.length < 3) cands.push(p);
+      let sel, note = "";
+      if (exact && !fits(exact)) (sel = "skip"), (note = "Your " + exact.name + " is priced per " + ul(exact.unit) + ", theirs per " + ul(it.u) + ".");
+      else if (exact) sel = "p:" + exact.id;
+      else if (cands.length) (sel = "p:" + cands[0].id), (note = "Same product? Check this match.");
+      else sel = "new";
+      rows.push({ it, lp, cands, sel, note, exact: !!exact && fits(exact) });
+    }
+    review = { pack, rows, missing: [...missing], none: pack.items.length - rows.length };
+    $("#shMsg").textContent = "";
+    $("#shareBox").open = true;
+    renderReview();
+    renderShare();
+  }
+  // a friend's rate that's far from yours at the same store is most often a size or unit typed wrong
+  function outlierNote(r) {
+    const p = r.sel.startsWith("p:") && products.find((x) => x.id === r.sel.slice(2));
+    if (!p) return "";
+    for (const [sid, es] of Object.entries(r.lp)) {
+      const mine = ownOffers(p, sid).map((o) => o.r);
+      if (!mine.length) continue;
+      const theirs = es.map((e) => rateOf({ ...p, unit: p.unit }, e)).filter((x) => x != null);
+      const m = Math.min(...mine);
+      for (const t of theirs)
+        if (Math.abs(t - m) / m > 0.4)
+          return sName(sid) + ": " + rmoney(t) + " vs your " + rmoney(m) + " per " + ul(p.unit) + ". Check the size and unit.";
+    }
+    return "";
+  }
+  function renderReview() {
+    const box = $("#shReview");
+    box.classList.toggle("hide", !review);
+    if (!review) return void (box.innerHTML = "");
+    const { pack, rows, missing, none } = review;
+    const priceTxt = (r) =>
+      Object.entries(r.lp)
+        .map(([sid, es]) => esc(sName(sid)) + " " + es.map((e) => money(e.price) + "/" + esc(e.size) + " " + esc(e.unit)).join(", "))
+        .join("; ");
+    box.innerHTML =
+      '<h3 style="margin:8px 0 4px">' +
+      esc(pack.by) +
+      (pack.area ? " (" + esc(pack.area) + ")" : "") +
+      " shared " +
+      plural(rows.length, "product") +
+      ", " +
+      esc(fmtWhen(pack.at)) +
+      '</h3><p class="sm mut">Check where each one goes, then press Import. Your own prices are never changed.' +
+      (missing.length ? " Skipped prices at stores you don't have: " + esc(missing.join(", ")) + "." : "") +
+      (none ? " " + plural(none, "product") + " had no prices at your stores." : "") +
+      '</p><div class="scroll"><table class="stack shrev"><thead><tr><th>Their product</th><th>Their prices</th><th>Goes to</th></tr></thead><tbody>' +
+      rows
+        .map((r, i) => {
+          const warn = r.note || outlierNote(r);
+          return (
+            "<tr" +
+            (warn ? ' class="chk-row"' : "") +
+            "><td><strong>" +
+            esc(r.it.n) +
+            "</strong>" +
+            (warn ? '<span class="src warnt">' + esc(warn) + "</span>" : "") +
+            '</td><td class="sm">' +
+            priceTxt(r) +
+            '</td><td><select data-rv="' +
+            i +
+            '" aria-label="Where ' +
+            esc(r.it.n) +
+            ' goes">' +
+            r.cands.map((p) => '<option value="p:' + esc(p.id) + '"' + (r.sel === "p:" + p.id ? " selected" : "") + ">Same as " + esc(p.name) + "</option>").join("") +
+            (r.exact ? "" : '<option value="new"' + (r.sel === "new" ? " selected" : "") + ">Add as a new product</option>") +
+            '<option value="skip"' +
+            (r.sel === "skip" ? " selected" : "") +
+            ">Skip</option></select></td></tr>"
+          );
+        })
+        .join("") +
+      '</tbody></table></div><div class="row"><button class="pri nf" id="rvGo">Import ' +
+      plural(rows.filter((r) => r.sel !== "skip").length, "product") +
+      '</button><button class="ghost nf" id="rvNo">Cancel</button></div>';
+  }
+  async function doImport() {
+    const { pack, rows } = review;
+    let got = 0,
+      made = 0;
+    review = null;
+    renderReview();
+    for (const r of rows) {
+      if (r.sel === "skip") continue;
+      let q;
+      if (r.sel === "new") {
+        const taken = (n) => products.some((p) => namesOf(p).some((x) => nameKey(x) === nameKey(n)));
+        if (taken(r.it.n)) continue;
+        const g = guess(r.it.n);
+        q = {
+          id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+          name: r.it.n,
+          category: r.it.c || g?.c || "Vegetables",
+          unit: r.it.u,
+          prices: {},
+          updated: today(),
+          ...(r.it.aka.filter((n) => !taken(n)).length ? { aka: r.it.aka.filter((n) => !taken(n)) } : {}),
+        };
+        made++;
+      } else {
+        const p = products.find((x) => x.id === r.sel.slice(2));
+        if (!p) continue;
+        q = { ...p, shared: { ...(p.shared || {}) } };
+        // their name for it becomes another name for yours, unless another product already has it
+        const n = r.it.n;
+        if (!namesOf(p).some((x) => nameKey(x) === nameKey(n)) && !products.some((o) => o.id !== p.id && namesOf(o).some((x) => nameKey(x) === nameKey(n))))
+          q.aka = [...(p.aka || []), n];
+      }
+      q.shared = q.shared || {};
+      for (const [sid, es] of Object.entries(r.lp))
+        q.shared[sid] = [
+          ...(q.shared[sid] || []).filter((e) => e.by !== pack.by),
+          ...es.map((e) => ({ ...e, by: pack.by, ...(pack.area ? { area: pack.area } : {}) })),
+        ].slice(-20);
+      try {
+        await putProduct(q);
+        got++;
+      } catch (e) {
+        err(e);
+      }
+    }
+    $("#shMsg").textContent =
+      "Imported " + pack.by + "'s prices for " + plural(got, "product") + (made ? " (" + made + " new)" : "") + "." +
+      (settings.useShared === false ? " Tick “Use friends' prices” to use them in plans." : "");
+    renderAll();
+  }
+  // everyone whose prices you've imported: { by: { n: products, at: newest date } }
+  function friendsList() {
+    const m = {};
+    for (const p of products)
+      for (const es of Object.values(p.shared || {}))
+        for (const e of Array.isArray(es) ? es : []) {
+          if (!e?.by) continue;
+          const f = (m[e.by] = m[e.by] || { ps: new Set(), at: "", area: "" });
+          f.ps.add(p.id);
+          if (whenOf(e) > f.at) f.at = whenOf(e);
+          if (e.area) f.area = e.area;
+        }
+    return m;
+  }
+  function renderShare() {
+    if (document.activeElement !== $("#shName")) $("#shName").value = settings.shareName || "";
+    $("#shUse").checked = settings.useShared !== false;
+    const fl = friendsList(),
+      names = Object.keys(fl).sort();
+    const people = new Set(community.map((p) => p.by).filter((b) => nameKey(b) !== nameKey(settings.shareName || "-")));
+    $("#shCount").textContent = names.length ? "(" + plural(names.length, "friend") + ")" : "";
+    $("#shComm").classList.toggle("hide", !people.size);
+    $("#shComm").textContent = people.size
+      ? "Shared prices from " + plural(people.size, "person") .replace("persons", "people") + " are used where you have no price of your own" +
+        (settings.useShared === false ? " (turned off below)." : ".")
+      : "";
+    $("#shFriends").innerHTML = names
+      .map(
+        (n) =>
+          "<li><span><strong>" +
+          esc(n) +
+          "</strong>" +
+          (fl[n].area ? " (" + esc(fl[n].area) + ")" : "") +
+          ' <span class="mut sm">' +
+          plural(fl[n].ps.size, "product") +
+          ", shared " +
+          esc(fmtWhen(fl[n].at)) +
+          '</span></span><button class="x" data-unshare="' +
+          esc(n) +
+          '">Remove</button></li>',
+      )
+      .join("");
+  }
+  $("#shName").onchange = (e) => {
+    settings.shareName = e.target.value.trim().replace(/\s+/g, " ").slice(0, 30);
+    saveSettings();
+    indexCommunity();
+    renderAll();
+  };
+  $("#shUse").onchange = (e) => {
+    settings.useShared = e.target.checked;
+    saveSettings();
+    renderAll();
+  };
+  const needName = () => {
+    if ((settings.shareName || "").trim()) return false;
+    $("#shMsg").textContent = "Add your name first, so friends know whose prices these are.";
+    $("#shName").focus();
+    return true;
+  };
+  $("#shLink").onclick = async () => {
+    if (needName()) return;
+    const pack = packPrices();
+    if (!pack.items.length) return void ($("#shMsg").textContent = "You have no prices to share yet.");
+    const url = location.href.split("#")[0] + "#import=" + (await encodePack(pack));
+    try {
+      await navigator.clipboard.writeText(url);
+      $("#shMsg").textContent = "Link copied with " + plural(pack.items.length, "product") + ". Paste it in a message to your friends.";
+    } catch (e) {
+      $("#shMsg").innerHTML = 'Copy this link: <input readonly class="shurl" value="' + esc(url) + '" />';
+      $("#shMsg").querySelector("input").select();
+    }
+  };
+  if (INBOX.url) {
+    $("#shSend").textContent = "🤝 Save together";
+    $("#shSend").title = "Add your prices to the shared list everyone's app uses";
+    $("#shSend").classList.remove("hide");
+    $("#shLink").classList.replace("pri", "ghost");
+  }
+  $("#shSend").onclick = async () => {
+    if (needName()) return;
+    const pack = packPrices();
+    if (!pack.items.length) return void ($("#shMsg").textContent = "You have no prices to share yet.");
+    const b = $("#shSend");
+    b.disabled = true;
+    $("#shMsg").textContent = "Sending…";
+    try {
+      const r = await fetch(INBOX.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pack) });
+      const d = await r.json().catch(() => ({}));
+      $("#shMsg").textContent = r.ok
+        ? "Thanks! Let's build the app together. " + plural(pack.items.length, "product") + " sent to the shared price list."
+        : d.error || "Couldn't send right now. Try again later.";
+    } catch (e) {
+      $("#shMsg").textContent = "Couldn't reach the shared price list. Check your connection, or try again later.";
+    } finally {
+      b.disabled = false;
+    }
+  };
+  $("#shFile").onclick = () => {
+    if (needName()) return;
+    const pack = packPrices();
+    if (!pack.items.length) return void ($("#shMsg").textContent = "You have no prices to share yet.");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(pack, null, 1)], { type: "application/json" }));
+    a.download = "grocial-prices-" + pack.by.toLowerCase().replace(/[^a-z0-9]+/g, "-") + "-" + pack.at + ".json";
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    $("#shMsg").textContent = "Saved a file with " + plural(pack.items.length, "product") + ". Send it to your friends.";
+  };
+  $("#shPick").onclick = () => $("#shImport").click();
+  $("#shImport").onchange = async (e) => {
+    const file = e.target.files[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      startReview(JSON.parse(await file.text()));
+    } catch (x) {
+      $("#shMsg").textContent = "That file isn't a Grocial price share.";
+    }
+  };
+  $("#shReview").addEventListener("change", (e) => {
+    const i = e.target.dataset.rv;
+    if (i == null || !review) return;
+    review.rows[+i].sel = e.target.value;
+    review.rows[+i].note = "";
+    renderReview();
+  });
+  $("#shReview").addEventListener("click", (e) => {
+    if (e.target.id === "rvGo") doImport();
+    if (e.target.id === "rvNo") (review = null), renderReview(), renderShare(), ($("#shMsg").textContent = "Import cancelled.");
+  });
+  $("#shFriends").addEventListener("click", async (e) => {
+    const by = e.target.dataset?.unshare;
+    if (!by) return;
+    for (const p of products.filter((x) => Object.values(x.shared || {}).some((es) => es.some((y) => y.by === by)))) {
+      const shared = {};
+      for (const [sid, es] of Object.entries(p.shared)) {
+        const k = es.filter((y) => y.by !== by);
+        if (k.length) shared[sid] = k;
+      }
+      const q = { ...p, shared };
+      if (!Object.keys(shared).length) delete q.shared;
+      await putProduct(q).catch(err);
+    }
+    $("#shMsg").textContent = "Removed " + by + "'s prices.";
+    renderAll();
+  });
+  // ---------- community prices ----------
+  // data/community-prices.json holds everyone's checked prices: { grocial: 1, packs: [pack, ...] }, one pack per
+  // person, kept up to date by tools/merge-prices.js. They're used silently, read-only and never saved into your
+  // data: a product gets them when one of its names matches the shared product's name exactly, at stores with
+  // the same name as yours, only where you have no price of your own.
+  const COMMUNITY_URL = "https://raw.githubusercontent.com/elDaud/Grocial/main/data/community-prices.json";
+  let community = [],
+    commIdx = new Map(); // nameKey -> [{ store: storeKey, e: entry with by }]
+  async function loadCommunity() {
+    try {
+      // straight from the repo, so a merge shows up within minutes without waiting for the site to rebuild
+      let r = await fetch(COMMUNITY_URL, { cache: "no-cache" }).catch(() => null);
+      if (!r?.ok) r = await fetch("data/community-prices.json", { cache: "no-cache" });
+      if (!r.ok) return;
+      const d = await r.json();
+      community = (Array.isArray(d?.packs) ? d.packs : []).map(cleanPack).filter(Boolean);
+      indexCommunity();
+      renderAll();
+    } catch (e) {}
+  }
+  function indexCommunity() {
+    commIdx = new Map();
+    const me = nameKey(settings.shareName || "");
+    for (const pk of community) {
+      if (me && nameKey(pk.by) === me) continue; // your own prices come back as yours already
+      for (const it of pk.items)
+        for (const n of new Set([it.n, ...it.aka].map(nameKey)))
+          for (const [sid, es] of Object.entries(it.p)) {
+            const a = commIdx.get(n) || [];
+            for (const e of es) a.push({ store: storeKey(pk.stores[sid]), u: it.u, e: { ...e, by: pk.by, ...(pk.area ? { area: pk.area } : {}) } });
+            commIdx.set(n, a);
+          }
+    }
+  }
+  function communityFor(p, sid) {
+    if (!commIdx.size) return [];
+    const st = storeKey(sName(sid)),
+      seen = new Set(),
+      out = [];
+    for (const n of namesOf(p))
+      for (const x of commIdx.get(nameKey(n)) || [])
+        if (x.store === st && dim(x.u) === dim(p.unit) && !seen.has(x.e)) seen.add(x.e), out.push(x.e);
+    return out;
+  }
+
+  // opened from a share link: check the matches once the price list has loaded
+  async function importFromLink() {
+    const m = location.hash.match(/^#import=(.+)$/);
+    if (!m) return;
+    history.replaceState(null, "", location.href.split("#")[0] + "#prices");
+    route();
+    try {
+      const d = await decodePack(m[1]);
+      setTimeout(() => (startReview(d), $("#shareBox").scrollIntoView({ block: "start" })), window.claude ? 4000 : 0);
+    } catch (e) {
+      $("#shMsg").textContent = "That share link is broken or cut off. Ask your friend to send it again.";
+      $("#shareBox").open = true;
+    }
   }
 
   // ---------- boot ----------
@@ -3449,6 +4092,8 @@
   buildTripStores();
   renderAll();
   seedLocal();
+  importFromLink();
+  loadCommunity();
   (async () => {
     for (let i = 0; i < 30 && !(window.claude && window.claude.use); i++)
       await new Promise((r) => setTimeout(r, 100));

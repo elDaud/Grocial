@@ -2,9 +2,9 @@
 // Each case checks exact numbers or exact state, and most guard a bug that was found and fixed.
 // Run from the repo root (Node + the preinstalled Playwright/Chromium):
 //   node tests/regression.test.js            # everything (about 2 minutes)
-//   node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui] [bar]
+//   node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui] [bar] [history] [share]
 // Add one precise case for every new bug you fix; prefer extending a table-driven case over adding a new test.
-const { open, P, stored, text, test, run, eq, ok } = require('./harness');
+const { open, P, stored, text, test, run, eq, ok, NEUTRAL } = require('./harness');
 
 // ---------- helpers ----------
 async function withPage(data, fn, opts) {
@@ -1306,5 +1306,92 @@ test('[fix] Clear list needs a second tap', () => withPage({ products: FOODS, li
   eq((await stored(page)).list.items, []);
   eq(await text(page, '#clearList'), 'Clear list');
 }));
+
+// [history] [share] price history and friends' prices
+const milk = () => P('m1','Whole milk','Dairy','gal',{walmart:[3.48,1,'gal'],wegmans:[3.79,1,'gal']});
+async function editPrice(page, id, sid, price) {
+  await page.click(`button[data-ed="${id}"]`);
+  await page.evaluate(sid => { const b=[...document.querySelectorAll('#sforms [data-st], .stabs button, button')].find(x=>x.dataset && (x.dataset.st===sid||x.dataset.store===sid)); b && b.click(); }, sid);
+  await page.evaluate(([sid,price]) => { const i=document.querySelector('#pr-'+sid); i.value=String(price); i.dispatchEvent(new Event('input',{bubbles:true})); }, [sid,price]);
+  await page.click('#save');
+}
+test('[history] changed price is logged with a timestamp; unchanged store keeps its date', () => withPage({ products:[milk()] }, async page => {
+  await page.goto(page.url().split('#')[0]+'#prices');
+  await editPrice(page,'m1','walmart',3.29);
+  const p=(await stored(page)).products[0];
+  eq(p.prices.walmart.price,3.29); ok(/T/.test(p.prices.walmart.ts),'ts on changed');
+  eq(p.prices.wegmans.at,'2026-12-01'); ok(!p.prices.wegmans.ts,'no ts on unchanged');
+  eq(p.hist.walmart.map(o=>o.price),[3.48,3.29]); eq(p.hist.wegmans,undefined);
+  await editPrice(page,'m1','walmart',3.29); // no change
+  eq((await stored(page)).products[0].hist.walmart.length,2,'no-op save adds nothing');
+  await page.click('button[data-hist="m1"]');
+  const t=await page.locator('.histrow').innerText();
+  ok(/\$3\.29/.test(t)&&/\$3\.48/.test(t)&&/↓/.test(t), t);
+  ok(/lowest in 90 days/.test(await page.locator('#ptable').innerText()),'lowest flag');
+}));
+test('[share] link round trip: import review, alias, friend price used only where no own price', async () => {
+  let link;
+  await withPage({ products:[ {...milk()}, P('r1','Basmati rice','Cereals','lb',{zubaidah:[12,10,'lb']}) ], settings:{...NEUTRAL, shareName:'Ali', area:'14221'} }, async page => {
+    await page.goto(page.url().split('#')[0]+'#prices');
+    await page.evaluate(()=>document.querySelector('#shareBox').open=true); await page.click('#shLink');
+    await page.waitForSelector('#shMsg input');
+    link = await page.inputValue('#shMsg input'); ok(/#import=z\./.test(link), String(link));
+  });
+  // friend B: milk under another name, no Zubaidah price for rice, has own Walmart rice price
+  await withPage({ products:[ P('x1','Milk whole','Dairy','gal',{walmart:[3.60,1,'gal']}), P('x2','Rice basmati','Cereals','lb',{walmart:[1.5,1,'lb']}) ], list:{items:[{id:'x2',qty:10}]} }, async page => {
+    await page.goto(link.replace('http://grocial.test', page.url().split('/index.html')[0]));
+    await page.waitForSelector('#shReview table');
+    const rows = await page.$$eval('#shReview tbody tr', trs=>trs.map(t=>t.cells[0].innerText.split('\n')[0]+' -> '+t.querySelector('select').selectedOptions[0].textContent));
+    eq(rows.sort(), ['Basmati rice -> Same as Rice basmati','Whole milk -> Same as Milk whole']);
+    await page.click('#rvGo');
+    await page.waitForFunction(()=>/Imported/.test(document.querySelector('#shMsg').textContent));
+    const ps=(await stored(page)).products;
+    const m=ps.find(p=>p.id==='x1'); eq(m.prices.walmart.price,3.6,'own price untouched'); eq(m.shared.wegmans[0].by,'Ali'); eq(m.shared.wegmans[0].area,'14221'); ok(m.aka.includes('Whole milk'),'alias');
+    const r=ps.find(p=>p.id==='x2'); eq(r.shared.zubaidah[0].price,12);
+    await page.goto(page.url().split('#')[0]+'#plan');
+    const plan=await page.locator('#planOut').innerText();
+    ok(/Walmart/.test(plan),'plan'); // 1.5/lb own at walmart beats 1.2/lb? no: 12/10=1.2 cheaper at zubaidah via Ali
+    ok(/Ali's price/.test(plan), plan);
+    await page.goto(page.url().split('#')[0]+'#prices');
+    await page.evaluate(()=>document.querySelector('#shareBox').open=true);
+    await page.uncheck('#shUse');
+    await page.goto(page.url().split('#')[0]+'#plan');
+    ok(!/Ali's price/.test(await page.locator('#planOut').innerText()),'off = not used');
+    await page.goto(page.url().split('#')[0]+'#prices');
+    await page.evaluate(()=>document.querySelector('#shareBox').open=true);
+    await page.click('button[data-unshare="Ali"]');
+    await page.waitForFunction(()=>/Removed/.test(document.querySelector('#shMsg').textContent));
+    ok(!(await stored(page)).products.some(p=>p.shared),'removed');
+  });
+});
+test('[share] Send my prices posts the share to the inbox; community prices are used silently for exact name matches', async () => {
+  const o = await open({ products: [P('m1', 'Whole milk', 'Dairy', 'gal', { walmart: [3.48, 1, 'gal'] }), P('e1', 'Eggs', 'Dairy', 'box12', { walmart: [2.97, 1, 'dozen'] })],
+      list: { items: [{ id: 'm1', qty: 1 }] }, settings: { ...NEUTRAL, shareName: 'Sara' } },
+    { hash: '#prices', inbox: 'https://inbox.example/submit', community: { grocial: 1, packs: [
+      { grocial: 1, by: 'Ali', at: new Date().toISOString().slice(0, 10), stores: [{ id: 'w', n: 'Wegmans' }], items: [
+        { n: 'Whole Milk', u: 'gal', c: 'Dairy', p: { w: [{ price: 2.99, size: 1, unit: 'gal' }] } },
+        { n: 'Egg whites', u: 'gal', c: 'Dairy', p: { w: [{ price: 1, size: 1, unit: 'gal' }] } }] },
+      { grocial: 1, by: 'Sara', at: '2026-12-10', stores: [{ id: 'w', n: 'Wegmans' }], items: [{ n: 'Eggs', u: 'box12', p: { w: [{ price: 0.5, size: 1, unit: 'dozen' }] } }] }] } });
+  try {
+    const { page } = o;
+    let got;
+    await o.ctx.route('https://inbox.example/submit', r => { got = JSON.parse(r.request().postData()); r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"ok":true}' }); });
+    await page.evaluate(() => (document.querySelector('#shareBox').open = true));
+    await page.click('#shSend');
+    await page.waitForFunction(() => /Thanks! Let's build the app together. 2 products sent/.test(document.querySelector('#shMsg').textContent));
+    eq([got.by, got.items.map(i => i.n).sort()], ['Sara', ['Eggs', 'Whole milk']]);
+    ok(/Shared prices from 1 person/.test(await page.locator('#shComm').innerText()), 'info line');
+    // Ali's Whole Milk (exact name) is used at Wegmans; "Egg whites" never lands on Eggs; Sara's own pack is ignored
+    await page.waitForFunction(() => /Ali's price/.test(document.querySelector('#ptable').innerText));
+    const rows = await page.$$eval('#ptable tbody tr', trs => trs.map(t => t.innerText.replace(/\s+/g, ' ')));
+    ok(rows.some(r => /Whole milk/.test(r) && /\$2\.99/.test(r) && /Ali's price/.test(r)), rows.join('\n'));
+    ok(!rows.some(r => /^Eggs/.test(r) && /\$0\.5/.test(r)), 'own pack not used');
+    const st = await stored(page);
+    ok(!st.products.some(p => p.shared), 'nothing written to your data');
+    await page.goto(page.url().split('#')[0] + '#plan');
+    ok(/Ali's price/.test(await page.locator('#planOut').innerText()), 'plan uses community price');
+    eq(o.errors, [], 'page errors');
+  } finally { await o.ctx.close(); }
+});
 
 run();
