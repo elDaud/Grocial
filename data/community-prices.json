@@ -1,5 +1,79 @@
 {
  "grocial": 1,
  "note": "Shared prices sent in with Send my prices and reviewed. One pack per person; see docs/community-prices.md.",
- "packs": []
+ "updated": "2026-12-18",
+ "packs": [
+  {
+   "grocial": 1,
+   "by": "HR",
+   "area": "14226",
+   "at": "2026-12-18",
+   "stores": [
+    {
+     "id": "walmart",
+     "n": "Walmart"
+    },
+    {
+     "id": "wegmans",
+     "n": "Wegmans"
+    },
+    {
+     "id": "zubaidah",
+     "n": "Zubaidah"
+    },
+    {
+     "id": "alaqsa",
+     "n": "Al-Aqsa"
+    }
+   ],
+   "items": [
+    {
+     "n": "milk",
+     "c": "Dairy",
+     "u": "gal",
+     "p": {
+      "walmart": [
+       {
+        "price": 2.29,
+        "size": 1,
+        "unit": "gal",
+        "at": "2026-12-18"
+       }
+      ],
+      "wegmans": [
+       {
+        "price": 3.38,
+        "size": 1,
+        "unit": "gal",
+        "at": "2026-12-18"
+       }
+      ]
+     }
+    },
+    {
+     "n": "Peas Steam",
+     "c": "Vegetables",
+     "u": "lb",
+     "p": {
+      "walmart": [
+       {
+        "price": 0.99,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-18"
+       }
+      ],
+      "wegmans": [
+       {
+        "price": 0.79,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-18"
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
 }
