@@ -3638,7 +3638,7 @@
   // in your list; nothing is merged until you press Import. A friend's prices go in p.shared, never in your prices.
   // "Send my prices": posts your share to the price inbox (tools/price-inbox/worker.js), which files it as a GitHub
   // issue for review before it goes into data/community-prices.json. Empty url = no Send button.
-  const INBOX = { url: "https://grocial-inbox.mdaud1995.workers.dev", to: "MD", ...(window.GROCIAL_INBOX || {}) };
+  const INBOX = { url: "https://grocial-inbox.mdaud1995.workers.dev/submit", to: "MD", ...(window.GROCIAL_INBOX || {}) };
   function packPrices() {
     const items = products
       .map((p) => {
