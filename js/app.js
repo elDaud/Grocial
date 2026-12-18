@@ -3636,7 +3636,7 @@
   // A share is a small JSON "pack" of your own prices (not estimates), sent as a link (#import=..., gzip + base64 in
   // the part of the address that never reaches a server) or a file. Importing one shows each product with its match
   // in your list; nothing is merged until you press Import. A friend's prices go in p.shared, never in your prices.
-  // "Send my prices": posts your share to the price inbox (tools/price-inbox/worker.js), which files it as a GitHub
+  // "Contribute prices": posts your share to the price inbox (tools/price-inbox/worker.js), which files it as a GitHub
   // issue for review before it goes into data/community-prices.json. Empty url = no Send button.
   const INBOX = { url: "https://grocial-inbox.mdaud1995.workers.dev/submit", to: "MD", ...(window.GROCIAL_INBOX || {}) };
   function packPrices() {
@@ -3950,7 +3950,8 @@
     }
   };
   if (INBOX.url) {
-    $("#shSend").textContent = "Send my prices to " + INBOX.to;
+    $("#shSend").textContent = "Contribute prices";
+    $("#shSend").title = "Add your prices to the shared list everyone's app uses";
     $("#shSend").classList.remove("hide");
     $("#shLink").classList.replace("pri", "ghost");
   }
@@ -3965,10 +3966,10 @@
       const r = await fetch(INBOX.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pack) });
       const d = await r.json().catch(() => ({}));
       $("#shMsg").textContent = r.ok
-        ? "Sent " + plural(pack.items.length, "product") + " to " + INBOX.to + ". Thank you!"
+        ? "Thanks! " + plural(pack.items.length, "product") + " sent to the shared price list."
         : d.error || "Couldn't send right now. Try again later.";
     } catch (e) {
-      $("#shMsg").textContent = "Couldn't reach " + INBOX.to + "'s price inbox. Check your connection, or try again later.";
+      $("#shMsg").textContent = "Couldn't reach the shared price list. Check your connection, or try again later.";
     } finally {
       b.disabled = false;
     }

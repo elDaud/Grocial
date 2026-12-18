@@ -1378,7 +1378,7 @@ test('[share] Send my prices posts the share to the inbox; community prices are 
     await o.ctx.route('https://inbox.example/submit', r => { got = JSON.parse(r.request().postData()); r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"ok":true}' }); });
     await page.evaluate(() => (document.querySelector('#shareBox').open = true));
     await page.click('#shSend');
-    await page.waitForFunction(() => /Sent 2 products to MD/.test(document.querySelector('#shMsg').textContent));
+    await page.waitForFunction(() => /Thanks! 2 products sent/.test(document.querySelector('#shMsg').textContent));
     eq([got.by, got.items.map(i => i.n).sort()], ['Sara', ['Eggs', 'Whole milk']]);
     ok(/Shared prices from 1 person/.test(await page.locator('#shComm').innerText()), 'info line');
     // Ali's Whole Milk (exact name) is used at Wegmans; "Egg whites" never lands on Eggs; Sara's own pack is ignored
