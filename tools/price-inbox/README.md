@@ -1,8 +1,11 @@
 # Price inbox (Cloudflare Worker)
 
 "Send my prices" in the app posts a friend's prices here. The Worker files each send as a GitHub issue labelled
-`price-submission`. The GitHub token stays in the Worker, never in the app. Nothing reaches
-`data/community-prices.json` until it's reviewed (see `docs/community-prices.md`).
+`price-submission`. The GitHub token stays in the Worker, never in the app. The "Merge shared prices" workflow then
+checks each send and adds it to `data/community-prices.json` (see `docs/community-prices.md`).
+
+Send to `https://<worker>/submit`, not the bare address: Cloudflare's Git integration once deployed the whole site
+as static files on this Worker, and those still answer at `/`.
 
 ## One-time setup (about 10 minutes, all in the browser)
 
