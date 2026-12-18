@@ -3973,7 +3973,7 @@
         ? "Sent " + plural(pack.items.length, "product") + " to " + INBOX.to + ". Thank you!"
         : d.error || "Couldn't send right now. Try again later.";
     } catch (e) {
-      $("#shMsg").textContent = "Couldn't send. Check your internet connection and try again.";
+      $("#shMsg").textContent = "Couldn't reach " + INBOX.to + "'s price inbox. Check your connection, or try again later.";
     } finally {
       b.disabled = false;
     }
