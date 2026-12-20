@@ -3965,15 +3965,20 @@
     try {
       const r = await fetch(INBOX.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pack) });
       const d = await r.json().catch(() => ({}));
-      $("#shMsg").textContent = r.ok
-        ? "Thanks! Let's build the app together. " + plural(pack.items.length, "product") + " sent to the shared price list."
-        : d.error || "Couldn't send right now. Try again later.";
+      const sent = plural(pack.items.length, "product") + " sent to the shared price list.";
+      $("#shMsg").textContent = r.ok ? "Thanks! Let's build the app together. " + sent : d.error || "Couldn't send right now. Try again later.";
+      if (r.ok && $("#thanks").showModal) {
+        $("#thanksName").textContent = pack.by;
+        $("#thanksMsg").textContent = sent;
+        $("#thanks").showModal();
+      }
     } catch (e) {
       $("#shMsg").textContent = "Couldn't reach the shared price list. Check your connection, or try again later.";
     } finally {
       b.disabled = false;
     }
   };
+  $("#thanks").addEventListener("click", (e) => e.target === $("#thanks") && $("#thanks").close());
   $("#shFile").onclick = () => {
     if (needName()) return;
     const pack = packPrices();

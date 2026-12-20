@@ -1379,6 +1379,10 @@ test('[share] Send my prices posts the share to the inbox; community prices are 
     await page.evaluate(() => (document.querySelector('#shareBox').open = true));
     await page.click('#shSend');
     await page.waitForFunction(() => /Thanks! Let's build the app together. 2 products sent/.test(document.querySelector('#shMsg').textContent));
+    ok(await page.locator('#thanks').isVisible(), 'thank-you dialog');
+    eq(await page.locator('#thanksMsg').innerText(), '2 products sent to the shared price list.');
+    await page.click('#thanksOk');
+    ok(await page.locator('#thanks').isHidden(), 'dialog closes');
     eq([got.by, got.items.map(i => i.n).sort()], ['Sara', ['Eggs', 'Whole milk']]);
     ok(/Shared prices from 1 person/.test(await page.locator('#shComm').innerText()), 'info line');
     // Ali's Whole Milk (exact name) is used at Wegmans; "Egg whites" never lands on Eggs; Sara's own pack is ignored

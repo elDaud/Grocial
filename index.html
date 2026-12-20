@@ -14,7 +14,7 @@
       href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/app.css?v=86ef9eae50" />
+    <link rel="stylesheet" href="css/app.css?v=d1d485ca47" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -425,7 +425,15 @@
       </div>
     </div>
 
+    <dialog id="thanks" aria-labelledby="thanksT">
+      <div class="th-burst" aria-hidden="true"><span>🎉</span><span>🥕</span><span>🍎</span><span>🥛</span><span>🌱</span><span>💚</span></div>
+      <div class="th-icon" aria-hidden="true">🤝</div>
+      <h2 id="thanksT">Thanks, <span id="thanksName"></span>!</h2>
+      <p class="th-lead">Let's build the app together.</p>
+      <p class="sm mut" id="thanksMsg"></p>
+      <form method="dialog"><button class="pri" id="thanksOk">You're welcome</button></form>
+    </dialog>
     <script src="js/optimizer.js?v=5469c3fc31"></script>
-    <script src="js/app.js?v=532b30d8c7"></script>
+    <script src="js/app.js?v=cdbc4baa59"></script>
   </body>
 </html>
