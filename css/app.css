@@ -1679,6 +1679,7 @@ details.partial summary {
   font-size: 22px;
 }
 #thanks .th-lead {
+  line-height: 1.35;
   margin: 0 0 6px;
   font-weight: 700;
   color: var(--ok);

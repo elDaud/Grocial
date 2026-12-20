@@ -1378,9 +1378,10 @@ test('[share] Send my prices posts the share to the inbox; community prices are 
     await o.ctx.route('https://inbox.example/submit', r => { got = JSON.parse(r.request().postData()); r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"ok":true}' }); });
     await page.evaluate(() => (document.querySelector('#shareBox').open = true));
     await page.click('#shSend');
-    await page.waitForFunction(() => /Thanks! Let's build the app together. 2 products sent/.test(document.querySelector('#shMsg').textContent));
+    await page.waitForFunction(() => /Thank you! Let's build Grocial together and help others in the community save. 2 products sent/.test(document.querySelector('#shMsg').textContent));
     ok(await page.locator('#thanks').isVisible(), 'thank-you dialog');
-    eq(await page.locator('#thanksMsg').innerText(), '2 products sent to the shared price list.');
+    eq(await page.locator('#thanksMsg').innerText(), 'Your prices for 2 products are now helping your neighbours shop for less.');
+    ok(/first contribution/.test(await page.locator('#thanksCount').innerText()), 'first contribution');
     await page.click('#thanksOk');
     ok(await page.locator('#thanks').isHidden(), 'dialog closes');
     eq([got.by, got.items.map(i => i.n).sort()], ['Sara', ['Eggs', 'Whole milk']]);
