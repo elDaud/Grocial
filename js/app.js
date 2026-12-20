@@ -304,13 +304,16 @@
       lab: String(e.label || "").trim(),
     };
   }
-  // your own prices at a store; with none, a friend's shared price (the middle one when several friends reported)
+  // the newest price wins at each store: your own, unless a friend shared one from a later day (the middle one
+  // when several friends did). With no own price, any fresh friend price is used.
+  const dayOf = (e) => String(e?.ts || e?.at || "").slice(0, 10);
   function offers(p, sid) {
     if (meatOnly(p) && !halalAt(sid)) return [];
     const own = ownOffers(p, sid);
-    if (own.length || settings.useShared === false) return own;
-    const fs = friendOffers(p, sid);
-    return fs.length ? [fs[(fs.length - 1) >> 1]] : [];
+    if (settings.useShared === false) return own;
+    const mine = own.reduce((a, o) => (dayOf(o.e) > a ? dayOf(o.e) : a), "");
+    const fs = friendOffers(p, sid).filter((o) => !own.length || dayOf(o.e) > mine);
+    return fs.length ? [fs[(fs.length - 1) >> 1]] : own;
   }
   function ownOffers(p, sid) {
     return [p.prices?.[sid], ...(Array.isArray(p.more?.[sid]) ? p.more[sid] : [])].map((e) => offerOf(p, e)).filter(Boolean);

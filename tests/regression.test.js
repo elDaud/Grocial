@@ -1368,8 +1368,9 @@ test('[share] Send my prices posts the share to the inbox; community prices are 
   const o = await open({ products: [P('m1', 'Whole milk', 'Dairy', 'gal', { walmart: [3.48, 1, 'gal'] }), P('e1', 'Eggs', 'Dairy', 'box12', { walmart: [2.97, 1, 'dozen'] })],
       list: { items: [{ id: 'm1', qty: 1 }] }, settings: { ...NEUTRAL, shareName: 'Sara' } },
     { hash: '#prices', inbox: 'https://inbox.example/submit', community: { grocial: 1, packs: [
-      { grocial: 1, by: 'Ali', at: new Date().toISOString().slice(0, 10), stores: [{ id: 'w', n: 'Wegmans' }], items: [
-        { n: 'Whole Milk', u: 'gal', c: 'Dairy', p: { w: [{ price: 2.99, size: 1, unit: 'gal' }] } },
+      { grocial: 1, by: 'Ali', at: new Date().toISOString().slice(0, 10), stores: [{ id: 'w', n: 'Wegmans' }, { id: 'x', n: 'Walmart' }], items: [
+        { n: 'Whole Milk', u: 'gal', c: 'Dairy', p: { w: [{ price: 2.99, size: 1, unit: 'gal' }], x: [{ price: 3.29, size: 1, unit: 'gal' }] } },
+        { n: 'Eggs', u: 'box12', c: 'Dairy', p: { x: [{ price: 2.49, size: 1, unit: 'dozen', at: '2026-11-20' }] } },
         { n: 'Egg whites', u: 'gal', c: 'Dairy', p: { w: [{ price: 1, size: 1, unit: 'gal' }] } }] },
       { grocial: 1, by: 'Sara', at: '2026-12-10', stores: [{ id: 'w', n: 'Wegmans' }], items: [{ n: 'Eggs', u: 'box12', p: { w: [{ price: 0.5, size: 1, unit: 'dozen' }] } }] }] } });
   try {
@@ -1391,6 +1392,9 @@ test('[share] Send my prices posts the share to the inbox; community prices are 
     const rows = await page.$$eval('#ptable tbody tr', trs => trs.map(t => t.innerText.replace(/\s+/g, ' ')));
     ok(rows.some(r => /Whole milk/.test(r) && /\$2\.99/.test(r) && /Ali's price/.test(r)), rows.join('\n'));
     ok(!rows.some(r => /^Eggs/.test(r) && /\$0\.5/.test(r)), 'own pack not used');
+    // newest price wins: Ali's newer Walmart milk replaces your older one; your Walmart eggs are newer than Ali's
+    ok(rows.some(r => /Whole milk/.test(r) && /\$3\.29/.test(r) && !/\$3\.48/.test(r)), 'newer shared price wins');
+    ok(rows.some(r => /^Eggs/.test(r) && /\$2\.97/.test(r) && !/Ali's price/.test(r)), 'own newer price wins');
     const st = await stored(page);
     ok(!st.products.some(p => p.shared), 'nothing written to your data');
     await page.goto(page.url().split('#')[0] + '#plan');
