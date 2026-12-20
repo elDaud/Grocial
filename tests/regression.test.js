@@ -1324,6 +1324,10 @@ test('[ui] in store: New price changes the regular price and logs it; Trip setti
   await page.goto(page.url().split('#')[0] + '#plan');
   await page.click('#pbTrip');
   ok(await page.locator('#tripDrop #tripSettings').isVisible(), 'settings drop down under the bar');
+  // the button stays on the bar (not pushed under the settings), and the settings fit on the screen
+  const r = await page.evaluate(() => ({ b: document.querySelector('#pbTrip').getBoundingClientRect().bottom, d: document.querySelector('#tripDrop').getBoundingClientRect(), vh: innerHeight }));
+  ok(r.b <= r.d.top + 1, 'Trip settings button stays above the settings');
+  ok(r.d.bottom <= r.vh, 'settings fit on the screen');
   await page.click('#pbTrip');
   ok(await page.locator('#tripDrop').isHidden(), 'closes again');
 }));

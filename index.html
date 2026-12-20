@@ -14,7 +14,7 @@
       href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/app.css?v=8b053f4184" />
+    <link rel="stylesheet" href="css/app.css?v=7681f755ba" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -60,9 +60,12 @@
         <div class="wrap">
           <!-- phones only: the plan's total stays in view while you build the list; tap it for the plan by store -->
           <div class="pbar hide" id="planBar">
-            <button type="button" id="pbOpen" aria-haspopup="dialog" aria-controls="planSheet" aria-expanded="false"></button>
-            <div class="pbman hide" id="pbMan"><span id="pbCount"></span> <button type="button" class="ghost" id="pbReset">Reset</button></div>
-            <button type="button" id="pbTrip" aria-expanded="false" aria-controls="tripDrop">Trip settings</button>
+            <div class="pbhead">
+              <button type="button" id="pbOpen" aria-haspopup="dialog" aria-controls="planSheet" aria-expanded="false"></button>
+              <div class="pbman hide" id="pbMan"><span id="pbCount"></span> <button type="button" class="ghost" id="pbReset">Reset</button></div>
+              <!-- stays at the bottom right of the bar itself, also while the settings are open under it -->
+              <button type="button" id="pbTrip" aria-expanded="false" aria-controls="tripDrop">Trip settings</button>
+            </div>
             <div class="tripdrop" id="tripDrop" hidden></div>
           </div>
           <div class="grid">
@@ -445,6 +448,6 @@
       <form method="dialog"><button class="pri" id="thanksOk">You're welcome</button></form>
     </dialog>
     <script src="js/optimizer.js?v=5469c3fc31"></script>
-    <script src="js/app.js?v=cb682a117d"></script>
+    <script src="js/app.js?v=16033bbe8a"></script>
   </body>
 </html>

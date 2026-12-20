@@ -1213,8 +1213,13 @@ button.info[aria-expanded="true"] {
     box-shadow: 0 6px 18px -6px rgba(0, 0, 0, 0.35);
     overflow: hidden;
   }
-  /* a stripe in the colours of the plan's stores, like the one on top of the header */
-  .pbar::after {
+  /* the bar itself (total, View, Reset, Trip settings): the buttons are placed inside it, so opening Trip settings
+     under it never moves them */
+  .pbhead {
+    position: relative;
+  }
+  /* a stripe in the colours of the plan's stores, like the one on top of the header, under the bar itself */
+  .pbhead::after {
     content: "";
     position: absolute;
     left: 0;
@@ -1434,7 +1439,9 @@ button.info[aria-expanded="true"] {
     bottom: 8px;
   }
   .tripdrop {
+    /* the script sets the exact room left under the bar; this is the fallback. dvh is the visible height on iPhone */
     max-height: 62vh;
+    max-height: 62dvh;
     overflow: auto;
     overscroll-behavior: contain;
     background: var(--bg);

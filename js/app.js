@@ -807,6 +807,11 @@
       d.append($("#tripSettings"));
       $("#tripSettings").open = true;
       d.hidden = false;
+      // the settings open under the bar: if they would run past the bottom of the screen, scroll the bar up to the
+      // top (where it sticks) and fit the settings in the room left under it, so they scroll inside the drop-down
+      const bar = $("#planBar");
+      if (bar.getBoundingClientRect().bottom > innerHeight) window.scrollBy(0, bar.getBoundingClientRect().top);
+      d.style.maxHeight = Math.max(160, innerHeight - $("#planBar .pbhead").getBoundingClientRect().bottom - 12) + "px";
     } else {
       tripHome.after($("#tripSettings"));
       d.hidden = true;
@@ -820,6 +825,10 @@
     $("#tripSettings").scrollIntoView({ block: "start" });
   }
   $("#pbTrip").onclick = () => tripDrop($("#tripDrop").hidden);
+  // turning a tablet or widening the window past phone size hides the bar: put the settings back under the plan
+  window.addEventListener("resize", () => {
+    if (!$("#tripDrop").hidden && !barShown()) tripDrop(false);
+  });
 
   // ---------- optimizer ----------
   // settings the optimizer reads (Settings tab); missing values fall back to the defaults
