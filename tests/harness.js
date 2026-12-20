@@ -46,6 +46,8 @@ async function open(data = {}, opts = {}) {
     : r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"grocial":1,"packs":[]}' }));
   const page = await ctx.newPage();
   if (opts.inbox) await page.addInitScript(u => { window.GROCIAL_INBOX = { url: u, to: 'MD' }; }, opts.inbox);
+  // opts.communityOff turns the COMMUNITY switch in js/app.js off, as if it were set to false
+  if (opts.communityOff) await page.addInitScript(() => { window.GROCIAL_COMMUNITY = false; });
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED|fonts/.test(m.text())) errors.push(m.text()); });

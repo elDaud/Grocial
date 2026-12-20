@@ -25,3 +25,20 @@ To look at a held send: read the issue, then remove `price-held` to merge it any
 To remove someone's prices: delete their pack from the file.
 
 Never add names, emails or anything beyond what the pack already holds: this file is public.
+
+## Turning it off, or removing it
+
+**Off for everyone (one line):** set `const COMMUNITY = ... && true` near the top of `js/app.js` to `false`. The app
+then never loads this file, never adds shared products, and hides Save together, "From the community", the
+"Same product?" question and the shared-prices note. People's saved data is left alone: products added from the
+community earlier stay in their price list (without the shared prices). Sharing with friends by link or file is a
+separate feature and keeps working. To stop new sends too, disable the "Merge shared prices" workflow under
+GitHub **Actions**, and delete or pause the `grocial-inbox` Worker in Cloudflare. Set it back to `true` to undo.
+
+**Removing it for good:** everything that belongs to it, so it can be taken out without touching other work:
+- `js/app.js`: the `COMMUNITY` switch, the "community prices" section (`loadCommunity` to `communityFor`), the
+  Save together part of "share prices with friends" (`INBOX`, `#shSend`, the thank-you dialog), and the lines that
+  call into them (`friendOffers` uses `communityFor`; `renderAll` calls `renderCommunity`; boot calls `loadCommunity`)
+- `index.html`: `#shSend`, `#shComm`, `#commAsk`, `#commBox`, the `#thanks` dialog; `css/app.css`: their styles
+- `data/community-prices.json`, `data/price-guide.json`, `tools/merge-prices.js`, `tools/price-inbox/`,
+  `.github/workflows/merge-prices.yml`, `wrangler.jsonc`, and the `[share]` community tests
