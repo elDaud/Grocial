@@ -1373,7 +1373,7 @@ button.info[aria-expanded="true"] {
   font-size: 16px;
   line-height: 1;
 }
-/* Trip settings button on the plan bar (left of View) and its drop-down under the bar */
+/* Trip settings button: bottom right of the plan bar, on the line under the total; its drop-down opens under the bar */
 #pbTrip {
   display: none;
 }
@@ -1381,30 +1381,30 @@ button.info[aria-expanded="true"] {
   #pbTrip {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 5px;
     position: absolute;
-    top: 10px;
-    min-height: 34px;
+    right: 14px;
+    bottom: 12px;
+    height: 32px;
+    min-height: 32px;
     min-width: 0;
-    right: 56px;
-    height: 34px;
-    padding: 0 9px;
+    padding: 0 12px;
     border: 1.5px solid currentColor;
     border-radius: 99px;
     background: none;
     color: var(--bg);
-    font-size: 0;
+    font-size: 13px;
     font-weight: 700;
     white-space: nowrap;
   }
   #pbTrip::before {
     content: "⚙";
-    font-size: 17px;
+    font-size: 15px;
     line-height: 1;
   }
   #pbTrip::after {
     content: "▾";
-    font-size: 12px;
+    font-size: 11px;
     transition: transform 0.15s;
   }
   .pbar.tripon #pbTrip {
@@ -1414,19 +1414,24 @@ button.info[aria-expanded="true"] {
   .pbar.tripon #pbTrip::after {
     transform: rotate(180deg);
   }
-  .pbar .pbsp {
-    width: 52px;
-    flex: 0 0 52px;
-    margin-inline-start: auto;
+  /* the second line always exists, with room on the right for the button */
+  .pbar .pbn {
+    min-height: 34px;
+    display: flex;
+    align-items: center;
+    padding-inline-end: 150px;
   }
-  .pbar .pbsp + .pbgo {
-    margin-inline-start: 0;
+  /* with manual picks, "N manual" and Reset get a line of their own under the note, left of Trip settings */
+  .pbar.man #pbOpen {
+    padding-bottom: 54px;
   }
-  /* narrow phones: the stripe under the bar already shows the plan's stores, so the dots make room for Trip */
-  @media (max-width: 440px) {
-    .pbar .pbdots {
-      display: none;
-    }
+  .pbar.man .pbn {
+    padding-inline-end: 0;
+  }
+  .pbar.man .pbman {
+    right: auto;
+    left: 14px;
+    bottom: 8px;
   }
   .tripdrop {
     max-height: 62vh;

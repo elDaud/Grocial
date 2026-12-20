@@ -1144,8 +1144,8 @@
       m.stores +
       "</span>" +
       dots +
-      '<span class="pbsp" aria-hidden="true"></span> <span class="pbgo" aria-hidden="true">View</span>' +
-      (m.note ? ' <span class="pbn">' + esc(m.note) + "</span>" : "");
+      ' <span class="pbgo" aria-hidden="true">View</span>' +
+      ' <span class="pbn">' + esc(m.note || "") + "</span>";
     if (bump) $("#pbOpen .pbt").classList.add("bump"); // a short pulse when the total changes
     $("#pbOpen").setAttribute("aria-label", m.label + " " + m.total + ", " + m.stores + (m.note ? ", " + m.note : "") + ". Show the plan by store");
     $("#pbMan").classList.toggle("hide", !(o.manual > 0));
