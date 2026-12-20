@@ -423,7 +423,7 @@ const TRIP_LIST = { items: [{ id: 'egg', qty: 2 }, { id: 'milk', qty: 1 }, { id:
 test('[shop] the checklist follows the plan, one card per store, with qty, unit and price; ticks survive a reload', () => withPage(
   { products: TRIP, list: TRIP_LIST }, async page => {
     const cards = () => page.$$eval('#shopOut .shop', cs => cs.map(c => [c.querySelector('h2').innerText.replace(/\s+/g, ' '), [...c.querySelectorAll('.tick')].map(t => t.innerText.replace(/\s+/g, ' '))]));
-    eq(await cards(), [['Walmart $3.50', ['Whole milk $3.50 1 gal']], ['Zubaidah $9.00', ['Chicken thighs $9.00 3 lb']], ['Al-Aqsa $5.98', ['Eggs $5.98 2 boxes of 12']], ['No price yet', ['Saffron 1 lb']]]);
+    eq(await cards(), [['Walmart $3.50', ['Whole milk $3.50 1 gal ✎ New price']], ['Zubaidah $9.00', ['Chicken thighs $9.00 3 lb ✎ New price']], ['Al-Aqsa $5.98', ['Eggs $5.98 2 boxes of 12 ✎ New price']], ['No price yet', ['Saffron 1 lb']]]);
     eq(await text(page, '#shopProg'), '0 of 4 items in your cart.');
     ok((await text(page, '#shopHint')).startsWith('Price different today? Tap it to enter what you paid.'), await text(page, '#shopHint'));
     await page.click('[data-tick="egg"]'); await page.click('[data-tick="x"]');
@@ -1307,6 +1307,26 @@ test('[fix] Clear list needs a second tap', () => withPage({ products: FOODS, li
   eq(await text(page, '#clearList'), 'Clear list');
 }));
 
+test('[ui] in store: New price changes the regular price and logs it; Trip settings drop down from the plan bar', () => withPage({ products: [P('m1', 'Whole milk', 'Dairy', 'gal', { walmart: [3.48, 1, 'gal'], wegmans: [3.19, 1, 'gal'] })], list: { items: [{ id: 'm1', qty: 1 }] } }, async page => {
+  await page.goto(page.url().split('#')[0] + '#shop');
+  await page.click('button[data-reg="m1"]');
+  ok(/New regular price at Wegmans/.test(await page.locator('.ped').innerText()), 'editor names the store');
+  eq(await page.inputValue('#reg-in'), '3.19');
+  await page.fill('#reg-in', '2.99');
+  await page.press('#reg-in', 'Enter');
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('gco-v1')).products[0].prices.wegmans.price === 2.99);
+  const p = (await stored(page)).products[0];
+  eq(p.hist.wegmans.map(o => o.price), [3.19, 2.99], 'logged in history');
+  eq(p.prices.walmart.price, 3.48, 'other store untouched');
+  eq((await stored(page)).shop?.paid?.m1, undefined, 'not a sale price');
+  ok(/\$2\.99/.test(await page.locator('#shopOut').innerText()), 'checklist shows the new price');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(page.url().split('#')[0] + '#plan');
+  await page.click('#pbTrip');
+  ok(await page.locator('#tripDrop #tripSettings').isVisible(), 'settings drop down under the bar');
+  await page.click('#pbTrip');
+  ok(await page.locator('#tripDrop').isHidden(), 'closes again');
+}));
 // [history] [share] price history and friends' prices
 const milk = () => P('m1','Whole milk','Dairy','gal',{walmart:[3.48,1,'gal'],wegmans:[3.79,1,'gal']});
 async function editPrice(page, id, sid, price) {

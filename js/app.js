@@ -150,6 +150,9 @@
     return null;
   }
   const $ = (s) => document.querySelector(s);
+  // a red bin icon for Delete (tap twice: the first tap asks "Delete?")
+  const TRASH =
+    '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>';
   const esc = (v) =>
     String(v ?? "").replace(
       /[&<>"']/g,
@@ -757,10 +760,7 @@
       $("#v-" + x).classList.toggle("hide", v !== x);
       $("#t-" + x).classList.toggle("on", v === x);
     }
-    if (h === "trips") {
-      $("#tripSettings").open = true;
-      $("#tripSettings").scrollIntoView({ block: "start" });
-    }
+    if (h === "trips") openTrips();
     if (h === "stores") {
       $("#storesBox").open = true;
       setTimeout(() => $("#storesBox").scrollIntoView({ block: "start" }), 30);
@@ -786,9 +786,32 @@
   // "Change" next to the rules opens Trip settings, also when the address already ends in #trips
   document.addEventListener("click", (e) => {
     if (!e.target.closest('a[href="#trips"]') || location.hash !== "#trips") return;
+    openTrips();
+  });
+  // Trip settings: on phones, the plan bar's "Trip settings" button drops the settings down under the bar; on wider
+  // screens (and with an empty list, when there is no bar) they sit under "Cheapest plan".
+  const tripHome = document.createComment("trip settings");
+  $("#tripSettings").before(tripHome);
+  const barShown = () => !$("#planBar").classList.contains("hide") && getComputedStyle($("#planBar")).display !== "none";
+  function tripDrop(open) {
+    const d = $("#tripDrop");
+    if (open && barShown()) {
+      d.append($("#tripSettings"));
+      $("#tripSettings").open = true;
+      d.hidden = false;
+    } else {
+      tripHome.after($("#tripSettings"));
+      d.hidden = true;
+    }
+    $("#pbTrip").setAttribute("aria-expanded", String(!d.hidden));
+    $("#planBar").classList.toggle("tripon", !d.hidden);
+  }
+  function openTrips() {
+    if (barShown()) return tripDrop(true);
     $("#tripSettings").open = true;
     $("#tripSettings").scrollIntoView({ block: "start" });
-  });
+  }
+  $("#pbTrip").onclick = () => tripDrop($("#tripDrop").hidden);
 
   // ---------- optimizer ----------
   // settings the optimizer reads (Settings tab); missing values fall back to the defaults
@@ -1099,6 +1122,7 @@
     planNow = o.best && o.best.lines.some(Boolean) ? o : null;
     $("#planBar").classList.toggle("hide", !planNow);
     if (!planNow) {
+      if (!$("#tripDrop").hidden) tripDrop(false);
       closeSheet();
       return;
     }
@@ -1120,7 +1144,7 @@
       m.stores +
       "</span>" +
       dots +
-      ' <span class="pbgo" aria-hidden="true">View</span>' +
+      '<span class="pbsp" aria-hidden="true"></span> <span class="pbgo" aria-hidden="true">View</span>' +
       (m.note ? ' <span class="pbn">' + esc(m.note) + "</span>" : "");
     if (bump) $("#pbOpen .pbt").classList.add("bump"); // a short pulse when the total changes
     $("#pbOpen").setAttribute("aria-label", m.label + " " + m.total + ", " + m.stores + (m.note ? ", " + m.note : "") + ". Show the plan by store");
@@ -2667,7 +2691,7 @@
                 ? '<td class="num"><span class="' + (other.r === min ? "best" : "") + '">' + rmoney(other.r) + '</span><span class="src">' + esc(other.s.n) + "</span></td>"
                 : '<td class="num mut">–</td>'
               : "") +
-            '<td class="num" style="white-space:nowrap"><button class="x" data-add="' +
+            '<td class="num acts"><button class="x" data-add="' +
             esc(p.id) +
             '" title="Add to list">+ List</button> <button class="x" data-hist="' +
             esc(p.id) +
@@ -2675,9 +2699,9 @@
             histOpen.has(p.id) +
             '">History</button> <button class="x" data-ed="' +
             esc(p.id) +
-            '">Edit</button> <button class="x" data-del="' +
+            '">Edit</button> <button class="x del" data-del="' +
             esc(p.id) +
-            '" aria-label="Delete">✕</button></td></tr>' +
+            '" aria-label="Delete ' + esc(p.name) + '" title="Delete">' + TRASH + "</button></td></tr>" +
             (histOpen.has(p.id)
               ? '<tr class="histrow"><td colspan="' + (cols.length + (rest.length ? 4 : 3)) + '">' + histHtml(p) + "</td></tr>"
               : "")
@@ -2757,12 +2781,14 @@
         clearTimeout(delT);
         $("#ptable")
           .querySelectorAll("[data-del]")
-          .forEach((x) => (x.textContent = "✕"));
+          .forEach((x) => ((x.innerHTML = TRASH), x.classList.remove("ask")));
         pendingDel = p.id;
         b.textContent = "Delete?";
+        b.classList.add("ask");
         delT = setTimeout(() => {
           pendingDel = null;
-          b.textContent = "✕";
+          b.innerHTML = TRASH;
+          b.classList.remove("ask");
         }, 3000);
         return;
       }
@@ -2897,7 +2923,48 @@
   const r2 = (n) => Math.round(n * 100) / 100;
   // what a planned line costs today: the price you typed, else the plan's cost less the store's % off
   const paidCost = (l) => (l.k in shop.paid ? shop.paid[l.k] : r2(l.cost * (1 - (shop.off[l.s] || 0) / 100)));
-  let editing = null; // product id whose price editor is open, or "off:<store>" for a store's % off
+  let editing = null; // product id whose price editor is open, "off:<store>" for a store's % off, "reg:<id>" for a new regular price
+  // the saved price a planned line uses at its store: the variety it names, else your cheapest there; with none of
+  // your own (a friend's price), a new entry in the same size and unit
+  function regEntry(l) {
+    const p = l.p,
+      own = [p.prices?.[l.s], ...(Array.isArray(p.more?.[l.s]) ? p.more[l.s] : [])].filter(Boolean);
+    const lab = l.u.startsWith("var:") ? l.u.split(":").slice(2).join(":") : null;
+    const pick = (lab ? own.filter((e) => String(e.label || "").trim() === lab) : own)
+      .map((e) => ({ e, r: offerOf(p, e)?.r }))
+      .filter((x) => x.r != null)
+      .sort((a, b) => a.r - b.r)[0];
+    if (pick) return pick.e;
+    const f = offers(p, l.s)[0]?.e;
+    return { price: "", size: f ? f.size : 1, unit: f ? f.unit : p.unit === "box12" ? "dozen" : p.unit === "box18" ? "box of 18" : CMP[p.unit]?.[0] || "each", ...(lab ? { label: lab } : {}) };
+  }
+  async function saveReg(k) {
+    const l = (optimize().best?.lines || []).find((x) => x && x.k === k);
+    if (!l) return void ((editing = null), renderShop());
+    const price = +$("#reg-in").value,
+      size = +$("#reg-sz").value;
+    if (!($("#reg-in").value.trim() !== "" && price > 0 && price < 1e5)) return void (($("#reg-msg").textContent = "Enter the new price."), $("#reg-in").focus());
+    if (!(size > 0 && size < 1e5)) return void (($("#reg-msg").textContent = "Enter the size."), $("#reg-sz").focus());
+    const old = l.p,
+      e = regEntry(l),
+      f = JSON.parse(JSON.stringify(old)),
+      nu = { ...e, price: r2(price), size, src: "manual", at: new Date().toISOString().slice(0, 10), fresh: true };
+    delete nu.ts;
+    delete nu.by;
+    f.prices = f.prices || {};
+    const more = Array.isArray(f.more?.[l.s]) ? f.more[l.s] : [];
+    const i = more.findIndex((x) => x.price === e.price && x.size === e.size && x.unit === e.unit && (x.label || "") === (e.label || ""));
+    if (old.prices?.[l.s] && old.prices[l.s] === e) f.prices[l.s] = nu;
+    else if (i >= 0 && old.more[l.s].includes(e)) more[i] = nu;
+    else if (!f.prices[l.s]) f.prices[l.s] = nu;
+    else ((f.more = f.more || {})[l.s] = [...more, nu]);
+    f.hist = logPrices(old, f);
+    f.updated = today();
+    delete f.fromCommunity;
+    editing = null;
+    await putProduct(f).catch(err);
+    renderShop();
+  }
   function renderShop() {
     const { rows, best } = optimize();
     const lines = best ? best.lines.filter(Boolean) : [];
@@ -2960,7 +3027,27 @@
         esc(k) +
         '">' +
         sub +
-        "</label></div>";
+        "</label>" +
+        (l
+          ? '<button type="button" class="upd" data-reg="' + esc(k) + '" aria-expanded="' + (editing === "reg:" + k) + '" aria-label="New regular price for ' + esc(p.name) + " at " + esc(sName(l.s)) + '">✎ New price</button>'
+          : "") +
+        "</div>";
+      if (l && editing === "reg:" + k) {
+        const e = regEntry(l);
+        h +=
+          '<div class="ped"><label for="reg-in">New regular price at ' +
+          esc(sName(l.s)) +
+          '</label><div class="row regrow"><span class="pre">$</span><input id="reg-in" type="number" min="0" step="0.01" inputmode="decimal" value="' +
+          (e.price ? (+e.price).toFixed(2) : "") +
+          '"><span class="pre">for</span><input id="reg-sz" type="number" min="0" step="any" inputmode="decimal" aria-label="Size" value="' +
+          esc(e.size) +
+          '"><span class="pre">' +
+          esc(e.unit) +
+          (e.label ? " " + esc(e.label) : "") +
+          '</span></div><div class="row"><button type="button" class="pri nf" data-rsave="' +
+          esc(k) +
+          '">Save</button><button type="button" class="ghost nf" data-pcancel>Cancel</button></div><p class="msg" id="reg-msg" role="status"></p><p class="mut sm">Changes your price list. For a sale today only, tap the price instead.</p></div>';
+      }
       if (l && editing === k)
         h +=
           '<div class="ped"><label for="ped-in">Total you paid for ' +
@@ -3042,7 +3129,7 @@
           .join("") +
         "</div>";
     $("#shopOut").innerHTML = h;
-    const ed = $("#ped-in") || $("#off-in");
+    const ed = $("#ped-in") || $("#off-in") || $("#reg-in");
     if (ed) (ed.focus(), ed.select());
     // what was paid at each store, prefilled with the ticked items there at today's prices (kept if typed).
     // A store with nothing ticked starts empty, so a store you skipped isn't logged; its total is the placeholder.
@@ -3106,7 +3193,9 @@
     const b = e.target.closest("button");
     if (!b) return;
     const d = b.dataset;
-    if (d.edit) editing = editing === d.edit ? null : d.edit;
+    if (d.reg) editing = editing === "reg:" + d.reg ? null : "reg:" + d.reg;
+    else if (d.rsave) return saveReg(d.rsave);
+    else if (d.edit) editing = editing === d.edit ? null : d.edit;
     else if (d.off) editing = editing === "off:" + d.off ? null : "off:" + d.off;
     else if (d.psave) return savePaid(d.psave);
     else if (d.osave) return saveOff(d.osave);
@@ -3119,7 +3208,8 @@
   $("#shopOut").addEventListener("keydown", (e) => {
     if (e.key === "Escape" && editing) return void ((editing = null), renderShop());
     if (e.key !== "Enter") return;
-    if (e.target.id === "ped-in") savePaid(editing);
+    if (e.target.id === "reg-in" || e.target.id === "reg-sz") saveReg(editing.slice(4));
+    else if (e.target.id === "ped-in") savePaid(editing);
     else if (e.target.id === "off-in") saveOff(editing.slice(4));
   });
   $("#paidRow").addEventListener("input", (e) => (e.target.dataset.typed = ""));
