@@ -12,8 +12,8 @@ const MAX_BODY = 60_000; // GitHub's issue body limit is 65,536 characters
 
 export default {
   async fetch(req, env) {
-    const origins = String(env.ORIGINS || "https://eldaud.github.io").split(",").map((s) => s.trim().replace(/\/+$/, "")).filter(Boolean);
-    const origin = req.headers.get("Origin") || "";
+    const origins = String(env.ORIGINS || "https://eldaud.github.io").split(",").map((s) => s.trim().replace(/\/+$/, "").toLowerCase()).filter(Boolean);
+    const origin = (req.headers.get("Origin") || "").toLowerCase();
     const cors = {
       "Access-Control-Allow-Origin": origins.includes(origin) ? origin : origins[0],
       "Access-Control-Allow-Methods": "POST, OPTIONS",

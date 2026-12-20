@@ -3965,15 +3965,30 @@
     try {
       const r = await fetch(INBOX.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pack) });
       const d = await r.json().catch(() => ({}));
+      const sent = plural(pack.items.length, "product") + " sent to the shared price list.";
       $("#shMsg").textContent = r.ok
-        ? "Thanks! Let's build the app together. " + plural(pack.items.length, "product") + " sent to the shared price list."
+        ? "Thank you! Let's build Grocial together and help others in the community save. " + sent
         : d.error || "Couldn't send right now. Try again later.";
+      if (r.ok) {
+        // how many times you've contributed from this device, for the thank-you
+        settings.contribs = (+settings.contribs || 0) + 1;
+        saveSettings();
+      }
+      if (r.ok && $("#thanks").showModal) {
+        const n = settings.contribs,
+          nth = n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+        $("#thanksName").textContent = pack.by;
+        $("#thanksMsg").textContent = "Your prices for " + plural(pack.items.length, "product") + " are now helping your neighbours shop for less.";
+        $("#thanksCount").textContent = n > 1 ? "That's your " + nth + " contribution. 🌟" : "Your first contribution. Welcome aboard! 🌟";
+        $("#thanks").showModal();
+      }
     } catch (e) {
       $("#shMsg").textContent = "Couldn't reach the shared price list. Check your connection, or try again later.";
     } finally {
       b.disabled = false;
     }
   };
+  $("#thanks").addEventListener("click", (e) => e.target === $("#thanks") && $("#thanks").close());
   $("#shFile").onclick = () => {
     if (needName()) return;
     const pack = packPrices();
