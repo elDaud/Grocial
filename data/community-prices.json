@@ -527,21 +527,6 @@
      }
     },
     {
-     "n": "cumin powder",
-     "c": "Dairy",
-     "u": "lb",
-     "p": {
-      "alaqsa": [
-       {
-        "price": 6.49,
-        "size": 140,
-        "unit": "oz",
-        "at": "2026-12-12"
-       }
-      ]
-     }
-    },
-    {
      "n": "cumin seeds",
      "c": "Dairy",
      "u": "lb",
@@ -594,51 +579,6 @@
       "alaqsa": [
        {
         "price": 19.99,
-        "size": 1,
-        "unit": "lb",
-        "at": "2026-12-12"
-       }
-      ]
-     }
-    },
-    {
-     "n": "tandoori naan",
-     "c": "Cereals",
-     "u": "each",
-     "p": {
-      "alaqsa": [
-       {
-        "price": 9.99,
-        "size": 1,
-        "unit": "each",
-        "at": "2026-12-12"
-       }
-      ]
-     }
-    },
-    {
-     "n": "rice",
-     "c": "Cereals",
-     "u": "lb",
-     "p": {
-      "alaqsa": [
-       {
-        "price": 18.99,
-        "size": 1,
-        "unit": "lb",
-        "at": "2026-12-12"
-       }
-      ]
-     }
-    },
-    {
-     "n": "Atta",
-     "c": "Cereals",
-     "u": "lb",
-     "p": {
-      "alaqsa": [
-       {
-        "price": 16.99,
         "size": 1,
         "unit": "lb",
         "at": "2026-12-12"
