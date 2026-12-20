@@ -150,6 +150,9 @@
     return null;
   }
   const $ = (s) => document.querySelector(s);
+  // a red bin icon for Delete (tap twice: the first tap asks "Delete?")
+  const TRASH =
+    '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>';
   const esc = (v) =>
     String(v ?? "").replace(
       /[&<>"']/g,
@@ -304,13 +307,16 @@
       lab: String(e.label || "").trim(),
     };
   }
-  // your own prices at a store; with none, a friend's shared price (the middle one when several friends reported)
+  // the newest price wins at each store: your own, unless a friend shared one from a later day (the middle one
+  // when several friends did). With no own price, any fresh friend price is used.
+  const dayOf = (e) => String(e?.ts || e?.at || "").slice(0, 10);
   function offers(p, sid) {
     if (meatOnly(p) && !halalAt(sid)) return [];
     const own = ownOffers(p, sid);
-    if (own.length || settings.useShared === false) return own;
-    const fs = friendOffers(p, sid);
-    return fs.length ? [fs[(fs.length - 1) >> 1]] : [];
+    if (settings.useShared === false) return own;
+    const mine = own.reduce((a, o) => (dayOf(o.e) > a ? dayOf(o.e) : a), "");
+    const fs = friendOffers(p, sid).filter((o) => !own.length || dayOf(o.e) > mine);
+    return fs.length ? [fs[(fs.length - 1) >> 1]] : own;
   }
   function ownOffers(p, sid) {
     return [p.prices?.[sid], ...(Array.isArray(p.more?.[sid]) ? p.more[sid] : [])].map((e) => offerOf(p, e)).filter(Boolean);
@@ -754,10 +760,7 @@
       $("#v-" + x).classList.toggle("hide", v !== x);
       $("#t-" + x).classList.toggle("on", v === x);
     }
-    if (h === "trips") {
-      $("#tripSettings").open = true;
-      $("#tripSettings").scrollIntoView({ block: "start" });
-    }
+    if (h === "trips") openTrips();
     if (h === "stores") {
       $("#storesBox").open = true;
       setTimeout(() => $("#storesBox").scrollIntoView({ block: "start" }), 30);
@@ -783,9 +786,32 @@
   // "Change" next to the rules opens Trip settings, also when the address already ends in #trips
   document.addEventListener("click", (e) => {
     if (!e.target.closest('a[href="#trips"]') || location.hash !== "#trips") return;
+    openTrips();
+  });
+  // Trip settings: on phones, the plan bar's "Trip settings" button drops the settings down under the bar; on wider
+  // screens (and with an empty list, when there is no bar) they sit under "Cheapest plan".
+  const tripHome = document.createComment("trip settings");
+  $("#tripSettings").before(tripHome);
+  const barShown = () => !$("#planBar").classList.contains("hide") && getComputedStyle($("#planBar")).display !== "none";
+  function tripDrop(open) {
+    const d = $("#tripDrop");
+    if (open && barShown()) {
+      d.append($("#tripSettings"));
+      $("#tripSettings").open = true;
+      d.hidden = false;
+    } else {
+      tripHome.after($("#tripSettings"));
+      d.hidden = true;
+    }
+    $("#pbTrip").setAttribute("aria-expanded", String(!d.hidden));
+    $("#planBar").classList.toggle("tripon", !d.hidden);
+  }
+  function openTrips() {
+    if (barShown()) return tripDrop(true);
     $("#tripSettings").open = true;
     $("#tripSettings").scrollIntoView({ block: "start" });
-  });
+  }
+  $("#pbTrip").onclick = () => tripDrop($("#tripDrop").hidden);
 
   // ---------- optimizer ----------
   // settings the optimizer reads (Settings tab); missing values fall back to the defaults
@@ -1096,6 +1122,7 @@
     planNow = o.best && o.best.lines.some(Boolean) ? o : null;
     $("#planBar").classList.toggle("hide", !planNow);
     if (!planNow) {
+      if (!$("#tripDrop").hidden) tripDrop(false);
       closeSheet();
       return;
     }
@@ -1118,7 +1145,7 @@
       "</span>" +
       dots +
       ' <span class="pbgo" aria-hidden="true">View</span>' +
-      (m.note ? ' <span class="pbn">' + esc(m.note) + "</span>" : "");
+      ' <span class="pbn">' + esc(m.note || "") + "</span>";
     if (bump) $("#pbOpen .pbt").classList.add("bump"); // a short pulse when the total changes
     $("#pbOpen").setAttribute("aria-label", m.label + " " + m.total + ", " + m.stores + (m.note ? ", " + m.note : "") + ". Show the plan by store");
     $("#pbMan").classList.toggle("hide", !(o.manual > 0));
@@ -1451,6 +1478,47 @@
       }
     }
     return [...new Set(out)];
+  }
+  // ---------- loose name matching for shared prices ----------
+  // canonKey: built-in other names become one name (bhindi -> okra), doubled letters are squashed (chilli -> chili)
+  // and words are sorted (milk whole = whole milk). Two keys are the same product when they are equal, or when one
+  // word of 6+ letters is off by a single letter (essesnce = essence). Numbers must match exactly.
+  const ALIAS_SWAPS = ALIASES.flatMap((g) =>
+    g.k.slice(1).map((m) => ({ fresh: g.fresh, to: g.k[0], re: new RegExp("(^| )" + m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "( |$)") , len: m.length })),
+  ).sort((a, b) => b.len - a.len);
+  const canonCache = new Map();
+  function canonKey(name) {
+    const raw = String(name || "");
+    if (canonCache.has(raw)) return canonCache.get(raw);
+    let k = nameKey(raw);
+    const nf = NOT_FRESH.test(k);
+    for (const a of ALIAS_SWAPS) if (!(a.fresh && nf)) k = k.replace(a.re, "$1" + a.to + "$2");
+    const out = k.split(" ").filter(Boolean).map((w) => (/\d/.test(w) ? w : w.replace(/(.)\1+/g, "$1"))).sort().join(" ");
+    if (canonCache.size > 5000) canonCache.clear();
+    canonCache.set(raw, out);
+    return out;
+  }
+  function oneOff(a, b) {
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0;
+    while (i < a.length && a[i] === b[i]) i++;
+    return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i);
+  }
+  function closeKeys(a, b) {
+    if (a === b) return true;
+    const x = a.split(" "), y = b.split(" ");
+    return (
+      x.length === y.length &&
+      x.every((w, i) => w === y[i] || (!/\d/.test(w + y[i]) && Math.min(w.length, y[i].length) >= 6 && oneOff(w, y[i])))
+    );
+  }
+  // extra words: every word of one name is in the other ("rice" and "basmati rice"). Never matched on its own:
+  // the app asks once whether the two are the same.
+  function nearKeys(a, b) {
+    if (a === b) return false;
+    const x = a.split(" "), y = b.split(" ");
+    const [s, l] = x.length < y.length ? [x, y] : [y, x];
+    return s.length > 0 && s.length < l.length && s.every((w) => l.includes(w));
   }
   // a product's names: its own and the ones you added under Also called
   const namesOf = (p) => [p.name, ...(Array.isArray(p.aka) ? p.aka : [])];
@@ -2574,6 +2642,7 @@
             esc(p.category) +
             "</span>" +
             (p.aka?.length ? '<span class="src">also called ' + esc(p.aka.join(", ")) + "</span>" : "") +
+            (p.fromCommunity && !Object.keys(p.prices || {}).length ? '<span class="src fr">from the community</span>' : "") +
             (p.updated ? '<span class="src">updated ' + esc(p.updated) + "</span>" : "") +
             "</td><td>per " +
             ul(p.unit) +
@@ -2622,7 +2691,7 @@
                 ? '<td class="num"><span class="' + (other.r === min ? "best" : "") + '">' + rmoney(other.r) + '</span><span class="src">' + esc(other.s.n) + "</span></td>"
                 : '<td class="num mut">–</td>'
               : "") +
-            '<td class="num" style="white-space:nowrap"><button class="x" data-add="' +
+            '<td class="num acts"><button class="x" data-add="' +
             esc(p.id) +
             '" title="Add to list">+ List</button> <button class="x" data-hist="' +
             esc(p.id) +
@@ -2630,9 +2699,9 @@
             histOpen.has(p.id) +
             '">History</button> <button class="x" data-ed="' +
             esc(p.id) +
-            '">Edit</button> <button class="x" data-del="' +
+            '">Edit</button> <button class="x del" data-del="' +
             esc(p.id) +
-            '" aria-label="Delete">✕</button></td></tr>' +
+            '" aria-label="Delete ' + esc(p.name) + '" title="Delete">' + TRASH + "</button></td></tr>" +
             (histOpen.has(p.id)
               ? '<tr class="histrow"><td colspan="' + (cols.length + (rest.length ? 4 : 3)) + '">' + histHtml(p) + "</td></tr>"
               : "")
@@ -2646,6 +2715,7 @@
           (catF !== "All" ? esc(catF) : "") +
           ".</td></tr>"
         : "");
+    renderCommunity();
   }
   // products that sound like meat but aren't under Meats (saved before the halal check), so the Zubaidah rule skips them
   function renderMeatCheck() {
@@ -2711,12 +2781,14 @@
         clearTimeout(delT);
         $("#ptable")
           .querySelectorAll("[data-del]")
-          .forEach((x) => (x.textContent = "✕"));
+          .forEach((x) => ((x.innerHTML = TRASH), x.classList.remove("ask")));
         pendingDel = p.id;
         b.textContent = "Delete?";
+        b.classList.add("ask");
         delT = setTimeout(() => {
           pendingDel = null;
-          b.textContent = "✕";
+          b.innerHTML = TRASH;
+          b.classList.remove("ask");
         }, 3000);
         return;
       }
@@ -2851,7 +2923,48 @@
   const r2 = (n) => Math.round(n * 100) / 100;
   // what a planned line costs today: the price you typed, else the plan's cost less the store's % off
   const paidCost = (l) => (l.k in shop.paid ? shop.paid[l.k] : r2(l.cost * (1 - (shop.off[l.s] || 0) / 100)));
-  let editing = null; // product id whose price editor is open, or "off:<store>" for a store's % off
+  let editing = null; // product id whose price editor is open, "off:<store>" for a store's % off, "reg:<id>" for a new regular price
+  // the saved price a planned line uses at its store: the variety it names, else your cheapest there; with none of
+  // your own (a friend's price), a new entry in the same size and unit
+  function regEntry(l) {
+    const p = l.p,
+      own = [p.prices?.[l.s], ...(Array.isArray(p.more?.[l.s]) ? p.more[l.s] : [])].filter(Boolean);
+    const lab = l.u.startsWith("var:") ? l.u.split(":").slice(2).join(":") : null;
+    const pick = (lab ? own.filter((e) => String(e.label || "").trim() === lab) : own)
+      .map((e) => ({ e, r: offerOf(p, e)?.r }))
+      .filter((x) => x.r != null)
+      .sort((a, b) => a.r - b.r)[0];
+    if (pick) return pick.e;
+    const f = offers(p, l.s)[0]?.e;
+    return { price: "", size: f ? f.size : 1, unit: f ? f.unit : p.unit === "box12" ? "dozen" : p.unit === "box18" ? "box of 18" : CMP[p.unit]?.[0] || "each", ...(lab ? { label: lab } : {}) };
+  }
+  async function saveReg(k) {
+    const l = (optimize().best?.lines || []).find((x) => x && x.k === k);
+    if (!l) return void ((editing = null), renderShop());
+    const price = +$("#reg-in").value,
+      size = +$("#reg-sz").value;
+    if (!($("#reg-in").value.trim() !== "" && price > 0 && price < 1e5)) return void (($("#reg-msg").textContent = "Enter the new price."), $("#reg-in").focus());
+    if (!(size > 0 && size < 1e5)) return void (($("#reg-msg").textContent = "Enter the size."), $("#reg-sz").focus());
+    const old = l.p,
+      e = regEntry(l),
+      f = JSON.parse(JSON.stringify(old)),
+      nu = { ...e, price: r2(price), size, src: "manual", at: new Date().toISOString().slice(0, 10), fresh: true };
+    delete nu.ts;
+    delete nu.by;
+    f.prices = f.prices || {};
+    const more = Array.isArray(f.more?.[l.s]) ? f.more[l.s] : [];
+    const i = more.findIndex((x) => x.price === e.price && x.size === e.size && x.unit === e.unit && (x.label || "") === (e.label || ""));
+    if (old.prices?.[l.s] && old.prices[l.s] === e) f.prices[l.s] = nu;
+    else if (i >= 0 && old.more[l.s].includes(e)) more[i] = nu;
+    else if (!f.prices[l.s]) f.prices[l.s] = nu;
+    else ((f.more = f.more || {})[l.s] = [...more, nu]);
+    f.hist = logPrices(old, f);
+    f.updated = today();
+    delete f.fromCommunity;
+    editing = null;
+    await putProduct(f).catch(err);
+    renderShop();
+  }
   function renderShop() {
     const { rows, best } = optimize();
     const lines = best ? best.lines.filter(Boolean) : [];
@@ -2914,7 +3027,27 @@
         esc(k) +
         '">' +
         sub +
-        "</label></div>";
+        "</label>" +
+        (l
+          ? '<button type="button" class="upd" data-reg="' + esc(k) + '" aria-expanded="' + (editing === "reg:" + k) + '" aria-label="New regular price for ' + esc(p.name) + " at " + esc(sName(l.s)) + '">✎ New price</button>'
+          : "") +
+        "</div>";
+      if (l && editing === "reg:" + k) {
+        const e = regEntry(l);
+        h +=
+          '<div class="ped"><label for="reg-in">New regular price at ' +
+          esc(sName(l.s)) +
+          '</label><div class="row regrow"><span class="pre">$</span><input id="reg-in" type="number" min="0" step="0.01" inputmode="decimal" value="' +
+          (e.price ? (+e.price).toFixed(2) : "") +
+          '"><span class="pre">for</span><input id="reg-sz" type="number" min="0" step="any" inputmode="decimal" aria-label="Size" value="' +
+          esc(e.size) +
+          '"><span class="pre">' +
+          esc(e.unit) +
+          (e.label ? " " + esc(e.label) : "") +
+          '</span></div><div class="row"><button type="button" class="pri nf" data-rsave="' +
+          esc(k) +
+          '">Save</button><button type="button" class="ghost nf" data-pcancel>Cancel</button></div><p class="msg" id="reg-msg" role="status"></p><p class="mut sm">Changes your price list. For a sale today only, tap the price instead.</p></div>';
+      }
       if (l && editing === k)
         h +=
           '<div class="ped"><label for="ped-in">Total you paid for ' +
@@ -2996,7 +3129,7 @@
           .join("") +
         "</div>";
     $("#shopOut").innerHTML = h;
-    const ed = $("#ped-in") || $("#off-in");
+    const ed = $("#ped-in") || $("#off-in") || $("#reg-in");
     if (ed) (ed.focus(), ed.select());
     // what was paid at each store, prefilled with the ticked items there at today's prices (kept if typed).
     // A store with nothing ticked starts empty, so a store you skipped isn't logged; its total is the placeholder.
@@ -3060,7 +3193,9 @@
     const b = e.target.closest("button");
     if (!b) return;
     const d = b.dataset;
-    if (d.edit) editing = editing === d.edit ? null : d.edit;
+    if (d.reg) editing = editing === "reg:" + d.reg ? null : "reg:" + d.reg;
+    else if (d.rsave) return saveReg(d.rsave);
+    else if (d.edit) editing = editing === d.edit ? null : d.edit;
     else if (d.off) editing = editing === "off:" + d.off ? null : "off:" + d.off;
     else if (d.psave) return savePaid(d.psave);
     else if (d.osave) return saveOff(d.osave);
@@ -3073,7 +3208,8 @@
   $("#shopOut").addEventListener("keydown", (e) => {
     if (e.key === "Escape" && editing) return void ((editing = null), renderShop());
     if (e.key !== "Enter") return;
-    if (e.target.id === "ped-in") savePaid(editing);
+    if (e.target.id === "reg-in" || e.target.id === "reg-sz") saveReg(editing.slice(4));
+    else if (e.target.id === "ped-in") savePaid(editing);
     else if (e.target.id === "off-in") saveOff(editing.slice(4));
   });
   $("#paidRow").addEventListener("input", (e) => (e.target.dataset.typed = ""));
@@ -3842,7 +3978,7 @@
         q = {
           id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
           name: r.it.n,
-          category: r.it.c || g?.c || "Vegetables",
+          category: commCat(r.it),
           unit: r.it.u,
           prices: {},
           updated: today(),
@@ -3929,6 +4065,7 @@
     settings.useShared = e.target.checked;
     saveSettings();
     renderAll();
+    syncCommunity();
   };
   const needName = () => {
     if ((settings.shareName || "").trim()) return false;
@@ -4058,15 +4195,23 @@
       community = (Array.isArray(d?.packs) ? d.packs : []).map(cleanPack).filter(Boolean);
       indexCommunity();
       renderAll();
+      syncCommunity();
     } catch (e) {}
+  }
+  // canon key -> the community keys it matches (exact or one letter off)
+  let commLook = new Map();
+  function commKeys(c) {
+    if (!commLook.has(c)) commLook.set(c, commIdx.has(c) ? [c] : [...commIdx.keys()].filter((k) => closeKeys(c, k)));
+    return commLook.get(c);
   }
   function indexCommunity() {
     commIdx = new Map();
+    commLook = new Map();
     const me = nameKey(settings.shareName || "");
     for (const pk of community) {
       if (me && nameKey(pk.by) === me) continue; // your own prices come back as yours already
       for (const it of pk.items)
-        for (const n of new Set([it.n, ...it.aka].map(nameKey)))
+        for (const n of new Set([it.n, ...it.aka].map(canonKey)))
           for (const [sid, es] of Object.entries(it.p)) {
             const a = commIdx.get(n) || [];
             for (const e of es) a.push({ store: storeKey(pk.stores[sid]), u: it.u, e: { ...e, by: pk.by, ...(pk.area ? { area: pk.area } : {}) } });
@@ -4074,13 +4219,171 @@
           }
     }
   }
+  // a shared product's category: the app's own rules first (a friend's older app may have saved spices under Dairy)
+  const commCat = (it) => guess(it.n)?.c || it.c || "Vegetables";
+  // community products none of your products is called: { key, it (first seen), prices: [{ store name, sid?, e, u }] }
+  // near: your products whose name differs only by extra words, to ask about once
+  function communityOnly() {
+    const mine = products.flatMap((p) => namesOf(p).map((n) => ({ p, c: canonKey(n) })));
+    const exact = new Set(mine.map((m) => m.c));
+    const me = nameKey(settings.shareName || "");
+    const out = new Map();
+    for (const pk of community) {
+      if (me && nameKey(pk.by) === me) continue;
+      for (const it of pk.items) {
+        const k = nameKey(it.n);
+        const cs = [it.n, ...it.aka].map(canonKey);
+        if (cs.some((c) => exact.has(c) || mine.some((m) => closeKeys(c, m.c)))) continue;
+        const row = out.get(k) || { key: k, it, prices: [], near: [...new Set(mine.filter((m) => dim(m.p.unit) === dim(it.u) && cs.some((c) => nearKeys(c, m.c))).map((m) => m.p))] };
+        for (const [sid, es] of Object.entries(it.p)) {
+          const local = storeList.find((s) => !s.archived && storeKey(s.n) === storeKey(pk.stores[sid]));
+          // meat is shown only at your halal stores
+          if (commCat(it) === "Meats" && !isFish(it.n) && !(local && halalAt(local.id))) continue;
+          for (const e of es) if (ageDays(e.at) <= FRESH_DAYS) row.prices.push({ store: local ? local.n : pk.stores[sid], sid: local?.id, c: local?.c, e: { ...e, by: pk.by }, u: it.u });
+        }
+        if (row.prices.length) out.set(k, row);
+      }
+    }
+    return [...out.values()];
+  }
+  // every shared product you don't have yet is added to your price list once (no prices of your own: it uses the
+  // shared ones). One you delete isn't added back; it stays under "From the community" to add again.
+  let syncing = false;
+  async function syncCommunity() {
+    if (syncing || !community.length || settings.useShared === false || (db && seedDb.products == null)) return;
+    const done = new Set(settings.commAdded || []);
+    const rows = communityOnly().filter((r) => !done.has(r.key) && !askFor(r));
+    if (!rows.length) return;
+    syncing = true;
+    try {
+      const add = rows.map((r) => ({
+        id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+        name: r.it.n,
+        category: commCat(r.it),
+        unit: r.it.u,
+        prices: {},
+        updated: today(),
+        fromCommunity: true,
+      }));
+      settings.commAdded = [...done, ...rows.map((r) => r.key)].slice(-3000);
+      saveSettings();
+      if (db) for (const p of add) await db.collection("products").doc(p.id).set(p);
+      else {
+        products.push(...add);
+        lsSave();
+        renderAll();
+      }
+    } catch (e) {
+      err(e);
+    } finally {
+      syncing = false;
+    }
+  }
+  // "Is HR's rice the same as your Basmati rice?" Same: the shared name goes under the product's Also called.
+  // Different (for every close product): the shared product is added on its own. Asked once per pair.
+  const askFor = (r) => r.near.find((p) => !(settings.commNot || []).includes(r.key + "|" + p.id)) || null;
+  function renderAsk(rows) {
+    const qs = rows.filter((r) => !(settings.commAdded || []).includes(r.key) && askFor(r));
+    const box = $("#commAsk");
+    box.classList.toggle("hide", !qs.length || settings.useShared === false);
+    if (!qs.length) return (box.innerHTML = "");
+    const r = qs[0], p = askFor(r), by = r.prices[0]?.e.by || "A friend";
+    box.innerHTML =
+      "<p><strong>Same product?</strong> " + esc(by) + " shared <strong>" + esc(r.it.n) + "</strong>. Is it the same as your <strong>" + esc(p.name) + "</strong>?" +
+      (qs.length > 1 ? ' <span class="mut">(' + qs.length + " to check)</span>" : "") + "</p>" +
+      '<div class="row"><button data-same="' + esc(r.key) + '" data-pid="' + esc(p.id) + '">Same</button>' +
+      '<button class="ghost" data-diff="' + esc(r.key) + '" data-pid="' + esc(p.id) + '">Different</button></div>';
+  }
+  $("#commAsk").addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const key = b.dataset.same || b.dataset.diff, p = products.find((x) => x.id === b.dataset.pid);
+    const r = communityOnly().find((x) => x.key === key);
+    if (!r || !p) return renderAll();
+    b.disabled = true;
+    if (b.dataset.same) {
+      const aka = [...new Set([...(Array.isArray(p.aka) ? p.aka : []), r.it.n])];
+      await putProduct({ ...p, aka }).catch(err);
+    } else {
+      settings.commNot = [...(settings.commNot || []), key + "|" + p.id].slice(-3000);
+      saveSettings();
+    }
+    renderAll();
+    syncCommunity();
+  });
+  function renderCommunity() {
+    const q = norm($("#q").value);
+    const all = communityOnly();
+    renderAsk(all);
+    const rows = all
+      .filter((r) => (catF === "All" || commCat(r.it) === catF) && (!q || [r.it.n, ...r.it.aka].some((n) => norm(n).includes(q))))
+      .sort((a, b) => CATS.indexOf(commCat(a.it)) - CATS.indexOf(commCat(b.it)) || a.it.n.localeCompare(b.it.n));
+    $("#commBox").classList.toggle("hide", !rows.length);
+    $("#commCount").textContent = rows.length ? "(" + plural(rows.length, "product") + ")" : "";
+    $("#ctable tbody").innerHTML = rows
+      .map((r) => {
+        const rates = r.prices
+          .map((x) => ({ ...x, r: offerOf({ unit: r.it.u }, x.e)?.r }))
+          .filter((x) => x.r != null)
+          .sort((a, b) => a.r - b.r);
+        return (
+          "<tr><td><strong>" +
+          esc(r.it.n) +
+          "</strong>" +
+          '<span class="cat">' + esc(commCat(r.it)) + "</span>" +
+          "</td><td>" +
+          rates
+            .map(
+              (x, i) =>
+                '<span class="cpr' +
+                (x.sid ? "" : " mut") +
+                '"><span class="dot" style="--sc:' +
+                esc(x.c || "#999") +
+                '"></span>' +
+                esc(x.store) +
+                ' <strong class="' +
+                (i === 0 ? "best" : "") +
+                '">' +
+                rmoney(x.r) +
+                "</strong>/" +
+                ul(r.it.u) +
+                ' <span class="src fr" style="display:inline">' +
+                esc(x.e.by) +
+                ", " +
+                esc(ago(x.e.at)) +
+                "</span></span>",
+            )
+            .join("") +
+          '</td><td class="num"><button class="x" data-cadd="' +
+          esc(r.key) +
+          '">+ Add</button></td></tr>'
+        );
+      })
+      .join("");
+  }
+  $("#ctable").addEventListener("click", async (e) => {
+    const k = e.target.dataset?.cadd;
+    const r = k && communityOnly().find((x) => x.key === k);
+    if (!r) return;
+    e.target.disabled = true;
+    await putProduct({
+      id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      name: r.it.n,
+      category: commCat(r.it),
+      unit: r.it.u,
+      prices: {},
+      updated: today(),
+      fromCommunity: true,
+    }).catch(err);
+    renderAll();
+  });
   function communityFor(p, sid) {
     if (!commIdx.size) return [];
     const st = storeKey(sName(sid)),
       seen = new Set(),
       out = [];
     for (const n of namesOf(p))
-      for (const x of commIdx.get(nameKey(n)) || [])
+      for (const x of commKeys(canonKey(n)).flatMap((k) => commIdx.get(k)))
         if (x.store === st && dim(x.u) === dim(p.unit) && !seen.has(x.e)) seen.add(x.e), out.push(x.e);
     return out;
   }
@@ -4143,6 +4446,7 @@
         renderAll();
         if (!s.metadata.fromCache && seedDb.products == null) {
           seedDb.products = s.size;
+          syncCommunity();
           maybeSeedDb();
         }
       },

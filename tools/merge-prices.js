@@ -6,7 +6,9 @@
 //   - junk is dropped: unreadable JSON, prices not above $0 or over $10,000, sizes or units the app can't read,
 //     names without letters
 //   - outliers are dropped: a price per lb / gallon / piece more than 40% away from what other people report for
-//     the same product at the same store (median); a product nobody else reports is kept as a single report
+//     the same product at the same store (median)
+//   - a price nobody else reports yet is checked against data/price-guide.json (normal ranges for about 100
+//     groceries) and left out when it falls outside its range; products not in the guide are kept
 //   - a submission where most prices are outliers (4 or more prices, over half dropped) is held: it stays open
 //     with the label price-held for a person to look at, and nothing from it is used
 //   - several sends from the same name in one run: only the newest counts, the others are closed as replaced
@@ -39,6 +41,24 @@ const rate = (u, e) => {
   const f = SIZE[CMP[u][0]][e.unit];
   return f ? (e.price / (e.size * f)) * CMP[u][1] : null;
 };
+const per = (u) => (u === "box12" ? "box of 12" : u === "box18" ? "box of 18" : u === "each" ? "piece" : CMP[u][0]);
+
+// data/price-guide.json: [{ n: [names], u, lo, hi }]. An exact name uses its range; a longer name that contains a
+// guide name ("boneless chicken breast fillet") gets twice the room, since it may be a different product.
+let GUIDE = [];
+try {
+  GUIDE = require("../data/price-guide.json").items.flatMap((g) => g.n.map((n) => ({ k: key(n), u: g.u, lo: g.lo, hi: g.hi })));
+} catch (e) {}
+function guideRange(name, u) {
+  const k = key(name);
+  let best = null;
+  for (const g of GUIDE) {
+    if (g.u !== u) continue;
+    if (g.k === k) return { lo: g.lo, hi: g.hi };
+    if ((" " + k + " ").includes(" " + g.k + " ") && (!best || g.k.length > best.k.length)) best = g;
+  }
+  return best && { lo: best.lo / 2, hi: best.hi * 2 };
+}
 const text = (s, n) => String(s || "").replace(/[\u0000-\u001f\u007f@`]/g, " ").replace(/\s+/g, " ").trim().slice(0, n);
 
 // the same checks the app makes on a share, so nothing it would refuse gets in
@@ -93,10 +113,15 @@ function checkPack(pack, packs) {
         total++;
         const r = rate(it.u, e),
           others = ref.get(key(it.n) + "|" + CMP[it.u][0] + "|" + key(pack.stores[sid]));
-        if (!others) return single++, true;
+        if (!others) {
+          const g = guideRange(it.n, it.u);
+          if (!g || (r >= g.lo && r <= g.hi)) return single++, true;
+          dropped.push(it.n + " at " + pack.stores[sid] + ": $" + r.toFixed(2) + " vs usual $" + g.lo.toFixed(2) + " to $" + g.hi.toFixed(2) + " per " + per(it.u));
+          return false;
+        }
         const md = median(others);
         if (Math.abs(r - md) / md <= FAR) return true;
-        dropped.push(it.n + " at " + pack.stores[sid] + ": $" + r.toFixed(2) + " vs usual $" + md.toFixed(2) + " per " + (it.u === "box12" ? "box of 12" : it.u === "box18" ? "box of 18" : CMP[it.u][0]));
+        dropped.push(it.n + " at " + pack.stores[sid] + ": $" + r.toFixed(2) + " vs usual $" + md.toFixed(2) + " per " + per(it.u));
         return false;
       });
       if (!it.p[sid].length) delete it.p[sid];
@@ -162,7 +187,7 @@ async function main() {
       say(
         n,
         "Added to the shared price list: " + c.kept + " of " + c.total + " prices" + (c.single ? " (" + c.single + " not reported by anyone else yet)" : "") + "." +
-          (c.dropped.length ? "\n\nLeft out as outliers (more than 40% from what others report; often a wrong size or unit):\n- " + c.dropped.slice(0, 20).join("\n- ") : ""),
+          (c.dropped.length ? "\n\nLeft out as outliers (far from what others report or from the usual price; often a wrong size or unit):\n- " + c.dropped.slice(0, 20).join("\n- ") : ""),
       ).then(() => close(n)),
     );
   }
@@ -181,4 +206,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch((e) => ((process.exitCode = 1), console.error(e)));
-module.exports = { cleanPack, checkPack };
+module.exports = { cleanPack, checkPack, guideRange };

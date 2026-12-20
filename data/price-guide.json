@@ -1,0 +1,939 @@
+{
+ "about": "Normal price ranges near Buffalo, NY, for prices nobody else has shared yet. tools/merge-prices.js leaves out a first-time price outside its product's range (per lb, per gallon, per piece, or per box of 12 / 18 eggs). Ranges are wide on purpose: sale, bulk, organic and halal-store prices should all fit. Widen a range here if a real price gets left out.",
+ "items": [
+  {
+   "n": [
+    "milk",
+    "whole milk",
+    "2% milk",
+    "skim milk"
+   ],
+   "u": "gal",
+   "lo": 2.0,
+   "hi": 9.0
+  },
+  {
+   "n": [
+    "buttermilk"
+   ],
+   "u": "gal",
+   "lo": 2.5,
+   "hi": 10.0
+  },
+  {
+   "n": [
+    "half and half"
+   ],
+   "u": "gal",
+   "lo": 4.0,
+   "hi": 16.0
+  },
+  {
+   "n": [
+    "heavy cream",
+    "whipping cream"
+   ],
+   "u": "gal",
+   "lo": 8.0,
+   "hi": 30.0
+  },
+  {
+   "n": [
+    "eggs",
+    "egg",
+    "large eggs",
+    "brown eggs"
+   ],
+   "u": "box12",
+   "lo": 1.0,
+   "hi": 9.0
+  },
+  {
+   "n": [
+    "eggs",
+    "egg",
+    "eggs 18",
+    "18 eggs"
+   ],
+   "u": "box18",
+   "lo": 1.5,
+   "hi": 12.0
+  },
+  {
+   "n": [
+    "yogurt",
+    "yoghurt",
+    "plain yogurt",
+    "greek yogurt",
+    "dahi"
+   ],
+   "u": "lb",
+   "lo": 0.8,
+   "hi": 7.0
+  },
+  {
+   "n": [
+    "butter"
+   ],
+   "u": "lb",
+   "lo": 2.5,
+   "hi": 10.0
+  },
+  {
+   "n": [
+    "ghee"
+   ],
+   "u": "lb",
+   "lo": 5.0,
+   "hi": 25.0
+  },
+  {
+   "n": [
+    "paneer"
+   ],
+   "u": "lb",
+   "lo": 4.0,
+   "hi": 15.0
+  },
+  {
+   "n": [
+    "cheese",
+    "cheddar",
+    "mozzarella"
+   ],
+   "u": "lb",
+   "lo": 2.5,
+   "hi": 14.0
+  },
+  {
+   "n": [
+    "cream cheese"
+   ],
+   "u": "lb",
+   "lo": 2.0,
+   "hi": 9.0
+  },
+  {
+   "n": [
+    "sour cream"
+   ],
+   "u": "lb",
+   "lo": 1.5,
+   "hi": 7.0
+  },
+  {
+   "n": [
+    "rice",
+    "basmati",
+    "basmati rice",
+    "sona masoori",
+    "jasmine rice"
+   ],
+   "u": "lb",
+   "lo": 0.6,
+   "hi": 5.0
+  },
+  {
+   "n": [
+    "atta",
+    "chakki atta",
+    "whole wheat flour"
+   ],
+   "u": "lb",
+   "lo": 0.4,
+   "hi": 3.0
+  },
+  {
+   "n": [
+    "flour",
+    "all purpose flour",
+    "maida"
+   ],
+   "u": "lb",
+   "lo": 0.3,
+   "hi": 2.5
+  },
+  {
+   "n": [
+    "besan",
+    "gram flour"
+   ],
+   "u": "lb",
+   "lo": 1.0,
+   "hi": 5.0
+  },
+  {
+   "n": [
+    "sooji",
+    "suji",
+    "semolina",
+    "rava"
+   ],
+   "u": "lb",
+   "lo": 0.8,
+   "hi": 4.0
+  },
+  {
+   "n": [
+    "bread",
+    "white bread",
+    "wheat bread"
+   ],
+   "u": "each",
+   "lo": 1.0,
+   "hi": 7.0
+  },
+  {
+   "n": [
+    "naan",
+    "tandoori naan"
+   ],
+   "u": "each",
+   "lo": 0.3,
+   "hi": 3.0
+  },
+  {
+   "n": [
+    "roti",
+    "chapati",
+    "paratha"
+   ],
+   "u": "each",
+   "lo": 0.15,
+   "hi": 1.5
+  },
+  {
+   "n": [
+    "pita"
+   ],
+   "u": "each",
+   "lo": 0.2,
+   "hi": 1.5
+  },
+  {
+   "n": [
+    "tortillas",
+    "tortilla"
+   ],
+   "u": "each",
+   "lo": 0.05,
+   "hi": 0.8
+  },
+  {
+   "n": [
+    "pasta",
+    "spaghetti"
+   ],
+   "u": "lb",
+   "lo": 0.8,
+   "hi": 5.0
+  },
+  {
+   "n": [
+    "oats",
+    "oatmeal"
+   ],
+   "u": "lb",
+   "lo": 0.8,
+   "hi": 5.0
+  },
+  {
+   "n": [
+    "cereal",
+    "corn flakes",
+    "cheerios"
+   ],
+   "u": "lb",
+   "lo": 1.5,
+   "hi": 9.0
+  },
+  {
+   "n": [
+    "toor dal",
+    "tur dal",
+    "arhar dal"
+   ],
+   "u": "lb",
+   "lo": 1.2,
+   "hi": 9.0
+  },
+  {
+   "n": [
+    "moong dal",
+    "mung dal",
+    "moong"
+   ],
+   "u": "lb",
+   "lo": 1.2,
+   "hi": 8.0
+  },
+  {
+   "n": [
+    "masoor dal",
+    "red lentils",
+    "lentils"
+   ],
+   "u": "lb",
+   "lo": 0.9,
+   "hi": 7.0
+  },
+  {
+   "n": [
+    "chana dal"
+   ],
+   "u": "lb",
+   "lo": 1.0,
+   "hi": 7.0
+  },
+  {
+   "n": [
+    "urad dal"
+   ],
+   "u": "lb",
+   "lo": 1.2,
+   "hi": 8.0
+  },
+  {
+   "n": [
+    "chickpeas",
+    "chana",
+    "kabuli chana"
+   ],
+   "u": "lb",
+   "lo": 0.8,
+   "hi": 5.0
+  },
+  {
+   "n": [
+    "poha"
+   ],
+   "u": "lb",
+   "lo": 1.0,
+   "hi": 5.0
+  },
+  {
+   "n": [
+    "sugar"
+   ],
+   "u": "lb",
+   "lo": 0.4,
+   "hi": 2.5
+  },
+  {
+   "n": [
+    "salt"
+   ],
+   "u": "lb",
+   "lo": 0.2,
+   "hi": 2.0
+  },
+  {
+   "n": [
+    "oil",
+    "vegetable oil",
+    "canola oil",
+    "cooking oil",
+    "sunflower oil"
+   ],
+   "u": "gal",
+   "lo": 4.0,
+   "hi": 22.0
+  },
+  {
+   "n": [
+    "olive oil"
+   ],
+   "u": "gal",
+   "lo": 15.0,
+   "hi": 60.0
+  },
+  {
+   "n": [
+    "mustard oil"
+   ],
+   "u": "gal",
+   "lo": 8.0,
+   "hi": 35.0
+  },
+  {
+   "n": [
+    "chicken",
+    "whole chicken"
+   ],
+   "u": "lb",
+   "lo": 1.0,
+   "hi": 6.0
+  },
+  {
+   "n": [
+    "chicken breast",
+    "boneless chicken breast"
+   ],
+   "u": "lb",
+   "lo": 1.8,
+   "hi": 9.0
+  },
+  {
+   "n": [
+    "chicken thigh",
+    "chicken thighs",
+    "boneless chicken thigh"
+   ],
+   "u": "lb",
+   "lo": 1.2,
+   "hi": 8.0
+  },
+  {
+   "n": [
+    "chicken legs",
+    "leg quarters",
+    "drumsticks"
+   ],
+   "u": "lb",
+   "lo": 0.8,
+   "hi": 5.0
+  },
+  {
+   "n": [
+    "chicken wings",
+    "wings"
+   ],
+   "u": "lb",
+   "lo": 1.5,
+   "hi": 8.0
+  },
+  {
+   "n": [
+    "beef",
+    "beef cubes",
+    "stew beef"
+   ],
+   "u": "lb",
+   "lo": 3.0,
+   "hi": 14.0
+  },
+  {
+   "n": [
+    "ground beef",
+    "keema",
+    "beef keema",
+    "qeema"
+   ],
+   "u": "lb",
+   "lo": 3.0,
+   "hi": 12.0
+  },
+  {
+   "n": [
+    "goat",
+    "goat meat",
+    "mutton"
+   ],
+   "u": "lb",
+   "lo": 5.0,
+   "hi": 16.0
+  },
+  {
+   "n": [
+    "lamb",
+    "lamb chops"
+   ],
+   "u": "lb",
+   "lo": 6.0,
+   "hi": 22.0
+  },
+  {
+   "n": [
+    "haleem bone",
+    "soup bones",
+    "bones"
+   ],
+   "u": "lb",
+   "lo": 0.5,
+   "hi": 5.0
+  },
+  {
+   "n": [
+    "fish",
+    "tilapia"
+   ],
+   "u": "lb",
+   "lo": 2.5,
+   "hi": 14.0
+  },
+  {
+   "n": [
+    "salmon"
+   ],
+   "u": "lb",
+   "lo": 6.0,
+   "hi": 20.0
+  },
+  {
+   "n": [
+    "shrimp"
+   ],
+   "u": "lb",
+   "lo": 5.0,
+   "hi": 18.0
+  },
+  {
+   "n": [
+    "potato",
+    "potatoes"
+   ],
+   "u": "lb",
+   "lo": 0.2,
+   "hi": 2.5
+  },
+  {
+   "n": [
+    "onion",
+    "onions",
+    "red onion",
+    "yellow onion"
+   ],
+   "u": "lb",
+   "lo": 0.2,
+   "hi": 2.5
+  },
+  {
+   "n": [
+    "tomato",
+    "tomatoes"
+   ],
+   "u": "lb",
+   "lo": 0.6,
+   "hi": 4.5
+  },
+  {
+   "n": [
+    "garlic"
+   ],
+   "u": "lb",
+   "lo": 1.0,
+   "hi": 8.0
+  },
+  {
+   "n": [
+    "ginger"
+   ],
+   "u": "lb",
+   "lo": 1.0,
+   "hi": 7.0
+  },
+  {
+   "n": [
+    "green chilli",
+    "green chili",
+    "chillies",
+    "serrano",
+    "jalapeno"
+   ],
+   "u": "lb",
+   "lo": 1.0,
+   "hi": 6.0
+  },
+  {
+   "n": [
+    "carrot",
+    "carrots"
+   ],
+   "u": "lb",
+   "lo": 0.4,
+   "hi": 3.0
+  },
+  {
+   "n": [
+    "cucumber",
+    "cucumbers"
+   ],
+   "u": "lb",
+   "lo": 0.5,
+   "hi": 4.0
+  },
+  {
+   "n": [
+    "eggplant",
+    "brinjal",
+    "baingan"
+   ],
+   "u": "lb",
+   "lo": 0.8,
+   "hi": 4.0
+  },
+  {
+   "n": [
+    "okra",
+    "bhindi"
+   ],
+   "u": "lb",
+   "lo": 1.0,
+   "hi": 6.0
+  },
+  {
+   "n": [
+    "bell pepper",
+    "green bell pepper",
+    "red bell pepper"
+   ],
+   "u": "lb",
+   "lo": 0.8,
+   "hi": 6.0
+  },
+  {
+   "n": [
+    "cauliflower"
+   ],
+   "u": "each",
+   "lo": 1.2,
+   "hi": 6.0
+  },
+  {
+   "n": [
+    "cabbage"
+   ],
+   "u": "lb",
+   "lo": 0.4,
+   "hi": 2.5
+  },
+  {
+   "n": [
+    "spinach"
+   ],
+   "u": "lb",
+   "lo": 1.5,
+   "hi": 8.0
+  },
+  {
+   "n": [
+    "cilantro",
+    "coriander leaves",
+    "dhania"
+   ],
+   "u": "each",
+   "lo": 0.25,
+   "hi": 3.0
+  },
+  {
+   "n": [
+    "mint",
+    "pudina"
+   ],
+   "u": "each",
+   "lo": 0.4,
+   "hi": 4.0
+  },
+  {
+   "n": [
+    "dill"
+   ],
+   "u": "each",
+   "lo": 0.5,
+   "hi": 4.0
+  },
+  {
+   "n": [
+    "green onions",
+    "scallions"
+   ],
+   "u": "each",
+   "lo": 0.4,
+   "hi": 3.0
+  },
+  {
+   "n": [
+    "lettuce"
+   ],
+   "u": "each",
+   "lo": 1.0,
+   "hi": 5.0
+  },
+  {
+   "n": [
+    "broccoli"
+   ],
+   "u": "lb",
+   "lo": 1.0,
+   "hi": 4.5
+  },
+  {
+   "n": [
+    "mushrooms"
+   ],
+   "u": "lb",
+   "lo": 2.0,
+   "hi": 9.0
+  },
+  {
+   "n": [
+    "bitter gourd",
+    "karela"
+   ],
+   "u": "lb",
+   "lo": 1.0,
+   "hi": 6.0
+  },
+  {
+   "n": [
+    "bottle gourd",
+    "lauki"
+   ],
+   "u": "lb",
+   "lo": 0.8,
+   "hi": 5.0
+  },
+  {
+   "n": [
+    "banana",
+    "bananas"
+   ],
+   "u": "lb",
+   "lo": 0.3,
+   "hi": 1.5
+  },
+  {
+   "n": [
+    "apple",
+    "apples"
+   ],
+   "u": "lb",
+   "lo": 0.8,
+   "hi": 4.0
+  },
+  {
+   "n": [
+    "orange",
+    "oranges"
+   ],
+   "u": "lb",
+   "lo": 0.6,
+   "hi": 3.5
+  },
+  {
+   "n": [
+    "grapes"
+   ],
+   "u": "lb",
+   "lo": 1.0,
+   "hi": 6.0
+  },
+  {
+   "n": [
+    "strawberries"
+   ],
+   "u": "lb",
+   "lo": 1.5,
+   "hi": 7.0
+  },
+  {
+   "n": [
+    "lemon",
+    "lemons"
+   ],
+   "u": "each",
+   "lo": 0.2,
+   "hi": 1.5
+  },
+  {
+   "n": [
+    "lime",
+    "limes"
+   ],
+   "u": "each",
+   "lo": 0.1,
+   "hi": 1.0
+  },
+  {
+   "n": [
+    "mango",
+    "mangoes"
+   ],
+   "u": "each",
+   "lo": 0.5,
+   "hi": 4.0
+  },
+  {
+   "n": [
+    "watermelon"
+   ],
+   "u": "each",
+   "lo": 2.5,
+   "hi": 12.0
+  },
+  {
+   "n": [
+    "avocado"
+   ],
+   "u": "each",
+   "lo": 0.5,
+   "hi": 3.0
+  },
+  {
+   "n": [
+    "dates"
+   ],
+   "u": "lb",
+   "lo": 2.0,
+   "hi": 14.0
+  },
+  {
+   "n": [
+    "mango pulp"
+   ],
+   "u": "each",
+   "lo": 1.5,
+   "hi": 7.0
+  },
+  {
+   "n": [
+    "cumin",
+    "cumin seeds",
+    "cumin seed",
+    "jeera"
+   ],
+   "u": "lb",
+   "lo": 3.0,
+   "hi": 15.0
+  },
+  {
+   "n": [
+    "cumin powder"
+   ],
+   "u": "lb",
+   "lo": 3.0,
+   "hi": 16.0
+  },
+  {
+   "n": [
+    "turmeric",
+    "turmeric powder",
+    "haldi"
+   ],
+   "u": "lb",
+   "lo": 2.0,
+   "hi": 14.0
+  },
+  {
+   "n": [
+    "chili powder",
+    "red chili powder",
+    "mirchi powder"
+   ],
+   "u": "lb",
+   "lo": 2.5,
+   "hi": 15.0
+  },
+  {
+   "n": [
+    "coriander powder"
+   ],
+   "u": "lb",
+   "lo": 2.0,
+   "hi": 12.0
+  },
+  {
+   "n": [
+    "garam masala"
+   ],
+   "u": "lb",
+   "lo": 5.0,
+   "hi": 30.0
+  },
+  {
+   "n": [
+    "black pepper"
+   ],
+   "u": "lb",
+   "lo": 5.0,
+   "hi": 25.0
+  },
+  {
+   "n": [
+    "cardamom",
+    "elaichi"
+   ],
+   "u": "lb",
+   "lo": 15.0,
+   "hi": 70.0
+  },
+  {
+   "n": [
+    "cloves"
+   ],
+   "u": "lb",
+   "lo": 8.0,
+   "hi": 40.0
+  },
+  {
+   "n": [
+    "cinnamon"
+   ],
+   "u": "lb",
+   "lo": 4.0,
+   "hi": 25.0
+  },
+  {
+   "n": [
+    "tea",
+    "black tea"
+   ],
+   "u": "lb",
+   "lo": 3.0,
+   "hi": 25.0
+  },
+  {
+   "n": [
+    "coffee"
+   ],
+   "u": "lb",
+   "lo": 4.0,
+   "hi": 20.0
+  },
+  {
+   "n": [
+    "ketchup"
+   ],
+   "u": "lb",
+   "lo": 1.0,
+   "hi": 5.0
+  },
+  {
+   "n": [
+    "peri peri sauce",
+    "hot sauce"
+   ],
+   "u": "lb",
+   "lo": 1.5,
+   "hi": 15.0
+  },
+  {
+   "n": [
+    "chips",
+    "potato chips"
+   ],
+   "u": "each",
+   "lo": 0.5,
+   "hi": 7.0
+  },
+  {
+   "n": [
+    "juice",
+    "orange juice",
+    "apple juice"
+   ],
+   "u": "gal",
+   "lo": 2.5,
+   "hi": 14.0
+  },
+  {
+   "n": [
+    "water",
+    "bottled water"
+   ],
+   "u": "each",
+   "lo": 0.1,
+   "hi": 2.0
+  }
+ ]
+}

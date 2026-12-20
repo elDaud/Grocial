@@ -423,7 +423,7 @@ const TRIP_LIST = { items: [{ id: 'egg', qty: 2 }, { id: 'milk', qty: 1 }, { id:
 test('[shop] the checklist follows the plan, one card per store, with qty, unit and price; ticks survive a reload', () => withPage(
   { products: TRIP, list: TRIP_LIST }, async page => {
     const cards = () => page.$$eval('#shopOut .shop', cs => cs.map(c => [c.querySelector('h2').innerText.replace(/\s+/g, ' '), [...c.querySelectorAll('.tick')].map(t => t.innerText.replace(/\s+/g, ' '))]));
-    eq(await cards(), [['Walmart $3.50', ['Whole milk $3.50 1 gal']], ['Zubaidah $9.00', ['Chicken thighs $9.00 3 lb']], ['Al-Aqsa $5.98', ['Eggs $5.98 2 boxes of 12']], ['No price yet', ['Saffron 1 lb']]]);
+    eq(await cards(), [['Walmart $3.50', ['Whole milk $3.50 1 gal ✎ New price']], ['Zubaidah $9.00', ['Chicken thighs $9.00 3 lb ✎ New price']], ['Al-Aqsa $5.98', ['Eggs $5.98 2 boxes of 12 ✎ New price']], ['No price yet', ['Saffron 1 lb']]]);
     eq(await text(page, '#shopProg'), '0 of 4 items in your cart.');
     ok((await text(page, '#shopHint')).startsWith('Price different today? Tap it to enter what you paid.'), await text(page, '#shopHint'));
     await page.click('[data-tick="egg"]'); await page.click('[data-tick="x"]');
@@ -1307,6 +1307,26 @@ test('[fix] Clear list needs a second tap', () => withPage({ products: FOODS, li
   eq(await text(page, '#clearList'), 'Clear list');
 }));
 
+test('[ui] in store: New price changes the regular price and logs it; Trip settings drop down from the plan bar', () => withPage({ products: [P('m1', 'Whole milk', 'Dairy', 'gal', { walmart: [3.48, 1, 'gal'], wegmans: [3.19, 1, 'gal'] })], list: { items: [{ id: 'm1', qty: 1 }] } }, async page => {
+  await page.goto(page.url().split('#')[0] + '#shop');
+  await page.click('button[data-reg="m1"]');
+  ok(/New regular price at Wegmans/.test(await page.locator('.ped').innerText()), 'editor names the store');
+  eq(await page.inputValue('#reg-in'), '3.19');
+  await page.fill('#reg-in', '2.99');
+  await page.press('#reg-in', 'Enter');
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem('gco-v1')).products[0].prices.wegmans.price === 2.99);
+  const p = (await stored(page)).products[0];
+  eq(p.hist.wegmans.map(o => o.price), [3.19, 2.99], 'logged in history');
+  eq(p.prices.walmart.price, 3.48, 'other store untouched');
+  eq((await stored(page)).shop?.paid?.m1, undefined, 'not a sale price');
+  ok(/\$2\.99/.test(await page.locator('#shopOut').innerText()), 'checklist shows the new price');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(page.url().split('#')[0] + '#plan');
+  await page.click('#pbTrip');
+  ok(await page.locator('#tripDrop #tripSettings').isVisible(), 'settings drop down under the bar');
+  await page.click('#pbTrip');
+  ok(await page.locator('#tripDrop').isHidden(), 'closes again');
+}));
 // [history] [share] price history and friends' prices
 const milk = () => P('m1','Whole milk','Dairy','gal',{walmart:[3.48,1,'gal'],wegmans:[3.79,1,'gal']});
 async function editPrice(page, id, sid, price) {
@@ -1368,8 +1388,9 @@ test('[share] Send my prices posts the share to the inbox; community prices are 
   const o = await open({ products: [P('m1', 'Whole milk', 'Dairy', 'gal', { walmart: [3.48, 1, 'gal'] }), P('e1', 'Eggs', 'Dairy', 'box12', { walmart: [2.97, 1, 'dozen'] })],
       list: { items: [{ id: 'm1', qty: 1 }] }, settings: { ...NEUTRAL, shareName: 'Sara' } },
     { hash: '#prices', inbox: 'https://inbox.example/submit', community: { grocial: 1, packs: [
-      { grocial: 1, by: 'Ali', at: new Date().toISOString().slice(0, 10), stores: [{ id: 'w', n: 'Wegmans' }], items: [
-        { n: 'Whole Milk', u: 'gal', c: 'Dairy', p: { w: [{ price: 2.99, size: 1, unit: 'gal' }] } },
+      { grocial: 1, by: 'Ali', at: new Date().toISOString().slice(0, 10), stores: [{ id: 'w', n: 'Wegmans' }, { id: 'x', n: 'Walmart' }], items: [
+        { n: 'Whole Milk', u: 'gal', c: 'Dairy', p: { w: [{ price: 2.99, size: 1, unit: 'gal' }], x: [{ price: 3.29, size: 1, unit: 'gal' }] } },
+        { n: 'Eggs', u: 'box12', c: 'Dairy', p: { x: [{ price: 2.49, size: 1, unit: 'dozen', at: '2026-11-20' }] } },
         { n: 'Egg whites', u: 'gal', c: 'Dairy', p: { w: [{ price: 1, size: 1, unit: 'gal' }] } }] },
       { grocial: 1, by: 'Sara', at: '2026-12-10', stores: [{ id: 'w', n: 'Wegmans' }], items: [{ n: 'Eggs', u: 'box12', p: { w: [{ price: 0.5, size: 1, unit: 'dozen' }] } }] }] } });
   try {
@@ -1391,10 +1412,82 @@ test('[share] Send my prices posts the share to the inbox; community prices are 
     const rows = await page.$$eval('#ptable tbody tr', trs => trs.map(t => t.innerText.replace(/\s+/g, ' ')));
     ok(rows.some(r => /Whole milk/.test(r) && /\$2\.99/.test(r) && /Ali's price/.test(r)), rows.join('\n'));
     ok(!rows.some(r => /^Eggs/.test(r) && /\$0\.5/.test(r)), 'own pack not used');
+    // newest price wins: Ali's newer Walmart milk replaces your older one; your Walmart eggs are newer than Ali's
+    ok(rows.some(r => /Whole milk/.test(r) && /\$3\.29/.test(r) && !/\$3\.48/.test(r)), 'newer shared price wins');
+    ok(rows.some(r => /^Eggs/.test(r) && /\$2\.97/.test(r) && !/Ali's price/.test(r)), 'own newer price wins');
     const st = await stored(page);
     ok(!st.products.some(p => p.shared), 'nothing written to your data');
     await page.goto(page.url().split('#')[0] + '#plan');
     ok(/Ali's price/.test(await page.locator('#planOut').innerText()), 'plan uses community price');
+    eq(o.errors, [], 'page errors');
+  } finally { await o.ctx.close(); }
+});
+
+test('[share] near names: spelling, word order and other names match; extra words ask once', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const o = await open({ products: [
+      P('c1', 'Green chilli', 'Vegetables', 'lb', { walmart: [2.5, 1, 'lb'] }),
+      P('o1', 'Bhindi', 'Vegetables', 'lb', { walmart: [3, 1, 'lb'] }),
+      P('v1', 'Vanilla essence', 'Condiments', 'lb', { walmart: [4, 1, 'lb'] }),
+      P('r1', 'Basmati rice', 'Cereals', 'lb', { walmart: [2, 1, 'lb'] }),
+      P('b1', 'Brown bread', 'Cereals', 'each', { walmart: [3, 1, 'each'] })] },
+    { hash: '#prices', community: { grocial: 1, packs: [{ grocial: 1, by: 'HR', at: today, stores: [{ id: 'z', n: 'Zubaidah' }], items: [
+      { n: 'green chili', u: 'lb', p: { z: [{ price: 1.99, size: 1, unit: 'lb', at: today }] } },
+      { n: 'Okra', u: 'lb', p: { z: [{ price: 1.49, size: 1, unit: 'lb', at: today }] } },
+      { n: 'essesnce vanilla', u: 'lb', p: { z: [{ price: 1.99, size: 1, unit: 'lb', at: today }] } },
+      { n: 'rice', u: 'lb', p: { z: [{ price: 1.2, size: 1, unit: 'lb', at: today }] } },
+      { n: 'bread', u: 'each', p: { z: [{ price: 2, size: 1, unit: 'each', at: today }] } }] }] } });
+  try {
+    const { page } = o;
+    await page.waitForSelector('#commAsk:not(.hide)');
+    const rows = await page.$$eval('#ptable tbody tr', trs => trs.map(t => t.innerText.replace(/\s+/g, ' ')));
+    for (const [n, pr] of [['Green chilli', '$1.99'], ['Bhindi', '$1.49'], ['Vanilla essence', '$1.99']])
+      ok(rows.some(r => r.startsWith(n) && r.includes(pr) && /HR's price/.test(r)), n + ' uses the shared price\n' + rows.join('\n'));
+    // rice and bread wait for an answer; nothing is added yet
+    eq((await stored(page)).products.length, 5, 'nothing added while asking');
+    ok(/HR shared rice\. Is it the same as your Basmati rice\?[\s\S]*2 to check/.test(await page.locator('#commAsk').innerText()), await page.locator('#commAsk').innerText());
+    await page.click('#commAsk button[data-same]');
+    await page.waitForFunction(() => /bread/.test(document.querySelector('#commAsk').innerText));
+    eq((await stored(page)).products.find(p => p.id === 'r1').aka, ['rice'], 'Same adds the shared name under Also called');
+    await page.click('#commAsk button[data-diff]');
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('gco-v1')).products.some(p => p.name === 'bread'));
+    ok(await page.locator('#commAsk').isHidden(), 'no more questions');
+    const st = await stored(page);
+    eq(st.products.length, 6, 'Different adds bread on its own');
+    await page.reload();
+    await page.waitForFunction(() => /Basmati rice/.test(document.querySelector('#ptable').innerText));
+    ok(await page.locator('#commAsk').isHidden(), 'not asked again');
+    eq(o.errors, [], 'page errors');
+  } finally { await o.ctx.close(); }
+});
+test('[share] shared products you do not have are added to your price list once; a deleted one can be added back', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const o = await open({ products: [P('m1', 'Whole milk', 'Dairy', 'gal', { walmart: [3.48, 1, 'gal'] })] },
+    { hash: '#prices', community: { grocial: 1, packs: [{ grocial: 1, by: 'HR', at: today, stores: [{ id: 'w', n: 'Walmart' }, { id: 'a', n: 'Aldi' }, { id: 'z', n: 'Zubaidah' }], items: [
+      { n: 'Whole milk', u: 'gal', c: 'Dairy', p: { w: [{ price: 2.99, size: 1, unit: 'gal', at: today }] } },
+      { n: 'Okra', u: 'lb', c: 'Vegetables', p: { w: [{ price: 2.5, size: 1, unit: 'lb', at: today }], a: [{ price: 1.99, size: 1, unit: 'lb', at: today }] } },
+      { n: 'Chicken thigh', u: 'lb', c: 'Meats', p: { w: [{ price: 1.5, size: 1, unit: 'lb', at: today }], z: [{ price: 2.99, size: 1, unit: 'lb', at: today }] } }] }] } });
+  try {
+    const { page } = o;
+    await page.waitForFunction(() => (JSON.parse(localStorage.getItem('gco-v1')).products || []).length === 3);
+    let st = await stored(page);
+    eq(st.products.map(p => p.name).sort(), ['Chicken thigh', 'Okra', 'Whole milk']);
+    eq(st.products.find(p => p.name === 'Okra').prices, {}, 'no prices of your own');
+    eq(st.settings.commAdded.sort(), ['chicken thigh', 'okra']);
+    const table = await page.locator('#ptable').innerText();
+    ok(/Okra[\s\S]*from the community/.test(table) && /HR's price/.test(table), table);
+    ok(await page.locator('#commBox').isHidden(), 'nothing left to add');
+    // delete Okra: it isn't added back on reload, and shows under From the community
+    await page.click('#ptable button[data-del="' + st.products.find(p => p.name === 'Okra').id + '"]');
+    await page.click('#ptable button[data-del="' + st.products.find(p => p.name === 'Okra').id + '"]').catch(() => {});
+    await page.waitForFunction(() => !JSON.parse(localStorage.getItem('gco-v1')).products.some(p => p.name === 'Okra'));
+    await page.reload();
+    await page.waitForSelector('#commBox:not(.hide)');
+    const rows = await page.$$eval('#ctable tbody tr', trs => trs.map(t => t.innerText.replace(/\s+/g, ' ')));
+    ok(rows.length === 1 && /^Okra/.test(rows[0]) && /Aldi \$1\.99/.test(rows[0]), rows.join('\n'));
+    eq((await stored(page)).products.some(p => p.name === 'Okra'), false, 'not re-added on reload');
+    await page.click('#ctable button[data-cadd="okra"]');
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('gco-v1')).products.some(p => p.name === 'Okra'));
     eq(o.errors, [], 'page errors');
   } finally { await o.ctx.close(); }
 });

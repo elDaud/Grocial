@@ -14,7 +14,7 @@
       href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/app.css?v=9917b2fb37" />
+    <link rel="stylesheet" href="css/app.css?v=8b053f4184" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -62,6 +62,8 @@
           <div class="pbar hide" id="planBar">
             <button type="button" id="pbOpen" aria-haspopup="dialog" aria-controls="planSheet" aria-expanded="false"></button>
             <div class="pbman hide" id="pbMan"><span id="pbCount"></span> <button type="button" class="ghost" id="pbReset">Reset</button></div>
+            <button type="button" id="pbTrip" aria-expanded="false" aria-controls="tripDrop">Trip settings</button>
+            <div class="tripdrop" id="tripDrop" hidden></div>
           </div>
           <div class="grid">
             <div class="card">
@@ -111,6 +113,9 @@
                 </p>
                 <p class="msg" id="slMsg" role="status"></p>
               </div>
+            </div>
+            <div>
+              <h2>Cheapest plan</h2>
               <details class="setcard" id="tripSettings">
                 <summary>Trip settings</summary>
                 <p class="sm mut">When an extra store is worth the trip. Untick a rule to turn it off. <button type="button" class="info" data-info="i-trip" aria-expanded="false" aria-controls="i-trip" aria-label="About Trip settings">i</button></p>
@@ -150,9 +155,6 @@
                   <button class="ghost nf" id="s-reset">Reset to defaults</button>
                 </div>
               </details>
-            </div>
-            <div>
-              <h2>Cheapest plan</h2>
               <div id="planOut"></div>
             </div>
           </div>
@@ -293,6 +295,7 @@
           </div>
           <div class="warn hide" id="meatCheck" role="status"></div>
           <div class="opts" id="cats"></div>
+          <div class="ask hide" id="commAsk" role="status"></div>
           <p class="sm mut">
             Rates are normalized to the product's unit. The highlighted rate is the cheapest. Meat shows
             <span class="hN">Zubaidah</span> only.
@@ -314,6 +317,13 @@
             </table>
           </div>
           <p class="mut" id="emptyPrices">No products yet. Add your first one above.</p>
+          <div id="commBox" class="hide">
+            <h3 class="commh">From the community <span class="mut" id="commCount"></span></h3>
+            <p class="sm mut">
+              Products friends shared that aren't in your price list yet. Add one to use its shared prices in your plans.
+            </p>
+            <div class="scroll"><table id="ctable"><tbody></tbody></table></div>
+          </div>
           <div class="row starter">
             <button class="ghost nf" id="starterReset">Reset to starter prices</button>
             <p class="msg sm" id="starterMsg" role="status"></p>
@@ -330,7 +340,7 @@
             <button class="ghost nf" id="shopReset">Untick all</button>
           </div>
           <p class="hint hide" id="shopHint">
-            <strong>Price different today?</strong> Tap it to enter what you paid. Your price list won't change.
+            <strong>Price different today?</strong> Tap it to enter what you paid. Your price list won't change. Regular price changed? Tap <strong>✎ New price</strong>.
           </p>
           <div id="shopOut"></div>
           <div class="card hide" id="finish">
@@ -435,6 +445,6 @@
       <form method="dialog"><button class="pri" id="thanksOk">You're welcome</button></form>
     </dialog>
     <script src="js/optimizer.js?v=5469c3fc31"></script>
-    <script src="js/app.js?v=c53a983178"></script>
+    <script src="js/app.js?v=1167f35709"></script>
   </body>
 </html>
