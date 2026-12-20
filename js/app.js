@@ -1,5 +1,6 @@
 // Grocial app logic. Loaded by index.html; everything lives in this block so nothing leaks to window.
 // Sections, in order:
+//   feature switches ..... COMMUNITY: turns the shared price list and Save together on or off
 //   units and sizes ...... stores, categories, size conversions, auto-detect rules (GUESS), shopping-list units
 //   storage .............. localStorage (outside Claude) or Claude's synced db; cleaning of saved data
 //   tabs ................. #plan / #shop / #prices / #budget routing; #trips opens Trip settings on the plan
@@ -12,6 +13,13 @@
 //   price table .......... search, category filter, edit/delete
 //   boot ................. load data and connect to Claude when available
 {
+  // ---------- feature switches ----------
+  // COMMUNITY: the shared price list (data/community-prices.json) and the Save together button. Set it to false to
+  // turn both off for everyone: no shared prices are loaded or added to price lists, Save together and the
+  // "From the community" section disappear, and nobody's saved data is touched. Sharing with friends by link or
+  // file is separate and keeps working. Everything it controls is listed in docs/community-prices.md.
+  const COMMUNITY = window.GROCIAL_COMMUNITY !== false && true;
+
   // ---------- units and sizes ----------
   // the store list is saved data (state/stores), edited in the Stores panel on the Price list tab. These four are
   // the starting list for anyone who hasn't changed it; their ids are what saved prices, lists and trips use.
@@ -2651,7 +2659,7 @@
             esc(p.category) +
             "</span>" +
             (p.aka?.length ? '<span class="src">also called ' + esc(p.aka.join(", ")) + "</span>" : "") +
-            (p.fromCommunity && !Object.keys(p.prices || {}).length ? '<span class="src fr">from the community</span>' : "") +
+            (COMMUNITY && p.fromCommunity && !Object.keys(p.prices || {}).length ? '<span class="src fr">from the community</span>' : "") +
             (p.updated ? '<span class="src">updated ' + esc(p.updated) + "</span>" : "") +
             "</td><td>per " +
             ul(p.unit) +
@@ -4095,7 +4103,7 @@
       $("#shMsg").querySelector("input").select();
     }
   };
-  if (INBOX.url) {
+  if (COMMUNITY && INBOX.url) {
     $("#shSend").textContent = "🤝 Save together";
     $("#shSend").title = "Add your prices to the shared list everyone's app uses";
     $("#shSend").classList.remove("hide");
@@ -4195,6 +4203,7 @@
   let community = [],
     commIdx = new Map(); // nameKey -> [{ store: storeKey, e: entry with by }]
   async function loadCommunity() {
+    if (!COMMUNITY) return;
     try {
       // straight from the repo, so a merge shows up within minutes without waiting for the site to rebuild
       let r = await fetch(COMMUNITY_URL, { cache: "no-cache" }).catch(() => null);

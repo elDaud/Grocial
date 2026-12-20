@@ -1496,4 +1496,30 @@ test('[share] shared products you do not have are added to your price list once;
   } finally { await o.ctx.close(); }
 });
 
+test('[share] the COMMUNITY switch off: no shared prices, no Save together, nothing added, earlier community products kept', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  let fetched = false;
+  const o = await open({ products: [P('m1', 'Whole milk', 'Dairy', 'gal', { walmart: [3.48, 1, 'gal'] }), { ...P('k1', 'Okra', 'Vegetables', 'lb', {}), fromCommunity: true }],
+      list: { items: [{ id: 'm1', qty: 1 }] }, settings: { ...NEUTRAL, shareName: 'Sara' } },
+    { hash: '#prices', inbox: 'https://inbox.example/submit', communityOff: true, community: { grocial: 1, packs: [{ grocial: 1, by: 'HR', at: today, stores: [{ id: 'w', n: 'Walmart' }], items: [
+      { n: 'Whole milk', u: 'gal', c: 'Dairy', p: { w: [{ price: 2.99, size: 1, unit: 'gal', at: today }] } },
+      { n: 'Chicken thigh', u: 'lb', c: 'Meats', p: { w: [{ price: 1.5, size: 1, unit: 'lb', at: today }] } }] }] } });
+  try {
+    const { page } = o;
+    page.on('request', r => { if (/community-prices/.test(r.url())) fetched = true; });
+    await page.reload();
+    await page.waitForTimeout(500);
+    eq(fetched, false, 'shared list not fetched');
+    await page.evaluate(() => (document.querySelector('#shareBox').open = true));
+    ok(await page.locator('#shSend').isHidden(), 'Save together hidden');
+    ok(await page.locator('#shLink').isVisible(), 'friend sharing still there');
+    ok(await page.locator('#commBox').isHidden() && await page.locator('#commAsk').isHidden() && await page.locator('#shComm').isHidden(), 'community UI hidden');
+    const table = await page.locator('#ptable').innerText();
+    ok(!/HR's price|from the community|\$2\.99/.test(table), table);
+    const st = await stored(page);
+    eq(st.products.map(p => p.name).sort(), ['Okra', 'Whole milk'], 'nothing added, nothing removed');
+    eq(o.errors, [], 'page errors');
+  } finally { await o.ctx.close(); }
+});
+
 run();
