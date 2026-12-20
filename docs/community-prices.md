@@ -15,9 +15,11 @@ and stores the prices as that friend's, used only where the user has no price of
 
 Nobody has to do anything. `.github/workflows/merge-prices.yml` runs `tools/merge-prices.js` when a submission
 arrives and every 3 hours. It drops junk, leaves out outliers (over 40% from what others report for the same product
-at the same store), holds a send that is mostly outliers (label `price-held`), keeps only each person's newest send,
+at the same store; a price nobody else reports yet is checked against the normal ranges in
+`data/price-guide.json`), holds a send that is mostly outliers (label `price-held`), keeps only each person's newest send,
 commits the file to `main` and closes each issue with a short report. Apps read the file from GitHub on start and use
-its prices silently, for products whose name matches exactly, where the user has no price of their own.
+its prices silently: every shared product is added to the user's price list once, and at each store the newest
+price wins, the user's own or a shared one.
 
 To look at a held send: read the issue, then remove `price-held` to merge it anyway, or close the issue to discard it.
 To remove someone's prices: delete their pack from the file.
