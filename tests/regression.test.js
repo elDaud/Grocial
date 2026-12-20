@@ -1403,6 +1403,43 @@ test('[share] Send my prices posts the share to the inbox; community prices are 
   } finally { await o.ctx.close(); }
 });
 
+test('[share] near names: spelling, word order and other names match; extra words ask once', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const o = await open({ products: [
+      P('c1', 'Green chilli', 'Vegetables', 'lb', { walmart: [2.5, 1, 'lb'] }),
+      P('o1', 'Bhindi', 'Vegetables', 'lb', { walmart: [3, 1, 'lb'] }),
+      P('v1', 'Vanilla essence', 'Condiments', 'lb', { walmart: [4, 1, 'lb'] }),
+      P('r1', 'Basmati rice', 'Cereals', 'lb', { walmart: [2, 1, 'lb'] }),
+      P('b1', 'Brown bread', 'Cereals', 'each', { walmart: [3, 1, 'each'] })] },
+    { hash: '#prices', community: { grocial: 1, packs: [{ grocial: 1, by: 'HR', at: today, stores: [{ id: 'z', n: 'Zubaidah' }], items: [
+      { n: 'green chili', u: 'lb', p: { z: [{ price: 1.99, size: 1, unit: 'lb', at: today }] } },
+      { n: 'Okra', u: 'lb', p: { z: [{ price: 1.49, size: 1, unit: 'lb', at: today }] } },
+      { n: 'essesnce vanilla', u: 'lb', p: { z: [{ price: 1.99, size: 1, unit: 'lb', at: today }] } },
+      { n: 'rice', u: 'lb', p: { z: [{ price: 1.2, size: 1, unit: 'lb', at: today }] } },
+      { n: 'bread', u: 'each', p: { z: [{ price: 2, size: 1, unit: 'each', at: today }] } }] }] } });
+  try {
+    const { page } = o;
+    await page.waitForSelector('#commAsk:not(.hide)');
+    const rows = await page.$$eval('#ptable tbody tr', trs => trs.map(t => t.innerText.replace(/\s+/g, ' ')));
+    for (const [n, pr] of [['Green chilli', '$1.99'], ['Bhindi', '$1.49'], ['Vanilla essence', '$1.99']])
+      ok(rows.some(r => r.startsWith(n) && r.includes(pr) && /HR's price/.test(r)), n + ' uses the shared price\n' + rows.join('\n'));
+    // rice and bread wait for an answer; nothing is added yet
+    eq((await stored(page)).products.length, 5, 'nothing added while asking');
+    ok(/HR shared rice\. Is it the same as your Basmati rice\?[\s\S]*2 to check/.test(await page.locator('#commAsk').innerText()), await page.locator('#commAsk').innerText());
+    await page.click('#commAsk button[data-same]');
+    await page.waitForFunction(() => /bread/.test(document.querySelector('#commAsk').innerText));
+    eq((await stored(page)).products.find(p => p.id === 'r1').aka, ['rice'], 'Same adds the shared name under Also called');
+    await page.click('#commAsk button[data-diff]');
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('gco-v1')).products.some(p => p.name === 'bread'));
+    ok(await page.locator('#commAsk').isHidden(), 'no more questions');
+    const st = await stored(page);
+    eq(st.products.length, 6, 'Different adds bread on its own');
+    await page.reload();
+    await page.waitForFunction(() => /Basmati rice/.test(document.querySelector('#ptable').innerText));
+    ok(await page.locator('#commAsk').isHidden(), 'not asked again');
+    eq(o.errors, [], 'page errors');
+  } finally { await o.ctx.close(); }
+});
 test('[share] shared products you do not have are added to your price list once; a deleted one can be added back', async () => {
   const today = new Date().toISOString().slice(0, 10);
   const o = await open({ products: [P('m1', 'Whole milk', 'Dairy', 'gal', { walmart: [3.48, 1, 'gal'] })] },

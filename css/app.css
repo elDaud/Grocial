@@ -1759,3 +1759,19 @@ details.partial summary {
     grid-row: 2;
   }
 }
+
+/* "Same product?" question for a shared name close to one of yours */
+#commAsk {
+  border-inline-start: 4px solid var(--acc);
+  padding: 8px 12px;
+  background: var(--card);
+  border-radius: 6px;
+  font-size: 14px;
+  margin: 10px 0;
+}
+#commAsk p {
+  margin: 0 0 8px;
+}
+#commAsk .row {
+  gap: 8px;
+}

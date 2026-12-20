@@ -1455,6 +1455,47 @@
     }
     return [...new Set(out)];
   }
+  // ---------- loose name matching for shared prices ----------
+  // canonKey: built-in other names become one name (bhindi -> okra), doubled letters are squashed (chilli -> chili)
+  // and words are sorted (milk whole = whole milk). Two keys are the same product when they are equal, or when one
+  // word of 6+ letters is off by a single letter (essesnce = essence). Numbers must match exactly.
+  const ALIAS_SWAPS = ALIASES.flatMap((g) =>
+    g.k.slice(1).map((m) => ({ fresh: g.fresh, to: g.k[0], re: new RegExp("(^| )" + m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "( |$)") , len: m.length })),
+  ).sort((a, b) => b.len - a.len);
+  const canonCache = new Map();
+  function canonKey(name) {
+    const raw = String(name || "");
+    if (canonCache.has(raw)) return canonCache.get(raw);
+    let k = nameKey(raw);
+    const nf = NOT_FRESH.test(k);
+    for (const a of ALIAS_SWAPS) if (!(a.fresh && nf)) k = k.replace(a.re, "$1" + a.to + "$2");
+    const out = k.split(" ").filter(Boolean).map((w) => (/\d/.test(w) ? w : w.replace(/(.)\1+/g, "$1"))).sort().join(" ");
+    if (canonCache.size > 5000) canonCache.clear();
+    canonCache.set(raw, out);
+    return out;
+  }
+  function oneOff(a, b) {
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0;
+    while (i < a.length && a[i] === b[i]) i++;
+    return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i);
+  }
+  function closeKeys(a, b) {
+    if (a === b) return true;
+    const x = a.split(" "), y = b.split(" ");
+    return (
+      x.length === y.length &&
+      x.every((w, i) => w === y[i] || (!/\d/.test(w + y[i]) && Math.min(w.length, y[i].length) >= 6 && oneOff(w, y[i])))
+    );
+  }
+  // extra words: every word of one name is in the other ("rice" and "basmati rice"). Never matched on its own:
+  // the app asks once whether the two are the same.
+  function nearKeys(a, b) {
+    if (a === b) return false;
+    const x = a.split(" "), y = b.split(" ");
+    const [s, l] = x.length < y.length ? [x, y] : [y, x];
+    return s.length > 0 && s.length < l.length && s.every((w) => l.includes(w));
+  }
   // a product's names: its own and the ones you added under Also called
   const namesOf = (p) => [p.name, ...(Array.isArray(p.aka) ? p.aka : [])];
   const builtInNames = (name) => {
@@ -4067,13 +4108,20 @@
       syncCommunity();
     } catch (e) {}
   }
+  // canon key -> the community keys it matches (exact or one letter off)
+  let commLook = new Map();
+  function commKeys(c) {
+    if (!commLook.has(c)) commLook.set(c, commIdx.has(c) ? [c] : [...commIdx.keys()].filter((k) => closeKeys(c, k)));
+    return commLook.get(c);
+  }
   function indexCommunity() {
     commIdx = new Map();
+    commLook = new Map();
     const me = nameKey(settings.shareName || "");
     for (const pk of community) {
       if (me && nameKey(pk.by) === me) continue; // your own prices come back as yours already
       for (const it of pk.items)
-        for (const n of new Set([it.n, ...it.aka].map(nameKey)))
+        for (const n of new Set([it.n, ...it.aka].map(canonKey)))
           for (const [sid, es] of Object.entries(it.p)) {
             const a = commIdx.get(n) || [];
             for (const e of es) a.push({ store: storeKey(pk.stores[sid]), u: it.u, e: { ...e, by: pk.by, ...(pk.area ? { area: pk.area } : {}) } });
@@ -4084,16 +4132,19 @@
   // a shared product's category: the app's own rules first (a friend's older app may have saved spices under Dairy)
   const commCat = (it) => guess(it.n)?.c || it.c || "Vegetables";
   // community products none of your products is called: { key, it (first seen), prices: [{ store name, sid?, e, u }] }
+  // near: your products whose name differs only by extra words, to ask about once
   function communityOnly() {
-    const mine = new Set(products.flatMap((p) => namesOf(p).map(nameKey)));
+    const mine = products.flatMap((p) => namesOf(p).map((n) => ({ p, c: canonKey(n) })));
+    const exact = new Set(mine.map((m) => m.c));
     const me = nameKey(settings.shareName || "");
     const out = new Map();
     for (const pk of community) {
       if (me && nameKey(pk.by) === me) continue;
       for (const it of pk.items) {
         const k = nameKey(it.n);
-        if ([it.n, ...it.aka].some((n) => mine.has(nameKey(n)))) continue;
-        const row = out.get(k) || { key: k, it, prices: [] };
+        const cs = [it.n, ...it.aka].map(canonKey);
+        if (cs.some((c) => exact.has(c) || mine.some((m) => closeKeys(c, m.c)))) continue;
+        const row = out.get(k) || { key: k, it, prices: [], near: [...new Set(mine.filter((m) => dim(m.p.unit) === dim(it.u) && cs.some((c) => nearKeys(c, m.c))).map((m) => m.p))] };
         for (const [sid, es] of Object.entries(it.p)) {
           const local = storeList.find((s) => !s.archived && storeKey(s.n) === storeKey(pk.stores[sid]));
           // meat is shown only at your halal stores
@@ -4111,7 +4162,7 @@
   async function syncCommunity() {
     if (syncing || !community.length || settings.useShared === false || (db && seedDb.products == null)) return;
     const done = new Set(settings.commAdded || []);
-    const rows = communityOnly().filter((r) => !done.has(r.key));
+    const rows = communityOnly().filter((r) => !done.has(r.key) && !askFor(r));
     if (!rows.length) return;
     syncing = true;
     try {
@@ -4138,9 +4189,43 @@
       syncing = false;
     }
   }
+  // "Is HR's rice the same as your Basmati rice?" Same: the shared name goes under the product's Also called.
+  // Different (for every close product): the shared product is added on its own. Asked once per pair.
+  const askFor = (r) => r.near.find((p) => !(settings.commNot || []).includes(r.key + "|" + p.id)) || null;
+  function renderAsk(rows) {
+    const qs = rows.filter((r) => !(settings.commAdded || []).includes(r.key) && askFor(r));
+    const box = $("#commAsk");
+    box.classList.toggle("hide", !qs.length || settings.useShared === false);
+    if (!qs.length) return (box.innerHTML = "");
+    const r = qs[0], p = askFor(r), by = r.prices[0]?.e.by || "A friend";
+    box.innerHTML =
+      "<p><strong>Same product?</strong> " + esc(by) + " shared <strong>" + esc(r.it.n) + "</strong>. Is it the same as your <strong>" + esc(p.name) + "</strong>?" +
+      (qs.length > 1 ? ' <span class="mut">(' + qs.length + " to check)</span>" : "") + "</p>" +
+      '<div class="row"><button data-same="' + esc(r.key) + '" data-pid="' + esc(p.id) + '">Same</button>' +
+      '<button class="ghost" data-diff="' + esc(r.key) + '" data-pid="' + esc(p.id) + '">Different</button></div>';
+  }
+  $("#commAsk").addEventListener("click", async (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const key = b.dataset.same || b.dataset.diff, p = products.find((x) => x.id === b.dataset.pid);
+    const r = communityOnly().find((x) => x.key === key);
+    if (!r || !p) return renderAll();
+    b.disabled = true;
+    if (b.dataset.same) {
+      const aka = [...new Set([...(Array.isArray(p.aka) ? p.aka : []), r.it.n])];
+      await putProduct({ ...p, aka }).catch(err);
+    } else {
+      settings.commNot = [...(settings.commNot || []), key + "|" + p.id].slice(-3000);
+      saveSettings();
+    }
+    renderAll();
+    syncCommunity();
+  });
   function renderCommunity() {
     const q = norm($("#q").value);
-    const rows = communityOnly()
+    const all = communityOnly();
+    renderAsk(all);
+    const rows = all
       .filter((r) => (catF === "All" || commCat(r.it) === catF) && (!q || [r.it.n, ...r.it.aka].some((n) => norm(n).includes(q))))
       .sort((a, b) => CATS.indexOf(commCat(a.it)) - CATS.indexOf(commCat(b.it)) || a.it.n.localeCompare(b.it.n));
     $("#commBox").classList.toggle("hide", !rows.length);
@@ -4208,7 +4293,7 @@
       seen = new Set(),
       out = [];
     for (const n of namesOf(p))
-      for (const x of commIdx.get(nameKey(n)) || [])
+      for (const x of commKeys(canonKey(n)).flatMap((k) => commIdx.get(k)))
         if (x.store === st && dim(x.u) === dim(p.unit) && !seen.has(x.e)) seen.add(x.e), out.push(x.e);
     return out;
   }
