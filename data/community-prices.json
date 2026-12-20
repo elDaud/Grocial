@@ -1,13 +1,13 @@
 {
  "grocial": 1,
  "note": "Shared prices sent in with Send my prices and reviewed. One pack per person; see docs/community-prices.md.",
- "updated": "2026-12-18",
+ "updated": "2026-12-20",
  "packs": [
   {
    "grocial": 1,
    "by": "HR",
    "area": "14226",
-   "at": "2026-12-18",
+   "at": "2026-12-20",
    "stores": [
     {
      "id": "walmart",
@@ -24,9 +24,668 @@
     {
      "id": "alaqsa",
      "n": "Al-Aqsa"
+    },
+    {
+     "id": "aldi",
+     "n": "Aldi"
+    },
+    {
+     "id": "bjs",
+     "n": "BJs"
     }
    ],
    "items": [
+    {
+     "n": "eggs",
+     "c": "Dairy",
+     "u": "box18",
+     "p": {
+      "wegmans": [
+       {
+        "price": 2.49,
+        "size": 1,
+        "unit": "box of 18",
+        "at": "2026-12-08"
+       }
+      ]
+     }
+    },
+    {
+     "n": "cilantro",
+     "aka": [
+      "Coriander",
+      "dhaniya"
+     ],
+     "c": "Vegetables",
+     "u": "each",
+     "p": {
+      "walmart": [
+       {
+        "price": 0.97,
+        "size": 1,
+        "unit": "each",
+        "at": "2026-12-12"
+       }
+      ],
+      "wegmans": [
+       {
+        "price": 0.99,
+        "size": 1,
+        "unit": "each",
+        "at": "2026-12-12"
+       }
+      ],
+      "zubaidah": [
+       {
+        "price": 0.5,
+        "size": 1,
+        "unit": "each",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "potato",
+     "c": "Vegetables",
+     "u": "lb",
+     "p": {
+      "walmart": [
+       {
+        "price": 3.47,
+        "size": 5,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ],
+      "wegmans": [
+       {
+        "price": 3.99,
+        "size": 5,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ],
+      "zubaidah": [
+       {
+        "price": 2.99,
+        "size": 5,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "dill",
+     "c": "Vegetables",
+     "u": "each",
+     "p": {
+      "wegmans": [
+       {
+        "price": 2.49,
+        "size": 1,
+        "unit": "each",
+        "at": "2026-12-08"
+       }
+      ]
+     }
+    },
+    {
+     "n": "garlic",
+     "c": "Vegetables",
+     "u": "lb",
+     "p": {
+      "walmart": [
+       {
+        "price": 2.11,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ],
+      "wegmans": [
+       {
+        "price": 4.49,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ],
+      "zubaidah": [
+       {
+        "price": 1.99,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "yogurt",
+     "c": "Dairy",
+     "u": "each",
+     "p": {
+      "wegmans": [
+       {
+        "price": 0.59,
+        "size": 1,
+        "unit": "each",
+        "at": "2026-12-08"
+       }
+      ]
+     }
+    },
+    {
+     "n": "carrots",
+     "c": "Vegetables",
+     "u": "lb",
+     "p": {
+      "wegmans": [
+       {
+        "price": 1.49,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-08"
+       }
+      ]
+     }
+    },
+    {
+     "n": "crushed pineapple",
+     "c": "Fruits",
+     "u": "each",
+     "p": {
+      "wegmans": [
+       {
+        "price": 1.39,
+        "size": 1,
+        "unit": "each",
+        "at": "2026-12-08"
+       }
+      ]
+     }
+    },
+    {
+     "n": "tomatoes",
+     "c": "Vegetables",
+     "u": "lb",
+     "p": {
+      "wegmans": [
+       {
+        "price": 2.79,
+        "size": 1.5,
+        "unit": "lb",
+        "at": "2026-12-09"
+       }
+      ]
+     }
+    },
+    {
+     "n": "chips",
+     "c": "Dairy",
+     "u": "each",
+     "p": {
+      "wegmans": [
+       {
+        "price": 2.49,
+        "size": 1,
+        "unit": "each",
+        "at": "2026-12-20"
+       }
+      ]
+     }
+    },
+    {
+     "n": "chicken",
+     "c": "Meats",
+     "u": "lb",
+     "p": {
+      "zubaidah": [
+       {
+        "price": 22.51,
+        "size": 7.5,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "Beef",
+     "c": "Meats",
+     "u": "lb",
+     "p": {
+      "zubaidah": [
+       {
+        "price": 18.36,
+        "size": 4.1,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "Keema",
+     "c": "Meats",
+     "u": "lb",
+     "p": {
+      "zubaidah": [
+       {
+        "price": 7,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "Chicken Thigh",
+     "c": "Meats",
+     "u": "lb",
+     "p": {
+      "zubaidah": [
+       {
+        "price": 4.49,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "Chicken breast",
+     "c": "Meats",
+     "u": "lb",
+     "p": {
+      "zubaidah": [
+       {
+        "price": 4.89,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "haleem Bone",
+     "c": "Meats",
+     "u": "lb",
+     "p": {
+      "zubaidah": [
+       {
+        "price": 1.49,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "Onions",
+     "c": "Vegetables",
+     "u": "lb",
+     "p": {
+      "walmart": [
+       {
+        "price": 3.34,
+        "size": 3,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ],
+      "wegmans": [
+       {
+        "price": 4.49,
+        "size": 3,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ],
+      "zubaidah": [
+       {
+        "price": 2.99,
+        "size": 10,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "Ginger",
+     "c": "Vegetables",
+     "u": "lb",
+     "p": {
+      "walmart": [
+       {
+        "price": 3.97,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ],
+      "wegmans": [
+       {
+        "price": 3.99,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ],
+      "zubaidah": [
+       {
+        "price": 1.49,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "Green chilli",
+     "c": "Vegetables",
+     "u": "lb",
+     "p": {
+      "zubaidah": [
+       {
+        "price": 1.99,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "Eggplant",
+     "c": "Vegetables",
+     "u": "lb",
+     "p": {
+      "walmart": [
+       {
+        "price": 1.66,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ],
+      "wegmans": [
+       {
+        "price": 1.99,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ],
+      "zubaidah": [
+       {
+        "price": 1.49,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "Green bell pepper",
+     "c": "Vegetables",
+     "u": "lb",
+     "p": {
+      "walmart": [
+       {
+        "price": 2.96,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-13"
+       }
+      ],
+      "wegmans": [
+       {
+        "price": 2.49,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-13"
+       }
+      ],
+      "zubaidah": [
+       {
+        "price": 1.49,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-13"
+       }
+      ]
+     }
+    },
+    {
+     "n": "okra",
+     "c": "Vegetables",
+     "u": "lb",
+     "p": {
+      "zubaidah": [
+       {
+        "price": 1.99,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "peri peri sauce",
+     "c": "Dairy",
+     "u": "lb",
+     "p": {
+      "zubaidah": [
+       {
+        "price": 2.99,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "Mango pulp",
+     "c": "Fruits",
+     "u": "each",
+     "p": {
+      "zubaidah": [
+       {
+        "price": 2.99,
+        "size": 1,
+        "unit": "each",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "vanilla essesnce",
+     "c": "Dairy",
+     "u": "lb",
+     "p": {
+      "zubaidah": [
+       {
+        "price": 1.99,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "cumin powder",
+     "c": "Dairy",
+     "u": "lb",
+     "p": {
+      "alaqsa": [
+       {
+        "price": 6.49,
+        "size": 140,
+        "unit": "oz",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "cumin seeds",
+     "c": "Dairy",
+     "u": "lb",
+     "p": {
+      "alaqsa": [
+       {
+        "price": 6.99,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "Moong dal",
+     "c": "Cereals",
+     "u": "lb",
+     "p": {
+      "alaqsa": [
+       {
+        "price": 3.49,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "toor dal",
+     "c": "Cereals",
+     "u": "lb",
+     "p": {
+      "alaqsa": [
+       {
+        "price": 6.49,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "ghee",
+     "c": "Dairy",
+     "u": "lb",
+     "p": {
+      "alaqsa": [
+       {
+        "price": 19.99,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "tandoori naan",
+     "c": "Cereals",
+     "u": "each",
+     "p": {
+      "alaqsa": [
+       {
+        "price": 9.99,
+        "size": 1,
+        "unit": "each",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "rice",
+     "c": "Cereals",
+     "u": "lb",
+     "p": {
+      "alaqsa": [
+       {
+        "price": 18.99,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "Atta",
+     "c": "Cereals",
+     "u": "lb",
+     "p": {
+      "alaqsa": [
+       {
+        "price": 16.99,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "cumin seed",
+     "c": "Dairy",
+     "u": "each",
+     "p": {
+      "alaqsa": [
+       {
+        "price": 6.99,
+        "size": 1,
+        "unit": "each",
+        "at": "2026-12-12"
+       }
+      ]
+     }
+    },
+    {
+     "n": "oil",
+     "c": "Condiments",
+     "u": "gal",
+     "p": {
+      "walmart": [
+       {
+        "price": 8.78,
+        "size": 1,
+        "unit": "gal",
+        "label": "Vegetable",
+        "at": "2026-12-13"
+       }
+      ],
+      "wegmans": [
+       {
+        "price": 9.49,
+        "size": 1,
+        "unit": "gal",
+        "label": "Vegetable",
+        "at": "2026-12-13"
+       }
+      ]
+     }
+    },
     {
      "n": "milk",
      "c": "Dairy",
@@ -34,41 +693,33 @@
      "p": {
       "walmart": [
        {
-        "price": 2.29,
+        "price": 3.34,
         "size": 1,
         "unit": "gal",
-        "at": "2026-12-18"
+        "at": "2026-12-13"
        }
       ],
       "wegmans": [
        {
-        "price": 3.38,
+        "price": 3.09,
         "size": 1,
         "unit": "gal",
-        "at": "2026-12-18"
+        "at": "2026-12-13"
        }
       ]
      }
     },
     {
-     "n": "Peas Steam",
+     "n": "mint",
      "c": "Vegetables",
-     "u": "lb",
+     "u": "each",
      "p": {
       "walmart": [
        {
-        "price": 0.99,
+        "price": 2.99,
         "size": 1,
-        "unit": "lb",
-        "at": "2026-12-18"
-       }
-      ],
-      "wegmans": [
-       {
-        "price": 0.79,
-        "size": 1,
-        "unit": "lb",
-        "at": "2026-12-18"
+        "unit": "each",
+        "at": "2026-12-13"
        }
       ]
      }
