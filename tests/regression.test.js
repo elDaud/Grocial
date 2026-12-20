@@ -1399,4 +1399,36 @@ test('[share] Send my prices posts the share to the inbox; community prices are 
   } finally { await o.ctx.close(); }
 });
 
+test('[share] shared products you do not have are added to your price list once; a deleted one can be added back', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const o = await open({ products: [P('m1', 'Whole milk', 'Dairy', 'gal', { walmart: [3.48, 1, 'gal'] })] },
+    { hash: '#prices', community: { grocial: 1, packs: [{ grocial: 1, by: 'HR', at: today, stores: [{ id: 'w', n: 'Walmart' }, { id: 'a', n: 'Aldi' }, { id: 'z', n: 'Zubaidah' }], items: [
+      { n: 'Whole milk', u: 'gal', c: 'Dairy', p: { w: [{ price: 2.99, size: 1, unit: 'gal', at: today }] } },
+      { n: 'Okra', u: 'lb', c: 'Vegetables', p: { w: [{ price: 2.5, size: 1, unit: 'lb', at: today }], a: [{ price: 1.99, size: 1, unit: 'lb', at: today }] } },
+      { n: 'Chicken thigh', u: 'lb', c: 'Meats', p: { w: [{ price: 1.5, size: 1, unit: 'lb', at: today }], z: [{ price: 2.99, size: 1, unit: 'lb', at: today }] } }] }] } });
+  try {
+    const { page } = o;
+    await page.waitForFunction(() => (JSON.parse(localStorage.getItem('gco-v1')).products || []).length === 3);
+    let st = await stored(page);
+    eq(st.products.map(p => p.name).sort(), ['Chicken thigh', 'Okra', 'Whole milk']);
+    eq(st.products.find(p => p.name === 'Okra').prices, {}, 'no prices of your own');
+    eq(st.settings.commAdded.sort(), ['chicken thigh', 'okra']);
+    const table = await page.locator('#ptable').innerText();
+    ok(/Okra[\s\S]*from the community/.test(table) && /HR's price/.test(table), table);
+    ok(await page.locator('#commBox').isHidden(), 'nothing left to add');
+    // delete Okra: it isn't added back on reload, and shows under From the community
+    await page.click('#ptable button[data-del="' + st.products.find(p => p.name === 'Okra').id + '"]');
+    await page.click('#ptable button[data-del="' + st.products.find(p => p.name === 'Okra').id + '"]').catch(() => {});
+    await page.waitForFunction(() => !JSON.parse(localStorage.getItem('gco-v1')).products.some(p => p.name === 'Okra'));
+    await page.reload();
+    await page.waitForSelector('#commBox:not(.hide)');
+    const rows = await page.$$eval('#ctable tbody tr', trs => trs.map(t => t.innerText.replace(/\s+/g, ' ')));
+    ok(rows.length === 1 && /^Okra/.test(rows[0]) && /Aldi \$1\.99/.test(rows[0]), rows.join('\n'));
+    eq((await stored(page)).products.some(p => p.name === 'Okra'), false, 'not re-added on reload');
+    await page.click('#ctable button[data-cadd="okra"]');
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('gco-v1')).products.some(p => p.name === 'Okra'));
+    eq(o.errors, [], 'page errors');
+  } finally { await o.ctx.close(); }
+});
+
 run();

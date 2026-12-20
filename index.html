@@ -14,7 +14,7 @@
       href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/app.css?v=9917b2fb37" />
+    <link rel="stylesheet" href="css/app.css?v=9fbff9423f" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -314,6 +314,13 @@
             </table>
           </div>
           <p class="mut" id="emptyPrices">No products yet. Add your first one above.</p>
+          <div id="commBox" class="hide">
+            <h3 class="commh">From the community <span class="mut" id="commCount"></span></h3>
+            <p class="sm mut">
+              Products friends shared that aren't in your price list yet. Add one to use its shared prices in your plans.
+            </p>
+            <div class="scroll"><table id="ctable"><tbody></tbody></table></div>
+          </div>
           <div class="row starter">
             <button class="ghost nf" id="starterReset">Reset to starter prices</button>
             <p class="msg sm" id="starterMsg" role="status"></p>
@@ -435,6 +442,6 @@
       <form method="dialog"><button class="pri" id="thanksOk">You're welcome</button></form>
     </dialog>
     <script src="js/optimizer.js?v=5469c3fc31"></script>
-    <script src="js/app.js?v=c53a983178"></script>
+    <script src="js/app.js?v=f3b751aaa0"></script>
   </body>
 </html>

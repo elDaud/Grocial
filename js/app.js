@@ -2574,6 +2574,7 @@
             esc(p.category) +
             "</span>" +
             (p.aka?.length ? '<span class="src">also called ' + esc(p.aka.join(", ")) + "</span>" : "") +
+            (p.fromCommunity && !Object.keys(p.prices || {}).length ? '<span class="src fr">from the community</span>' : "") +
             (p.updated ? '<span class="src">updated ' + esc(p.updated) + "</span>" : "") +
             "</td><td>per " +
             ul(p.unit) +
@@ -2646,6 +2647,7 @@
           (catF !== "All" ? esc(catF) : "") +
           ".</td></tr>"
         : "");
+    renderCommunity();
   }
   // products that sound like meat but aren't under Meats (saved before the halal check), so the Zubaidah rule skips them
   function renderMeatCheck() {
@@ -3842,7 +3844,7 @@
         q = {
           id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
           name: r.it.n,
-          category: r.it.c || g?.c || "Vegetables",
+          category: commCat(r.it),
           unit: r.it.u,
           prices: {},
           updated: today(),
@@ -3929,6 +3931,7 @@
     settings.useShared = e.target.checked;
     saveSettings();
     renderAll();
+    syncCommunity();
   };
   const needName = () => {
     if ((settings.shareName || "").trim()) return false;
@@ -4058,6 +4061,7 @@
       community = (Array.isArray(d?.packs) ? d.packs : []).map(cleanPack).filter(Boolean);
       indexCommunity();
       renderAll();
+      syncCommunity();
     } catch (e) {}
   }
   function indexCommunity() {
@@ -4074,6 +4078,127 @@
           }
     }
   }
+  // a shared product's category: the app's own rules first (a friend's older app may have saved spices under Dairy)
+  const commCat = (it) => guess(it.n)?.c || it.c || "Vegetables";
+  // community products none of your products is called: { key, it (first seen), prices: [{ store name, sid?, e, u }] }
+  function communityOnly() {
+    const mine = new Set(products.flatMap((p) => namesOf(p).map(nameKey)));
+    const me = nameKey(settings.shareName || "");
+    const out = new Map();
+    for (const pk of community) {
+      if (me && nameKey(pk.by) === me) continue;
+      for (const it of pk.items) {
+        const k = nameKey(it.n);
+        if ([it.n, ...it.aka].some((n) => mine.has(nameKey(n)))) continue;
+        const row = out.get(k) || { key: k, it, prices: [] };
+        for (const [sid, es] of Object.entries(it.p)) {
+          const local = storeList.find((s) => !s.archived && storeKey(s.n) === storeKey(pk.stores[sid]));
+          // meat is shown only at your halal stores
+          if (commCat(it) === "Meats" && !isFish(it.n) && !(local && halalAt(local.id))) continue;
+          for (const e of es) if (ageDays(e.at) <= FRESH_DAYS) row.prices.push({ store: local ? local.n : pk.stores[sid], sid: local?.id, c: local?.c, e: { ...e, by: pk.by }, u: it.u });
+        }
+        if (row.prices.length) out.set(k, row);
+      }
+    }
+    return [...out.values()];
+  }
+  // every shared product you don't have yet is added to your price list once (no prices of your own: it uses the
+  // shared ones). One you delete isn't added back; it stays under "From the community" to add again.
+  let syncing = false;
+  async function syncCommunity() {
+    if (syncing || !community.length || settings.useShared === false || (db && seedDb.products == null)) return;
+    const done = new Set(settings.commAdded || []);
+    const rows = communityOnly().filter((r) => !done.has(r.key));
+    if (!rows.length) return;
+    syncing = true;
+    try {
+      const add = rows.map((r) => ({
+        id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+        name: r.it.n,
+        category: commCat(r.it),
+        unit: r.it.u,
+        prices: {},
+        updated: today(),
+        fromCommunity: true,
+      }));
+      settings.commAdded = [...done, ...rows.map((r) => r.key)].slice(-3000);
+      saveSettings();
+      if (db) for (const p of add) await db.collection("products").doc(p.id).set(p);
+      else {
+        products.push(...add);
+        lsSave();
+        renderAll();
+      }
+    } catch (e) {
+      err(e);
+    } finally {
+      syncing = false;
+    }
+  }
+  function renderCommunity() {
+    const q = norm($("#q").value);
+    const rows = communityOnly()
+      .filter((r) => (catF === "All" || commCat(r.it) === catF) && (!q || [r.it.n, ...r.it.aka].some((n) => norm(n).includes(q))))
+      .sort((a, b) => CATS.indexOf(commCat(a.it)) - CATS.indexOf(commCat(b.it)) || a.it.n.localeCompare(b.it.n));
+    $("#commBox").classList.toggle("hide", !rows.length);
+    $("#commCount").textContent = rows.length ? "(" + plural(rows.length, "product") + ")" : "";
+    $("#ctable tbody").innerHTML = rows
+      .map((r) => {
+        const rates = r.prices
+          .map((x) => ({ ...x, r: offerOf({ unit: r.it.u }, x.e)?.r }))
+          .filter((x) => x.r != null)
+          .sort((a, b) => a.r - b.r);
+        return (
+          "<tr><td><strong>" +
+          esc(r.it.n) +
+          "</strong>" +
+          '<span class="cat">' + esc(commCat(r.it)) + "</span>" +
+          "</td><td>" +
+          rates
+            .map(
+              (x, i) =>
+                '<span class="cpr' +
+                (x.sid ? "" : " mut") +
+                '"><span class="dot" style="--sc:' +
+                esc(x.c || "#999") +
+                '"></span>' +
+                esc(x.store) +
+                ' <strong class="' +
+                (i === 0 ? "best" : "") +
+                '">' +
+                rmoney(x.r) +
+                "</strong>/" +
+                ul(r.it.u) +
+                ' <span class="src fr" style="display:inline">' +
+                esc(x.e.by) +
+                ", " +
+                esc(ago(x.e.at)) +
+                "</span></span>",
+            )
+            .join("") +
+          '</td><td class="num"><button class="x" data-cadd="' +
+          esc(r.key) +
+          '">+ Add</button></td></tr>'
+        );
+      })
+      .join("");
+  }
+  $("#ctable").addEventListener("click", async (e) => {
+    const k = e.target.dataset?.cadd;
+    const r = k && communityOnly().find((x) => x.key === k);
+    if (!r) return;
+    e.target.disabled = true;
+    await putProduct({
+      id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      name: r.it.n,
+      category: commCat(r.it),
+      unit: r.it.u,
+      prices: {},
+      updated: today(),
+      fromCommunity: true,
+    }).catch(err);
+    renderAll();
+  });
   function communityFor(p, sid) {
     if (!commIdx.size) return [];
     const st = storeKey(sName(sid)),
@@ -4143,6 +4268,7 @@
         renderAll();
         if (!s.metadata.fromCache && seedDb.products == null) {
           seedDb.products = s.size;
+          syncCommunity();
           maybeSeedDb();
         }
       },
