@@ -63,6 +63,12 @@ One row per store price:
 
 **Easiest way to edit it:** open `tools/price-editor.html` in Chrome or Edge, press **Open file…**, pick `data/starter-prices.json`, make your changes and press **Save to file**. Rows the app would skip are marked in red. In other browsers, use **Download JSON** and replace the file.
 
+## Feedback from users
+
+**Tell Grocial** on the Settings tab opens a form for ideas, problems and comments, with up to 3 screenshots and an optional name. Notes go to a Google Apps Script that saves them privately in its owner's Google Drive; nobody signs in to send one ([setup](tools/feedback/README.md)). The script's address is `FEEDBACK_URL` near the top of `js/app.js`; leave it empty to turn feedback off.
+
+On every 5th visit, a link at the bottom of every tab (**Let's build this together!**) opens the same form. Visits are counted on the device only, and coming back within 30 minutes is the same visit. To change how often, edit `FB_EVERY` in `js/app.js`.
+
 ## Run it locally
 
 ```sh
@@ -81,9 +87,10 @@ You need Node and Playwright with Chromium.
 node tests/optimizer.test.js            # store-choice rules (planStores), under a second
 node tests/regression.test.js           # full regression suite in a browser, about 2 minutes
 node tests/regression.test.js "[bags]"  # one area
+node tests/feedback-script.test.js      # the feedback script, under a second
 ```
 
-Areas: `[math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui] [bar] [stores]`. Each case checks exact numbers or state. Add one case for each bug you fix.
+Areas: `[math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui] [bar] [stores] [feedback]`. Each case checks exact numbers or state. Add one case for each bug you fix.
 
 **After editing `css/app.css`, `js/app.js` or `js/optimizer.js`, run `node tools/stamp.js`.** It adds a hash to their links in `index.html` (`js/app.js?v=…`) so phones never mix a new page with an old cached script. The regression suite fails while a stamp is out of date.
 
@@ -97,6 +104,7 @@ js/optimizer.js            planStores: picks the stores; shared by the app and t
 data/starter-prices.json   starter prices for first-time users
 data/tour-practice.json    the first-time tour's practice list: fixed prices and trip settings, never saved
 tools/price-editor.html    editor for the starter prices file
+tools/feedback/            Google Apps Script that saves feedback in Google Drive
 tools/stamp.js             cache-busting hashes for index.html
 tests/                     optimizer unit tests, Playwright regression suite and helpers
 icons/, manifest.webmanifest   logo, favicons and Home Screen icons

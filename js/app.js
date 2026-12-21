@@ -1,6 +1,6 @@
 // Grocial app logic. Loaded by index.html; everything lives in this block so nothing leaks to window.
 // Sections, in order:
-//   feature switches ..... COMMUNITY: turns the shared price list and Save together on or off
+//   feature switches ..... COMMUNITY: turns the shared price list and Save together on or off; FEEDBACK_URL: the feedback form
 //   units and sizes ...... stores, categories, size conversions, auto-detect rules (GUESS), shopping-list units
 //   storage .............. localStorage (outside Claude) or Claude's synced db; cleaning of saved data
 //   tabs ................. #plan / #shop / #prices / #budget / #settings routing; #trips opens Trip settings on the plan
@@ -20,6 +20,10 @@
   // "From the community" section disappear, and nobody's saved data is touched. Sharing with friends by link or
   // file is separate and keeps working. Everything it controls is listed in docs/community-prices.md.
   const COMMUNITY = window.GROCIAL_COMMUNITY !== false && true;
+
+  // FEEDBACK_URL: where the feedback form sends notes, a Google Apps Script (tools/feedback) that saves them in its
+  // owner's Google Drive. Empty = no feedback link.
+  const FEEDBACK_URL = window.GROCIAL_FEEDBACK ?? "https://script.google.com/macros/s/AKfycbwolbW223tZhfNbD9WepjeAgHZvFvwQUcUQI_2Xy1B5uf6qNNbp_cAREgySVfZ-KnjCdg/exec";
 
   // ---------- units and sizes ----------
   // the store list is saved data (state/stores), edited in the Stores panel on the Price list tab. These four are
@@ -4997,6 +5001,137 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && hintAt) endHint();
   });
+
+  // ---------- feedback ----------
+  // A form that sends { kind, text, name, images } to FEEDBACK_URL, and nothing else. Closing it keeps what was typed
+  // until the page is reloaded. "Tell Grocial" in Settings > Help always opens it; the link at the bottom of every
+  // tab does too, but shows only on every 5th visit. Visits are counted on this device: { n, at (last seen) }.
+  const FB_SHOTS = 3,
+    FB_EVERY = 5,
+    VISITS = "grocial-visits",
+    VISIT_GAP = 30 * 60000; // coming back sooner than this is the same visit
+  let fbShots = []; // added screenshots as JPEG data URLs
+  // starts a new visit if the last one ended long enough ago; returns the visit number (0 if it can't be kept)
+  function countVisit() {
+    try {
+      const v = JSON.parse(localStorage.getItem(VISITS) || "{}") || {},
+        away = Date.now() - (+v.at || 0),
+        back = !document.hidden && (away < 0 || away > VISIT_GAP), // leaving after a long visit isn't a new one
+        n = Math.max(0, Math.floor(+v.n) || 0) + (back ? 1 : 0);
+      localStorage.setItem(VISITS, JSON.stringify({ n, at: Date.now() }));
+      return n;
+    } catch (e) {
+      return 0;
+    }
+  }
+  function fbVisit() {
+    const n = countVisit();
+    $("#fbFoot").classList.toggle("hide", !n || n % FB_EVERY !== 0);
+  }
+  if (/^https:\/\//.test(FEEDBACK_URL) && $("#feedback").showModal) {
+    $("#fbHelp").classList.remove("hide");
+    fbVisit();
+    // a phone can keep the app open for days: leaving notes the time, and coming back later is a new visit
+    document.addEventListener("visibilitychange", fbVisit);
+  }
+  const fbSay = (t) => ($("#fbMsg").textContent = t);
+  function fbDone(done) {
+    $("#fbForm").classList.toggle("hide", done);
+    $("#fbDone").classList.toggle("hide", !done);
+  }
+  $("#fbLink").onclick = $("#fbHelpBtn").onclick = () => {
+    fbDone(false);
+    $("#feedback").showModal();
+  };
+  $("#fbClose").onclick = $("#fbOk").onclick = () => $("#feedback").close();
+  $("#feedback").addEventListener("click", (e) => e.target === $("#feedback") && $("#feedback").close());
+  // redrawn as a JPEG at most 1600px on its longest side: a small upload, without the photo's location and other details
+  async function shrinkImage(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+      const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight)),
+        c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(img.naturalWidth * k));
+      c.height = Math.max(1, Math.round(img.naturalHeight * k));
+      const g = c.getContext("2d");
+      g.fillStyle = "#fff"; // a transparent image would turn black
+      g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(img, 0, 0, c.width, c.height);
+      return c.toDataURL("image/jpeg", 0.8);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+  function renderShots() {
+    $("#fbThumbs").innerHTML = fbShots
+      .map((s, i) => '<li><img src="' + s + '" alt="Screenshot ' + (i + 1) + '" /><button type="button" class="x" data-shot="' + i + '" aria-label="Remove screenshot ' + (i + 1) + '">✕</button></li>')
+      .join("");
+    $("#fbPick").disabled = fbShots.length >= FB_SHOTS;
+  }
+  $("#fbPick").onclick = () => $("#fbFiles").click();
+  $("#fbFiles").onchange = async (e) => {
+    const files = [...e.target.files];
+    e.target.value = "";
+    fbSay("");
+    for (const f of files) {
+      if (fbShots.length >= FB_SHOTS) {
+        fbSay("You can add up to " + FB_SHOTS + " screenshots.");
+        break;
+      }
+      const s = await shrinkImage(f).catch(() => null);
+      if (!s) fbSay("That file couldn't be opened as an image.");
+      else if (fbShots.length < FB_SHOTS) fbShots.push(s);
+    }
+    renderShots();
+  };
+  $("#fbThumbs").onclick = (e) => {
+    const b = e.target.closest("[data-shot]");
+    if (!b) return;
+    fbShots.splice(+b.dataset.shot, 1);
+    renderShots();
+    $("#fbPick").focus();
+  };
+  $("#fbForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const b = $("#fbSend"),
+      text = $("#fbText").value.trim(),
+      name = $("#fbName").value.trim();
+    if (b.disabled) return;
+    if (text.length < 5) {
+      fbSay("Write a few words first.");
+      return $("#fbText").focus();
+    }
+    b.disabled = true;
+    fbSay("Sending…");
+    try {
+      // no Content-Type header: Apps Script can't answer the extra check browsers make before sending JSON
+      const r = await fetch(FEEDBACK_URL, {
+        method: "POST",
+        body: JSON.stringify({ kind: $("#fbKind input:checked").value, text, name, images: fbShots.map((s) => s.split(",")[1]) }),
+      });
+      const d = await r.json();
+      if (!d.ok)
+        return void fbSay(
+          d.error === "full-today"
+            ? "We've had a lot of notes today. Yours is still here, so please try again tomorrow."
+            : "Couldn't send right now. Your note is still here, so try again later.",
+        );
+      $("#fbText").value = "";
+      fbShots = [];
+      renderShots();
+      fbSay("");
+      $("#fbThanks").textContent = "Thank you" + (name ? ", " + name : "") + "!";
+      fbDone(true);
+      $("#fbDone").focus();
+    } catch (x) {
+      fbSay("Couldn't send. Check your connection and try again. Your note is still here.");
+    } finally {
+      b.disabled = false;
+    }
+  };
 
   // ---------- boot ----------
   const fromLink = /^#import=/.test(location.hash); // a friend's share link: show what was sent, not the tour
