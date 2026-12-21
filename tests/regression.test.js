@@ -1830,7 +1830,7 @@ test('[feedback] the link on every tab opens the form; a note with a screenshot 
     eq(o.errors, [], 'page errors');
   } finally { await o.ctx.close(); }
 });
-test('[feedback] the link shows on every 5th visit only; Send feedback in Settings is always there', () => withPage({ products: [] }, async page => {
+test('[feedback] the link shows on every 5th visit only; Tell Grocial in Settings is always there', () => withPage({ products: [] }, async page => {
   const count = () => page.evaluate(() => JSON.parse(localStorage.getItem('grocial-visits')).n);
   eq([await count(), await page.isVisible('#fbLink')], [1, false], 'first visit');
   const got = [];
@@ -1855,6 +1855,7 @@ test('[feedback] the link shows on every 5th visit only; Send feedback in Settin
   await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
   ok(await page.isHidden('#fbFoot'), 'a broken count hides the link and nothing else');
   await page.click('#t-settings');
+  eq(await text(page, '#fbHelpBtn'), '💡 Tell Grocial');
   await page.click('#fbHelpBtn');
   ok(await page.isVisible('#fbText'), 'Settings opens the form');
 }, { feedback: FB, viewport: { width: 375, height: 800 } }));

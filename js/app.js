@@ -5009,7 +5009,7 @@
 
   // ---------- feedback ----------
   // A form that sends { kind, text, name, images } to FEEDBACK_URL, and nothing else. Closing it keeps what was typed
-  // until the page is reloaded. "Send feedback" in Settings > Help always opens it; the link at the bottom of every
+  // until the page is reloaded. "Tell Grocial" in Settings > Help always opens it; the link at the bottom of every
   // tab does too, but shows only on every 5th visit. Visits are counted on this device: { n, at (last seen) }.
   const FB_SHOTS = 3,
     FB_EVERY = 5,
