@@ -2044,23 +2044,44 @@ button.danger {
 
 /* Trip settings: a one-line summary of every rule, then one rule in view, the rest under "More options" */
 .setcard .tsum {
-  display: block;
-  width: 100%;
   margin-top: 10px;
-  padding: calc(8px * var(--bs)) calc(10px * var(--bs));
-  min-height: calc(44px * var(--bs));
+  padding: calc(4px * var(--bs)) calc(12px * var(--bs)) calc(6px * var(--bs));
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--card);
-  color: var(--ink);
-  font: inherit;
   font-size: calc(14px * var(--fs));
-  line-height: 1.4;
-  text-align: start;
-  cursor: pointer;
+  line-height: 1.35;
+}
+.setcard .tsum p {
+  margin: 6px 0;
+}
+.setcard .tsum .tshead {
+  font-weight: 700;
 }
 .setcard .tsum strong {
   font-weight: 700;
+}
+.setcard .tsum strong.ch {
+  padding: 0 3px;
+  border-radius: 4px;
+  background: var(--tag);
+  color: var(--tagink);
+}
+.setcard .tslinks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 16px;
+}
+.setcard .tsmore {
+  min-height: calc(44px * var(--bs));
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ok);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
 }
 .setcard .more {
   margin-top: 14px;

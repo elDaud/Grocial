@@ -1974,31 +1974,61 @@
     $("#s-zubaidahFixed").checked = settings.zubaidahFixed !== false;
     renderTripSum();
   }
-  // one line at the top of Trip settings that sums up every rule, so the rules under "More options" are visible too.
-  // Rules that are off are listed as off; a value changed from the default is in bold
-  const SUM_TEXT = {
-    minSave: (v) => "Saves at least " + money(v),
-    minBasket: (v) => "Buy " + dollars(v) + "+ there",
-    trip: (v) => dollars(v) + " per extra trip",
-    maxStores: (v) => "Up to " + v + " store" + (v === 1 ? "" : "s"),
-  };
-  const SUM_OFF = { minSave: "no savings minimum", minBasket: "no basket minimum", trip: "no trip cost", maxStores: "no store limit" };
+  // a summary at the top of Trip settings that says what the rules do, so the rules under "More options" are visible too.
+  // "See less" shrinks it to one short line (remembered on this device); a value changed from the default is highlighted
+  const SUM_KEY = "grocial-tripsum";
+  let sumShort = false;
+  try {
+    sumShort = localStorage.getItem(SUM_KEY) === "short";
+  } catch {}
   function renderTripSum() {
-    const parts = ["minSave", "minBasket", "trip", "maxStores"].map((k) => {
-      const v = ruleValue(k);
-      if (!ruleOn(k)) return "<strong>" + SUM_OFF[k] + "</strong>";
-      const t = esc(SUM_TEXT[k](v));
-      return v !== OPT_DEF[k] ? "<strong>" + t + "</strong>" : t;
-    });
-    const z = settings.zubaidahFixed !== false;
-    if (halalStores().length) parts.push(z ? esc(halalNames()) + " free for meat" : "<strong>" + esc(halalNames()) + " not a free stop</strong>");
-    $("#tripSum").innerHTML = parts.join(" · ");
-    $("#tripSum").setAttribute("aria-label", "Current trip settings: " + $("#tripSum").textContent + ". Tap to show every rule.");
+    const val = (k, t) => {
+      const ch = !ruleOn(k) || ruleValue(k) !== OPT_DEF[k];
+      return "<strong" + (ch ? ' class="ch"' : "") + ">" + esc(t) + "</strong>";
+    };
+    const on = Object.fromEntries(RULES.map((k) => [k, ruleOn(k)]));
+    const v = Object.fromEntries(RULES.map((k) => [k, ruleValue(k)]));
+    const meat = halalStores().length && settings.zubaidahFixed !== false;
+    const zCh = settings.zubaidahFixed === false ? ' class="ch"' : "";
+    let h;
+    if (sumShort) {
+      // one line: "Up to 3 stores · min $5 saving · min $25 basket · $5 a trip"
+      const parts = [on.maxStores ? val("maxStores", "Up to " + v.maxStores + " store" + (v.maxStores === 1 ? "" : "s")) : val("maxStores", "Any number of stores")];
+      if (on.minSave) parts.push("min " + val("minSave", dollars(v.minSave)) + " saving");
+      if (on.minBasket) parts.push("min " + val("minBasket", dollars(v.minBasket)) + " basket");
+      if (on.trip) parts.push(val("trip", dollars(v.trip)) + " a trip");
+      h = '<p class="tsshort">' + parts.join(" · ") + "</p>";
+    } else {
+      const head = on.minSave || on.minBasket || on.trip ? "Fewer stores, small savings skipped." : "Lowest prices, even if it takes more stores.";
+      let t =
+        "You'll shop at " +
+        (on.maxStores ? "up to " + val("maxStores", v.maxStores + " store" + (v.maxStores === 1 ? "" : "s")) : val("maxStores", "as many stores as it takes")) +
+        (meat ? ", plus " + esc(halalNames()) + " for meat" : "") +
+        ".";
+      const skip = [];
+      if (on.minSave) skip.push("it saves you less than " + val("minSave", dollars(v.minSave)));
+      if (on.minBasket) skip.push("you'd buy under " + val("minBasket", dollars(v.minBasket)) + " there");
+      if (skip.length) t += " A store is skipped if " + skip.join(" or ") + ".";
+      if (on.trip) t += " Each extra trip counts as " + val("trip", dollars(v.trip)) + ".";
+      if (halalStores().length && !meat) t += " <strong" + zCh + ">" + esc(halalNames()) + " counts as a store for meat.</strong>";
+      h = '<p class="tshead">' + head + "</p><p>" + t + "</p>";
+    }
+    $("#tripSumText").innerHTML = h;
+    $("#tripSumSize").textContent = sumShort ? "See more" : "See less";
+    $("#tripSumSize").setAttribute("aria-expanded", String(!sumShort));
   }
-  $("#tripSum").onclick = () => {
+  $("#tripSumSize").onclick = () => {
+    sumShort = !sumShort;
+    try {
+      localStorage.setItem(SUM_KEY, sumShort ? "short" : "full");
+    } catch {}
+    renderTripSum();
+  };
+  $("#tripSumMore").onclick = () => {
     $("#tripMore").open = true;
     $("#tripMore").scrollIntoView({ block: "nearest" });
   };
+
   for (const k of SLIDERS)
     $("#s-" + k).addEventListener("input", (e) => {
       settings[k] = +e.target.value;
