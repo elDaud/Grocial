@@ -2,7 +2,7 @@
 // Each case checks exact numbers or exact state, and most guard a bug that was found and fixed.
 // Run from the repo root (Node + the preinstalled Playwright/Chromium):
 //   node tests/regression.test.js            # everything (about 2 minutes)
-//   node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui] [bar] [history] [share] [review]
+//   node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui] [bar] [history] [share] [review] [tour]
 // Add one precise case for every new bug you fix; prefer extending a table-driven case over adding a new test.
 const { open, P, stored, text, test, run, eq, ok, NEUTRAL } = require('./harness');
 
@@ -1652,5 +1652,105 @@ test('[review] phone Price list: one line per product that opens to every store'
     await page.click('#ptable .rowtog');
     ok(await page.isVisible('#ptable td.acts'), 'opens to the buttons');
   }));
+
+// =====================================================================
+// [tour] first-time walkthrough and Settings > Help
+// =====================================================================
+const PHONE = { viewport: { width: 390, height: 844 } };
+const tourOpen = page => page.evaluate(() => document.querySelector('#tour').open);
+async function practiceAdded(page) {
+  await page.waitForSelector('#tour[open]');
+  await page.click('#tourBody [data-t=next]');
+  await page.click('#tourBody [data-t=next]');
+  for (const k of [0, 1, 2]) await page.click(`#tourBody [data-t=add][data-k="${k}"]`);
+}
+const slide = (page, v) => page.evaluate(v => { const e = document.querySelector('#tSave'); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+const tbar = page => page.textContent('#tourBody .tbar').then(t => t.replace(/\s+/g, ' ').trim());
+
+test('[tour] shows on a first visit only; Skip is remembered after a reload', async () => {
+  const { page, ctx, errors } = await open({}, { fresh: true, tour: true, ...PHONE });
+  try {
+    await page.waitForSelector('#tour[open]', { timeout: 5000 });
+    await page.waitForFunction(() => document.querySelector('#tourBody .tstep')?.textContent === 'Step 1 of 7', null, { timeout: 3000 });
+    await page.click('#tourBody [data-t=skip]');
+    ok(!(await tourOpen(page)), 'closes on Skip');
+    eq(await page.evaluate(() => localStorage.getItem('grocial-tour')), 'seen');
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
+    await page.waitForTimeout(300);
+    ok(!(await tourOpen(page)), 'not shown again');
+    eq(errors, [], 'page errors');
+  } finally { await ctx.close(); }
+});
+
+test('[tour] someone who already has saved data never sees it, and neither does a shared link', async () => {
+  for (const [data, opts] of [[{ products: [] }, { tour: true }], [{}, { fresh: true, tour: true, hash: '#import=abc' }]]) {
+    const { page, ctx } = await open(data, opts);
+    try { await page.waitForTimeout(400); ok(!(await tourOpen(page)), JSON.stringify(opts)); } finally { await ctx.close(); }
+  }
+});
+
+test('[tour] the savings slider switches the practice plan at $4.80, and nothing of it is saved', async () => {
+  const { page, ctx, errors } = await open({}, { fresh: true, tour: true, ...PHONE });
+  try {
+    await practiceAdded(page);
+    eq(await tbar(page), 'Best plan $29.72 · 1 store, Walmart');
+    await page.click('#tourBody [data-s=slide]');
+    const C = [['5', '$29.72 · 1 store, Walmart'], ['4.5', '$27.34 · 2 stores, Walmart + Wegmans'], ['0', '$27.34 · 2 stores, Walmart + Wegmans'], ['10', '$29.72 · 1 store, Walmart']];
+    const got = [];
+    for (const [v] of C) { await slide(page, v); got.push((await tbar(page)).replace('Best plan ', '')); }
+    eq(got, C.map(c => c[1]));
+    await slide(page, '4.5');
+    eq(await text(page, '#tSaveHint'), 'The second stop saves $4.80, which clears your bar, so the plan buys the sale oil at Wegmans and the rest at Walmart.');
+    await page.click('#tourBody [data-s=peek]');
+    ok((await text(page, '#tourBody .tpeek')).includes('$25'), 'shows the real $25 basket, not the practice $10');
+    await page.click('#tourBody [data-s=done]');
+    await page.click('#tourBody [data-t=finish]');
+    ok(!(await tourOpen(page)), 'closed');
+    const d = await stored(page);
+    eq([d.list.items, d.products.length, d.settings.minSave, d.settings.minBasket], [[], 0, undefined, undefined], 'practice list, prices and settings not saved');
+    eq(await page.evaluate(() => location.hash), '#plan');
+    eq(errors, [], 'page errors');
+  } finally { await ctx.close(); }
+});
+
+test('[tour] a store and a ZIP added on the stores card are saved for real', async () => {
+  const { page, ctx, errors } = await open({}, { fresh: true, tour: true, ...PHONE });
+  try {
+    await page.waitForSelector('#tour[open]');
+    await page.click('#tourBody [data-t=next]');
+    await page.click('#tAddBtn');
+    await page.fill('#tStNew', 'Walmart');
+    await page.keyboard.press('Enter');
+    ok((await text(page, '#tStMsg')).includes('already have a store called Walmart'), 'duplicate refused');
+    await page.fill('#tStNew', 'Aldi');
+    await page.keyboard.press('Enter');
+    eq(await page.$$eval('#tPills .tpill:not(.tadd)', ps => ps.map(p => p.firstChild.nextSibling.textContent.trim())), ['Walmart', 'Wegmans', 'Zubaidah', 'Al-Aqsa', 'Aldi']);
+    await page.fill('#tZip', '1422'); await page.dispatchEvent('#tZip', 'change');
+    await page.fill('#tZip', '14226'); await page.dispatchEvent('#tZip', 'change');
+    await page.click('#tourBody [data-t=skip]');
+    const d = await stored(page);
+    eq([d.settings.area, d.stores.stores.map(s => s.name).at(-1)], ['14226', 'Aldi']);
+    ok((await text(page, '#chips')).includes('Aldi'), 'Aldi in the header chips');
+    eq(errors, [], 'page errors');
+  } finally { await ctx.close(); }
+});
+
+test('[tour] Settings > Help replays the tour and points at the real screen', () => withPage({ products: [] }, async page => {
+  await page.click('#helpLink');
+  eq(await page.evaluate(() => location.hash), '#help');
+  await page.waitForSelector('#helpList button', { state: 'visible', timeout: 2000 });
+  await page.click('#helpList [data-h="2"]'); // Use trip settings
+  ok(await page.isVisible('#coach'), 'hint shows');
+  eq(await page.evaluate(() => [location.hash, document.querySelector('.hintring')?.id]), ['#plan', 'tripSettings']);
+  await page.click('#coach button.pri');
+  eq(await page.evaluate(() => document.querySelector('.hintring')?.id), 's-minSave');
+  await page.click('#coach .linkb');
+  ok(!(await page.isVisible('#coach')) && !(await page.$('.hintring')), 'Close ends the hint');
+  await page.goto(page.url().split('#')[0] + '#help');
+  await page.click('#helpList [data-h="0"]');
+  await page.waitForSelector('#tour[open]');
+  await page.waitForFunction(() => document.querySelector('#tourBody .tstep')?.textContent === 'Step 1 of 7', null, { timeout: 3000 });
+}));
 
 run();

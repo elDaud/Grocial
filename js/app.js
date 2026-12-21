@@ -823,7 +823,7 @@
   const VIEWS = ["plan", "shop", "prices", "budget", "settings"];
   function route() {
     const h = location.hash.slice(1),
-      v = h === "add" || h === "stores" ? "prices" : VIEWS.includes(h) ? h : "plan";
+      v = h === "add" || h === "stores" ? "prices" : h === "help" ? "settings" : VIEWS.includes(h) ? h : "plan";
     for (const x of VIEWS) {
       $("#v-" + x).classList.toggle("hide", v !== x);
       $("#t-" + x).classList.toggle("on", v === x);
@@ -834,6 +834,7 @@
       setTimeout(() => $("#storesBox").scrollIntoView({ block: "start" }), 30);
     }
     if (h === "add") openForm();
+    if (h === "help") setTimeout(() => $("#help").scrollIntoView({ block: "start" }), 30);
     if (v !== "plan") closeSugg(), closeSheet(false);
     if (v !== "prices") fromList = false;
     if (v === "shop") renderShop();
@@ -2764,12 +2765,13 @@
     renderTable();
   };
   $("#q").oninput = renderTable;
-  $("#area").onchange = (e) => {
-    settings.area = e.target.value.trim();
+  function setArea(v) {
+    settings.area = v;
     saveSettings();
     indexCommunity(); // a new ZIP changes which shared prices are local
     renderAll();
-  };
+  }
+  $("#area").onchange = (e) => setArea(e.target.value.trim());
   const histOpen = new Set(); // products whose price history is open on the Price list
   const rowOpen = new Set(); // phones: Price list rows opened to show every store
   $("#ptable").addEventListener("click", (e) => {
@@ -4602,7 +4604,406 @@
     }
   }
 
+  // ---------- first-time tour ----------
+  // A short walkthrough on a first visit: two cards (what Grocial does; your stores, the halal rule and an optional
+  // ZIP), then a practice list from data/tour-practice.json where the shopper drags "an extra store is worth it if it
+  // saves at least" and watches the best plan switch between one store and two, then a look at the other trip
+  // settings. The practice list runs on its own copy of prices and settings, through the same optimizer
+  // (GrocialOpt.planStores): nothing in it is saved, and the shopper's list, prices and trip settings are never touched.
+  // Only the store added on card 2 and the ZIP are real, and they're saved as they would be on the Price list tab.
+  // Shown once per device (TOUR in localStorage, set on Done or Skip). Settings > Help replays it.
+  const TOUR = "grocial-tour",
+    PRACTICE_URL = "data/tour-practice.json";
+  const tourSeen = () => {
+    try {
+      return localStorage.getItem(TOUR) != null;
+    } catch (e) {
+      return true; // no storage: don't show a tour we can't remember finishing
+    }
+  };
+  const tourDone = () => {
+    try {
+      localStorage.setItem(TOUR, "seen");
+    } catch (e) {}
+  };
+  let practice = null,
+    tour = null; // { step, card, added, save, adding }
+  async function loadPractice() {
+    if (practice) return practice;
+    try {
+      const r = await fetch(PRACTICE_URL, { cache: "no-store" });
+      const d = r.ok ? await r.json() : null;
+      if (Array.isArray(d?.items) && d.items.length && Array.isArray(d.stores)) practice = d;
+    } catch (e) {}
+    return practice;
+  }
+  // the practice plan at a given "extra store must save at least" value
+  function practicePlan(save) {
+    const d = practice,
+      lines = d.items.map((i) => ({ costs: Object.fromEntries(Object.entries(i.prices).map(([s, p]) => [s, Math.round(p * i.qty * 100) / 100])) }));
+    const r = window.GrocialOpt.planStores({ stores: d.stores, items: lines, opts: { ...d.settings, minSave: save } });
+    const c = r.chosen;
+    return { stores: c.stores, total: c.total, pick: c.pick, main: c.main, save: c.checks?.find((x) => x.save != null)?.save };
+  }
+  // a store's name and colour as the shopper sees it, even after a rename (the practice file uses ids)
+  const tStore = (id) => {
+    const s = storeById(id) || DEFAULT_STORES.find((x) => x.id === id);
+    return { n: s ? s.n : id, c: s ? s.c : "#888" };
+  };
+  const TSTEPS = ["cards", "add", "cheap", "slide", "peek", "done"];
+  function tourStepNo() {
+    // what a screen reader hears and the small counter shows: the two cards are steps 1 and 2
+    const i = TSTEPS.indexOf(tour.step);
+    return (i === 0 ? tour.card + 1 : i + 2) + " of " + (practice ? 7 : 3);
+  }
+  async function openTour() {
+    tour = { step: "cards", card: 0, added: 0, save: practice?.settings.minSave ?? 5, adding: false };
+    const d = $("#tour");
+    // open first, then draw: showModal focuses the first button it finds, and renderTour moves focus to Next
+    if (!d.open) d.showModal ? d.showModal() : d.setAttribute("open", "");
+    renderTour();
+    loadPractice().then(() => tour && renderTour(true));
+  }
+  function closeTour(focusList) {
+    tourDone();
+    tour = null;
+    const d = $("#tour");
+    if (d.open) d.close ? d.close() : d.removeAttribute("open");
+    $("#tourBody").innerHTML = "";
+    if (focusList) {
+      location.hash = "#plan";
+      setTimeout(() => $("#pick").focus(), 30);
+    }
+  }
+  const tourCards = () => [
+    {
+      art: '<div class="tart tart1"><span>Your list</span><b>→</b><span>the smartest trip</span></div>',
+      h: "Spend less on the same groceries",
+      p: "Type your grocery list. Grocial finds the smartest way to buy all of it across your stores.",
+    },
+    {
+      art:
+        '<div class="tart tart2"><div class="tpills" id="tPills">' +
+        STORES.map((s) => '<span class="tpill" style="--sc:' + esc(s.c) + '"><i></i>' + esc(s.n) + (halalAt(s.id) ? " <small>halal meat</small>" : "") + "</span>").join("") +
+        (tour.adding
+          ? '<form class="taddst" id="tAddSt"><input id="tStNew" maxlength="40" placeholder="e.g. Aldi" aria-label="New store name" autocomplete="off" /><button>Add</button></form>'
+          : '<button type="button" class="tpill tadd" id="tAddBtn">+ Add a store</button>') +
+        '</div><p class="tmsg" id="tStMsg" role="status"></p></div>',
+      h: "Your stores and the halal rule",
+      p: "Add any store you shop at, now or later in Price list. Meat comes only from " + esc(halalNames()) + ". Fish can come from any store.",
+      zip: true,
+    },
+  ];
+  // the practice list and its best plan, as on the Plan tab
+  function tourBoard(ring) {
+    const d = practice,
+      pl = practicePlan(tour.save),
+      two = pl.stores.length > 1;
+    const bar =
+      '<div class="tbar' + (ring === "bar" ? " tring" : "") + '" style="--sc:' + esc(tStore(pl.main).c) + '"><span class="tbl">Best plan</span> <b>' + money(pl.total) + "</b> <span>· " +
+      pl.stores.length + (two ? " stores" : " store") + ", " + pl.stores.map((s) => esc(tStore(s).n)).join(" + ") + "</span></div>";
+    const rows = d.items
+      .slice(0, tour.added)
+      .map((it, k) => {
+        const s = pl.pick[k],
+          st = tStore(s);
+        return (
+          '<li><span class="tn">' + esc(it.name) + ' <span class="mut">' + esc(it.qty + " " + it.unit) + '</span> <span class="tprac">practice</span>' +
+          (it.sale ? ' <span class="tsale">sale at ' + esc(tStore(it.sale).n) + "</span>" : "") +
+          '</span><span class="tat" style="--sc:' + esc(st.c) + '">' + esc(st.n) + " " + money(Math.round(it.prices[s] * it.qty * 100) / 100) + "</span></li>"
+        );
+      })
+      .join("");
+    return (
+      (tour.added ? bar : "") +
+      '<div class="tlist' + (ring === "list" ? " tring" : "") + '"><h3>My shopping list</h3>' +
+      (rows ? '<ul class="tl">' + rows + "</ul>" : '<p class="mut sm">Your practice list is empty.</p>') + "</div>"
+    );
+  }
+  const fill = (t, o) => String(t || "").replace(/\{(\w+)\}/g, (m, k) => (k in o ? o[k] : m));
+  function renderTour(keep) {
+    if (!tour) return;
+    const b = $("#tourBody"),
+      st = tour.step,
+      skip = '<button type="button" class="linkb tskip" data-t="skip">Skip tour</button>';
+    let h = "";
+    if (st === "cards") {
+      const cs = tourCards(),
+        last = tour.card === cs.length - 1;
+      h =
+        '<div class="tdeck" id="tDeck" aria-roledescription="carousel" aria-label="Welcome to Grocial">' +
+        cs
+          .map(
+            (c, i) =>
+              '<section class="tcard" aria-roledescription="slide" aria-label="' + (i + 1) + " of " + cs.length + '">' + c.art + "<h2" + (i === 0 ? ' id="tourT"' : "") + ">" + c.h + "</h2><p>" + c.p + "</p>" +
+              (c.zip
+                ? '<label for="tZip">ZIP code <span class="mut">(optional)</span></label><input id="tZip" inputmode="numeric" maxlength="5" autocomplete="postal-code" placeholder="e.g. 14226" value="' + esc(settings.area || "") +
+                  '" /><p class="sm mut tzipn">With a ZIP, you see prices shared by shoppers near you. Without one, you see every shared price.</p>'
+                : "") +
+              "</section>",
+          )
+          .join("") +
+        '</div><div class="tnav"><button type="button" class="linkb" data-t="skip">Skip</button><div class="tdots" aria-hidden="true">' +
+        cs.map((_, i) => "<i" + (i === tour.card ? ' class="on"' : "") + "></i>").join("") +
+        '</div><button type="button" class="pri" data-t="next">' + (last ? (practice ? "Try a practice list" : "Start my list") : "Next") + "</button></div>";
+    } else {
+      const pl = practice && practicePlan(tour.save),
+        two = pl && pl.stores.length > 1;
+      let coach = "";
+      if (st === "add")
+        coach =
+          '<h2 id="tourT">Add a practice list</h2><p>Tap each one. Quantities are filled in for you. ' + tour.added + " of " + practice.items.length + ' added.</p><div class="tchips">' +
+          practice.items.map((it, k) => '<button type="button" class="' + (k === tour.added ? "pri" : "") + '" data-t="add" data-k="' + k + '"' + (k < tour.added ? " disabled" : "") + ">" + esc(it.name) + "</button>").join("") + "</div>";
+      if (st === "cheap")
+        coach = '<h2 id="tourT">Cheapest is not always best</h2><p>' + esc(fill(practice.hints?.one, { main: tStore(pl.main).n })) + '</p><div class="row"><button type="button" class="pri" data-t="go" data-s="slide">Next</button></div>';
+      if (st === "slide")
+        coach =
+          '<h2 id="tourT">You decide when a trip is worth it</h2><label for="tSave">An extra store is worth it if it saves at least <b id="tSaveV">' + money(tour.save) +
+          '</b></label><input id="tSave" type="range" min="0" max="10" step="0.5" value="' + tour.save + '" /><p id="tSaveHint" aria-live="polite">' +
+          esc(two ? fill(practice.hints?.two, { save: money(pl.save ?? 0) }) : "Drag it lower and watch the plan change.") +
+          '</p><div class="row"><button type="button" class="pri" data-t="go" data-s="peek">' + (two ? "Got it" : "Skip this step") + "</button></div>";
+      if (st === "peek") {
+        const v = (k) => (ruleOn(k) ? ruleValue(k) : null);
+        const rows = [
+          ["An extra store is worth it if it saves at least", v("minSave") == null ? "Off" : money(v("minSave"))],
+          ["Buy at least this much at an extra store", v("minBasket") == null ? "Off" : dollars(v("minBasket"))],
+          ["Each extra trip costs (gas and time)", v("trip") == null ? "Off" : dollars(v("trip"))],
+          ["Most stores in one trip, not counting the meat stop", v("maxStores") == null ? "Off" : String(v("maxStores"))],
+          [esc(halalNames()) + " is a free stop for meat", settings.zubaidahFixed !== false ? "On" : "Off"],
+        ];
+        coach =
+          '<h2 id="tourT">Your own trip settings</h2><p>The practice used a $' + practice.settings.minBasket + " minimum basket and a $" + practice.settings.trip +
+          ' trip cost. These are yours, and they shape every plan:</p><table class="tpeek">' + rows.map((r) => "<tr><td>" + r[0] + "</td><td>" + r[1] + "</td></tr>").join("") +
+          '</table><p class="sm">Change them any time under Trip settings on the Plan tab.</p><div class="row"><button type="button" class="pri" data-t="go" data-s="done">Next</button></div>';
+      }
+      if (st === "done")
+        coach =
+          '<h2 id="tourT">You\'re set</h2><p>' + (practice ? "The practice list is gone and nothing in it was saved. " : "") +
+          'Add your own list on the Plan tab. How-tos are in Settings, under Help.</p><div class="row"><button type="button" class="pri" data-t="finish">Start my list</button></div>';
+      h = '<div class="tboard">' + (practice ? tourBoard(st === "add" ? "list" : st === "done" ? "" : "bar") : "") + '</div><div class="tcoach">' + coach + "</div>";
+      if (st !== "done") h += skip;
+    }
+    h += '<p class="tstep">Step ' + tourStepNo() + "</p>";
+    const deck = $("#tDeck"),
+      left = deck ? deck.scrollLeft : 0;
+    // the practice file arrived: only the labels change, so the ZIP or store name being typed is kept
+    if (keep && st === "cards" && $("#tDeck")) return syncCards();
+    b.innerHTML = h;
+    b.dataset.step = st;
+    if (st === "cards") {
+      const d = $("#tDeck");
+      d.scrollLeft = left || tour.card * d.clientWidth;
+      // a swipe moves the dots once it settles; a Next tap's smooth scroll isn't read back halfway
+      let sT;
+      d.addEventListener("scroll", () => {
+        clearTimeout(sT);
+        sT = setTimeout(() => {
+          const i = Math.round(d.scrollLeft / Math.max(1, d.clientWidth));
+          if (tour && i !== tour.card && i >= 0) (tour.card = i), syncCards();
+        }, 120);
+      }, { passive: true });
+    }
+    if (st === "slide") $("#tSave").focus();
+    else if (!keep) b.querySelector(st === "cards" ? "[data-t=next]" : ".tcoach button:not([disabled])")?.focus();
+  }
+  // the dots, the Next button and the step counter follow a swipe without redrawing the cards
+  function syncCards() {
+    const n = tourCards().length,
+      last = tour.card === n - 1;
+    document.querySelectorAll("#tourBody .tdots i").forEach((x, i) => x.classList.toggle("on", i === tour.card));
+    const nx = $("#tourBody [data-t=next]");
+    if (nx) nx.textContent = last ? (practice ? "Try a practice list" : "Start my list") : "Next";
+    const sn = $("#tourBody .tstep");
+    if (sn) sn.textContent = "Step " + tourStepNo();
+  }
+  function tourCard(i) {
+    const d = $("#tDeck"),
+      n = tourCards().length;
+    tour.card = Math.max(0, Math.min(n - 1, i));
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    d.scrollTo({ left: tour.card * d.clientWidth, behavior: reduce ? "auto" : "smooth" });
+    syncCards();
+  }
+  function tourGo(step) {
+    tour.step = step;
+    renderTour();
+  }
+  $("#tourBody").addEventListener("click", (e) => {
+    if (!tour) return;
+    if (e.target.closest("#tAddBtn")) {
+      tour.adding = true;
+      renderStorePills();
+      $("#tStNew")?.focus();
+      return;
+    }
+    const t = e.target.closest("[data-t]");
+    if (!t) return;
+    const a = t.dataset.t;
+    if (a === "skip") return closeTour(false);
+    if (a === "finish") return closeTour(true);
+    if (a === "next") {
+      if (tour.card < tourCards().length - 1) return tourCard(tour.card + 1);
+      return practice ? tourGo("add") : tourGo("done");
+    }
+    if (a === "go") return tourGo(t.dataset.s);
+    if (a === "add") {
+      tour.added = Math.max(tour.added, +t.dataset.k + 1);
+      return tourGo(tour.added >= practice.items.length ? "cheap" : "add");
+    }
+  });
+  // only the store pills redraw, so the card doesn't jump while a store is added
+  function renderStorePills() {
+    const w = $("#tPills")?.parentElement;
+    if (!w) return;
+    const tmp = document.createElement("div");
+    tmp.innerHTML = tourCards()[1].art;
+    w.replaceWith(tmp.firstElementChild);
+  }
+  $("#tourBody").addEventListener("submit", (e) => {
+    if (e.target.id !== "tAddSt") return;
+    e.preventDefault();
+    const n = $("#tStNew").value.trim().replace(/\s+/g, " ");
+    if (!n) {
+      tour.adding = false;
+      return renderStorePills();
+    }
+    const bad = nameProblem(n);
+    if (bad) return ($("#tStMsg").textContent = bad);
+    storeList.push({ id: newStoreId(n), n, c: nextColor(storeList) });
+    saveStores();
+    tour.adding = false;
+    renderStorePills();
+    $("#tStMsg").textContent = "Added " + n + ". Add its prices on the Price list tab.";
+    $("#tAddBtn")?.focus();
+  });
+  $("#tourBody").addEventListener("input", (e) => {
+    if (e.target.id !== "tSave") return;
+    tour.save = +e.target.value;
+    const pl = practicePlan(tour.save),
+      two = pl.stores.length > 1;
+    $("#tSaveV").textContent = money(tour.save);
+    $("#tourBody .tboard").innerHTML = tourBoard("bar");
+    $("#tSaveHint").textContent = two ? fill(practice.hints?.two, { save: money(pl.save ?? 0) }) : "Drag it lower and watch the plan change.";
+    $("#tourBody .tcoach .row button").textContent = two ? "Got it" : "Skip this step";
+  });
+  $("#tourBody").addEventListener("change", (e) => {
+    if (e.target.id !== "tZip") return;
+    const v = e.target.value.trim();
+    if (v && !/^\d{5}$/.test(v)) return;
+    setArea(v);
+  });
+  $("#tourBody").addEventListener("keydown", (e) => {
+    if (tour?.step !== "cards" || e.target.tagName === "INPUT") return;
+    if (e.key === "ArrowRight") tourCard(tour.card + 1);
+    if (e.key === "ArrowLeft") tourCard(tour.card - 1);
+  });
+  $("#tour").addEventListener("cancel", (e) => {
+    e.preventDefault(); // Escape: same as Skip
+    closeTour(false);
+  });
+  // a first visit with nothing saved and no shared link to open; inside Claude, an account with no products yet
+  function maybeTour() {
+    if (tour || tourSeen() || fromLink) return;
+    openTour();
+  }
+
+  // ---------- help ----------
+  // Settings > Help: each how-to points at the real screen, one hint at a time. A step whose element isn't on
+  // screen (an empty list has no plan bar) is skipped.
+  const HOWTOS = [
+    { t: "Replay the welcome tour", tour: true },
+    {
+      t: "Add a product and its prices",
+      steps: [
+        ["prices", "#addBox", "Open this to add a product. Type its name and Grocial guesses its category and unit.", () => ($("#addBox").open = true)],
+        ["prices", "#spick", "Pick a store here, then enter its price and size. Do this for each store you know."],
+        ["prices", "#save", "Save it. The product is on your price list and ready for your shopping list."],
+      ],
+    },
+    {
+      t: "Use trip settings",
+      steps: [
+        ["plan", "#tripSettings", "Trip settings decide when an extra store is worth the trip.", () => ($("#tripSettings").open = true)],
+        ["plan", "#s-minSave", "An extra store only joins your plan if it saves at least this much."],
+        ["plan", "#tripMore", "More rules: the least to buy at an extra store, the cost of each trip and the most stores.", () => ($("#tripMore").open = true)],
+      ],
+    },
+    {
+      t: "Save and reuse a list",
+      steps: [
+        ["plan", "#slName", "Name your list, such as Weekly staples, and tap Save list."],
+        ["plan", "#savedLists", "Your saved lists show here. Load replaces your list; + Add adds the items to it."],
+      ],
+    },
+    {
+      t: "Shop in the store",
+      steps: [
+        ["shop", "#shopOut", "Your plan as a big checklist for each store. Tick items as they go in the cart, and tap a price to fix it."],
+        ["shop", "#finish", "When you're done, log what you paid. It goes to your Budget."],
+      ],
+    },
+    {
+      t: "Track your budget",
+      steps: [
+        ["budget", "#bLimit", "Set a monthly budget here."],
+        ["budget", "#bSum", "Spending this month, by store and by category, from the trips you logged."],
+      ],
+    },
+    {
+      t: "Share prices with friends",
+      steps: [["prices", "#shareBox", "Send your prices to a friend as a link, or open theirs to add their prices to yours.", () => ($("#shareBox").open = true)]],
+    },
+  ];
+  $("#helpList").innerHTML = HOWTOS.map((h, i) => '<li><button type="button" class="ghost" data-h="' + i + '">' + esc(h.t) + "</button></li>").join("");
+  $("#helpList").onclick = (e) => {
+    const b = e.target.closest("[data-h]");
+    if (!b) return;
+    const h = HOWTOS[+b.dataset.h];
+    if (h.tour) {
+      location.hash = "#plan";
+      return openTour();
+    }
+    runHint(h, 0);
+  };
+  let hintAt = null; // the element a hint points at
+  function endHint() {
+    hintAt?.classList.remove("hintring");
+    hintAt = null;
+    $("#coach").classList.add("hide");
+  }
+  function runHint(h, i) {
+    endHint();
+    if (i >= h.steps.length) return;
+    const [view, sel, msg, prep] = h.steps[i];
+    if (location.hash !== "#" + view) location.hash = "#" + view;
+    route();
+    prep?.();
+    const el = $(sel);
+    if (!el || !el.getClientRects().length) return runHint(h, i + 1);
+    hintAt = el;
+    el.classList.add("hintring");
+    el.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    const c = $("#coach"),
+      last = i === h.steps.length - 1;
+    c.innerHTML =
+      '<p class="cn" id="coachT">' + esc(h.t) + " · " + (i + 1) + " of " + h.steps.length + "</p><p>" + esc(msg) + '</p><div class="row"><button type="button" class="pri">' +
+      (last ? "Done" : "Next") + '</button><button type="button" class="linkb">Close</button></div>';
+    c.classList.remove("hide");
+    const [nx, cl] = c.querySelectorAll("button");
+    nx.onclick = () => runHint(h, i + 1);
+    cl.onclick = endHint;
+    nx.focus({ preventScroll: true });
+  }
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && hintAt) endHint();
+  });
+
   // ---------- boot ----------
+  const fromLink = /^#import=/.test(location.hash); // a friend's share link: show what was sent, not the tour
+  let firstVisit = false; // nothing saved in this browser yet: the first-time tour may show (outside Claude)
+  try {
+    firstVisit = localStorage.getItem(LS) == null;
+  } catch (e) {}
   route();
   lsLoad();
   buildStoreForms();
@@ -4619,6 +5020,7 @@
       $("#status").textContent = "Saved on this device";
       $("#startOver").classList.remove("hide");
       $("#localNote").classList.remove("hide");
+      if (firstVisit) maybeTour();
       return;
     }
     sample = await c.use("sample").catch(() => null);
@@ -4628,6 +5030,7 @@
       $("#status").textContent = "Saved on this device (sign in to sync)";
       $("#startOver").classList.remove("hide");
       $("#localNote").classList.remove("hide");
+      if (firstVisit) maybeTour();
       return;
     }
     products = [];
@@ -4649,6 +5052,7 @@
         renderAll();
         if (!s.metadata.fromCache && seedDb.products == null) {
           seedDb.products = s.size;
+          if (!s.size) maybeTour(); // a new account inside Claude
           syncCommunity();
           maybeSeedDb();
         }
