@@ -23,7 +23,7 @@
 
   // FEEDBACK_URL: where the feedback form sends notes, a Google Apps Script (tools/feedback) that saves them in its
   // owner's Google Drive. Empty = no feedback link.
-  const FEEDBACK_URL = window.GROCIAL_FEEDBACK ?? "";
+  const FEEDBACK_URL = window.GROCIAL_FEEDBACK ?? "https://script.google.com/macros/s/AKfycbwolbW223tZhfNbD9WepjeAgHZvFvwQUcUQI_2Xy1B5uf6qNNbp_cAREgySVfZ-KnjCdg/exec";
 
   // ---------- units and sizes ----------
   // the store list is saved data (state/stores), edited in the Stores panel on the Price list tab. These four are
