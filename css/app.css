@@ -2585,6 +2585,25 @@ button.tadd {
   margin-bottom: 18px;
 }
 /* feedback: the link at the bottom of every tab and the form it opens */
+#howtos > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: calc(44px * var(--bs));
+  padding: 0 calc(16px * var(--bs));
+  margin-top: 10px;
+  border: 1.5px solid var(--line);
+  border-radius: 9px;
+  background: var(--bg);
+  font-weight: 700;
+}
+#howtos > summary::after {
+  content: "▾";
+  margin-left: auto;
+}
+#howtos[open] > summary::after {
+  content: "▴";
+}
 .fbhelp {
   margin: 14px 0 0;
 }

@@ -1736,6 +1736,20 @@ test('[tour] a store and a ZIP added on the stores card are saved for real', asy
   } finally { await ctx.close(); }
 });
 
+test('[settings] the how-tos are folded on the Settings tab and open from the ? at the top', () => withPage({ products: [] }, async page => {
+  await page.click('#t-settings');
+  ok(await page.isHidden('#helpList'), 'folded');
+  eq(await text(page, '#howtos summary'), 'How-tos (7)');
+  await page.click('#howtos summary');
+  eq(await page.locator('#helpList button:visible').count(), 7, 'opens with a tap');
+  await page.click('#howtos summary');
+  await page.click('#helpLink');
+  await page.waitForSelector('#helpList button', { state: 'visible', timeout: 2000 });
+  await page.click('#howtos summary');
+  await page.click('#helpLink'); // the address is already #help
+  ok(await page.isVisible('#helpList'), 'the ? opens them again');
+}, { viewport: { width: 375, height: 800 } }));
+
 test('[tour] Settings > Help replays the tour and points at the real screen', () => withPage({ products: [] }, async page => {
   await page.click('#helpLink');
   eq(await page.evaluate(() => location.hash), '#help');
