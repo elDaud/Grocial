@@ -276,22 +276,51 @@
   const findLine = (k) => list.items.find((i) => lk(i) === k);
   // list quantity in the product's compare-by unit, e.g. 2 boxes of 18 eggs = 3 boxes of 12
   const toCmp = (p, it) => (cleanQty(it.qty) * qopt(p.unit, it.u)[3]) / (CMP[p.unit] || CMP.each)[1];
+  // the unit dropdown: plain sizes first, then store bags and varieties under their own headings, so a shopper
+  // opening it sees "Bags at your stores" and not only lb, oz, kg, g
   const unitOpts = (cmp, sel, p) => {
     const os = qopts(cmp, p);
     if (sel && !os.some((o) => o[0] === sel)) os.push(qopt(cmp, sel));
-    return os
-      .map(
-        (o) =>
-          '<option value="' +
-          esc(o[0]) +
-          '"' +
-          (o[0] === sel ? " selected" : "") +
-          ">" +
-          esc(o[4] || o[2]) +
-          "</option>",
-      )
-      .join("");
+    const opt = (o) =>
+      '<option value="' + esc(o[0]) + '"' + (o[0] === sel ? " selected" : "") + ">" + esc(o[4] || o[2]) + "</option>";
+    const bags = os.filter((o) => o[0].startsWith("bag:")),
+      vars = os.filter((o) => o[0].startsWith("var:")),
+      rest = os.filter((o) => !bags.includes(o) && !vars.includes(o));
+    if (!bags.length && !vars.length) return os.map(opt).join("");
+    return (
+      '<optgroup label="Any amount">' +
+      rest.map(opt).join("") +
+      "</optgroup>" +
+      (bags.length ? '<optgroup label="Bags at your stores">' + bags.map(opt).join("") + "</optgroup>" : "") +
+      (vars.length ? '<optgroup label="Varieties">' + vars.map(opt).join("") + "</optgroup>" : "")
+    );
   };
+  // under the Product box: the bags and varieties a product is sold in, as buttons, so shoppers see them without
+  // opening the Unit dropdown. Tapping one picks it in the dropdown.
+  function packChips(p, cur) {
+    const os = [...bagOpts(p), ...varOpts(p)];
+    if (!os.length) return "";
+    return (
+      '<span class="packs">Also sold as: ' +
+      os
+        .map(
+          (o) =>
+            '<button type="button" class="pk' +
+            (o[0] === cur ? " on" : "") +
+            '" data-pk="' +
+            esc(o[0]) +
+            '" aria-pressed="' +
+            (o[0] === cur) +
+            '">' +
+            esc(o[0].startsWith("bag:") ? +o[0].slice(4) + " lb bag" : o[6]) +
+            '<span class="mut"> · ' +
+            esc((o[4] || "").replace(/^.*\(|\)$/g, "")) +
+            "</span></button>",
+        )
+        .join(" ") +
+      "</span>"
+    );
+  }
   const PLURAL = { lb: "lb", each: "pieces", gal: "gal", box12: "boxes of 12", box18: "boxes of 18" };
   const HINT = "Quantity is in the product's unit (lb, piece, gal or egg box).";
   let db = null,
@@ -1645,13 +1674,33 @@
       : '<option value="">Unit</option>';
     sel.dataset.cmp = u || "";
     sel.dataset.pid = p?.id || "";
-    $("#pickHint").textContent = p
-      ? (nameKey(p.name) !== nameKey(v) ? "That's " + p.name + " in your price list. " : "") +
-        "Priced per " + ul(p.unit) + ". Pick another size if you're buying a different one."
-      : g
-        ? "New product, likely priced per " + ul(g.u) + ". Press Add to enter its prices."
-        : HINT;
+    const chips = p ? packChips(p, sel.value) : "";
+    $("#pickHint").innerHTML = p
+      ? esc(
+          (nameKey(p.name) !== nameKey(v) ? "That's " + p.name + " in your price list. " : "") +
+            "Priced per " + ul(p.unit) + "." + (chips ? "" : " Pick another size under Unit if you're buying a different one."),
+        ) + chips
+      : esc(g ? "New product, likely priced per " + ul(g.u) + ". Press Add to enter its prices." : HINT);
   }
+  $("#pickHint").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-pk]");
+    if (!b) return;
+    const sel = $("#punit"),
+      on = sel.value !== b.dataset.pk;
+    sel.value = on ? b.dataset.pk : defU(sel.dataset.cmp);
+    for (const x of document.querySelectorAll("#pickHint [data-pk]")) {
+      x.classList.toggle("on", on && x === b);
+      x.setAttribute("aria-pressed", String(on && x === b));
+    }
+    if (on && b.dataset.pk.startsWith("bag:") && (!+$("#pqty").value || +$("#pqty").value > 20)) $("#pqty").value = 1;
+  });
+  $("#punit").addEventListener("change", () => {
+    for (const x of document.querySelectorAll("#pickHint [data-pk]")) {
+      const on = x.dataset.pk === $("#punit").value;
+      x.classList.toggle("on", on);
+      x.setAttribute("aria-pressed", String(on));
+    }
+  });
   $("#pick").addEventListener("input", () => {
     updPickUnit();
     renderSugg();

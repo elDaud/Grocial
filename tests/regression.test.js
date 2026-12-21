@@ -358,6 +358,23 @@ test('[bags] the Unit dropdown offers every store bag size', () => withPage({ pr
   eq(await page.$$eval('#punit option', os => os.map(o => o.textContent)), ['lb', 'oz', 'kg', 'g', 'bags of 2 lb (Walmart)', 'bags of 3 lb (Wegmans)', 'bags of 5 lb (Walmart, Wegmans)']);
 }));
 
+test('[bags] bag sizes show as "Also sold as" chips under the Product box; a tap picks it in Unit', () => withPage({ products: [OR()] }, async page => {
+  await page.fill('#pick', 'Oranges');
+  eq(await page.$$eval('#pickHint [data-pk]', bs => bs.map(b => b.textContent)), ['2 lb bag · Walmart', '3 lb bag · Wegmans', '5 lb bag · Walmart, Wegmans']);
+  eq(await page.$$eval('#punit optgroup', gs => gs.map(g => g.label)), ['Any amount', 'Bags at your stores'], 'Unit list is grouped');
+  await page.fill('#pqty', '');
+  await page.click('#pickHint [data-pk="bag:5"]');
+  eq(await page.$eval('#punit', s => s.value), 'bag:5', 'chip picks the bag');
+  eq(await page.$eval('#pqty', s => s.value), '1', 'empty qty becomes 1 bag');
+  eq(await page.$eval('#pickHint [data-pk="bag:5"]', b => b.getAttribute('aria-pressed')), 'true');
+  await page.click('#pickHint [data-pk="bag:5"]');
+  eq(await page.$eval('#punit', s => s.value), 'lb', 'second tap goes back to the basic unit');
+  await page.selectOption('#punit', 'bag:2');
+  eq(await page.$$eval('#pickHint .pk.on', bs => bs.map(b => b.dataset.pk)), ['bag:2'], 'chips follow the dropdown');
+  await page.fill('#pick', 'Milk');
+  eq(await page.$$eval('#pickHint [data-pk]', bs => bs.length), 0, 'no chips without bags');
+}));
+
 test('[bags] a bag is compared with the same-weight bag at other stores', () => withPage(
   { products: [OR()], list: { items: [{ id: 'or', qty: 2, u: 'bag:5' }] } }, async page => {
     eq((await receipts(page)).stores, { Walmart: ['2 bags of 5 lb @ $5.99 = $11.98'] });
