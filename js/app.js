@@ -838,7 +838,10 @@
       setTimeout(() => $("#storesBox").scrollIntoView({ block: "start" }), 30);
     }
     if (h === "add") openForm();
-    if (h === "help") setTimeout(() => $("#help").scrollIntoView({ block: "start" }), 30);
+    if (h === "help") {
+      $("#howtos").open = true; // the ? at the top; the Settings tab leaves them folded
+      setTimeout(() => $("#help").scrollIntoView({ block: "start" }), 30);
+    }
     if (v !== "plan") closeSugg(), closeSheet(false);
     if (v !== "prices") fromList = false;
     if (v === "shop") renderShop();
@@ -4959,6 +4962,8 @@
     },
   ];
   $("#helpList").innerHTML = HOWTOS.map((h, i) => '<li><button type="button" class="ghost" data-h="' + i + '">' + esc(h.t) + "</button></li>").join("");
+  $("#howtoN").textContent = "(" + HOWTOS.length + ")";
+  $("#helpLink").addEventListener("click", () => ($("#howtos").open = true)); // already on #help: no route()
   $("#helpList").onclick = (e) => {
     const b = e.target.closest("[data-h]");
     if (!b) return;
