@@ -14,7 +14,7 @@
       href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/app.css?v=d896df7cb0" />
+    <link rel="stylesheet" href="css/app.css?v=d8cb2cbb4b" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -199,10 +199,10 @@
               Sold in a bag? Enter the bag's price and weight, for example Price $4.99, Pack size 4, Unit lb.
               The rate per lb is worked out, and you can then buy it by the bag in your shopping list.
             </p>
-            <div class="row storepick">
-              <div>
-                <label for="fstore">Store</label><select id="fstore"></select>
-              </div>
+            <div class="storepick">
+              <p class="spq" id="spq">Which store is this price from?</p>
+              <div class="spick" id="spick" role="tablist" aria-labelledby="spq"></div>
+              <select id="fstore" class="vh" tabindex="-1" aria-hidden="true"></select>
             </div>
             <div class="stores" id="sforms"></div>
             <p class="sm fsum" id="fsum" aria-live="polite"></p>
@@ -214,7 +214,7 @@
               <button class="ghost nf hide" id="cancelEdit">Cancel edit</button>
             </div>
             <div class="msg" id="fmsg" role="status"></div>
-            <details class="hide" id="whyBox">
+            <details id="whyBox">
               <summary>Why prices aren't pulled from the store websites automatically</summary>
               <p class="sm" style="margin-top: 8px">
                 This page runs inside a secure sandbox that can't contact other websites, and Walmart and
@@ -279,9 +279,10 @@
             <div style="flex: 2 1 240px">
               <label for="q">Search</label><input id="q" placeholder="Search products" />
             </div>
-            <div class="hide" id="areaBox">
-              <label for="area">Your area (used for estimates)</label
-              ><input id="area" placeholder="City or ZIP" />
+            <div id="areaBox">
+              <label for="area">Your ZIP code</label
+              ><input id="area" placeholder="e.g. 14226" inputmode="numeric" maxlength="10" />
+              <p class="sm mut" style="margin: 4px 0 0">Only shared prices from your area (same first 3 digits) are used.</p>
             </div>
           </div>
           <div class="warn hide" id="meatCheck" role="status"></div>
@@ -333,7 +334,8 @@
             <button class="ghost nf" id="shopReset">Untick all</button>
           </div>
           <p class="hint hide" id="shopHint">
-            <strong>Price different today?</strong> Tap it to enter what you paid. Your price list won't change. Regular price changed? Tap <strong>✎ New price</strong>.
+            Two ways to change a price: <strong>tap the price</strong> for what you paid at the counter today (a sale or offer, this trip only), or
+            <strong>✎ Regular price</strong> when the shelf price has changed for good (updates your price list).
           </p>
           <div id="shopOut"></div>
           <div class="card hide" id="finish">
@@ -438,6 +440,6 @@
       <form method="dialog"><button class="pri" id="thanksOk">You're welcome</button></form>
     </dialog>
     <script src="js/optimizer.js?v=5469c3fc31"></script>
-    <script src="js/app.js?v=2f2d93c5cc"></script>
+    <script src="js/app.js?v=aa4acfbaf6"></script>
   </body>
 </html>

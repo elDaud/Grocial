@@ -345,7 +345,7 @@
     if (meatOnly(p) && !halalAt(sid)) return [];
     const by = {};
     for (const e of [...(Array.isArray(p.shared?.[sid]) ? p.shared[sid] : []), ...communityFor(p, sid)])
-      if (e && e.by && ageDays(whenOf(e)) <= FRESH_DAYS && (!by[e.by] || whenOf(e) > whenOf(by[e.by]))) by[e.by] = e;
+      if (e && e.by && !otherRegion(e.area) && ageDays(whenOf(e)) <= FRESH_DAYS && (!by[e.by] || whenOf(e) > whenOf(by[e.by]))) by[e.by] = e;
     return Object.values(by)
       .map((e) => offerOf(p, e))
       .filter(Boolean)
@@ -1922,6 +1922,19 @@
   function buildStoreForms() {
     const u = dim($("#funit").value);
     $("#fstore").innerHTML = STORES.map((s) => '<option value="' + s.id + '">' + esc(s.n) + "</option>").join("");
+    // the store being priced, as big buttons in each store's colour, so it's always clear which store a price is for
+    $("#spick").innerHTML = STORES.map(
+      (s) =>
+        '<button type="button" class="spb" role="tab" data-pick="' +
+        s.id +
+        '" style="--sc:' +
+        s.c +
+        '"><span class="spn">' +
+        esc(s.n) +
+        '</span><span class="spr" id="spr-' +
+        s.id +
+        '">no price</span></button>',
+    ).join("");
     $("#sforms").innerHTML = STORES.map(
       (s) =>
         '<div class="sbox" id="sb-' +
@@ -1952,9 +1965,7 @@
         s.id +
         '"></div><button type="button" class="linkb" data-more="' +
         s.id +
-        '">+ Another size</button> <button type="button" class="linkb" data-var="' +
-        s.id +
-        '">+ Variety</button><div class="rate" id="rt-' +
+        '">+ Another size</button><div class="rate" id="rt-' +
         s.id +
         '"></div></div>',
     ).join("");
@@ -1969,7 +1980,14 @@
     if (!STORES.some((s) => s.id === fStore)) fStore = STORES[0]?.id;
     $("#fstore").value = fStore;
     STORES.forEach((s) => $("#sb-" + s.id)?.classList.toggle("cur", s.id === fStore));
+    for (const b of document.querySelectorAll("#spick .spb")) b.setAttribute("aria-selected", String(b.dataset.pick === fStore));
   }
+  $("#spick").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-pick]");
+    if (!b || b.disabled) return;
+    showStore(b.dataset.pick);
+    $("#pr-" + fStore)?.focus();
+  });
   $("#fstore").onchange = () => showStore($("#fstore").value);
   function addMoreRow(sid, e) {
     const u = dim($("#funit").value);
@@ -2103,6 +2121,12 @@
       o.disabled = off;
       o.textContent =
         s.n + (off ? " (not used: halal)" : rs[i] != null ? " · " + rmoney(rs[i]) + per + (warned.has(s.id) ? " ⚠" : "") : "");
+      const b = document.querySelector('#spick [data-pick="' + s.id + '"]');
+      if (b) {
+        b.disabled = off;
+        b.classList.toggle("has", rs[i] != null);
+        $("#spr-" + s.id).textContent = off ? "not halal" : rs[i] != null ? "✓ " + rmoney(rs[i]) + per + (warned.has(s.id) ? " ⚠" : "") : "no price";
+      }
     });
     const have = STORES.filter((s, i) => rs[i] != null);
     $("#fsum").innerHTML = have.length
@@ -2121,10 +2145,10 @@
             );
           })
           .join(" · ") +
-        ""
+        (meat || have.length === STORES.length ? "" : ". Pick another store above to add its price.")
       : meat
         ? ""
-        : "Enter a price for each store you know. Leave the others empty.";
+        : "Pick a store above, enter its price, then pick the next store.";
   }
   // Also called: other names you type for this product, comma separated; used only while the box is ticked
   function readAka(name) {
@@ -2272,12 +2296,6 @@
     }, 900);
   };
   $("#sforms").addEventListener("click", (e) => {
-    const v = e.target.closest("[data-var]");
-    if (v) {
-      $("#sb-" + v.dataset.var).classList.add("v");
-      v.remove();
-      return void $("#vl-" + v.dataset.var).focus();
-    }
     const m = e.target.closest("[data-more]");
     if (m) {
       addMoreRow(m.dataset.more).querySelector(".mpr").focus();
@@ -2656,6 +2674,8 @@
   $("#area").onchange = (e) => {
     settings.area = e.target.value.trim();
     saveSettings();
+    indexCommunity(); // a new ZIP changes which shared prices are local
+    renderAll();
   };
   const histOpen = new Set(); // products whose price history is open on the Price list
   const rowOpen = new Set(); // phones: Price list rows opened to show every store
@@ -3050,7 +3070,7 @@
     const done = rows.filter((r) => shop.checked[r.k]).length;
     $("#shopReset").classList.toggle("hide", !done);
     $("#finish").classList.toggle("hide", !lines.length);
-    $("#shopHint").classList.add("hide"); // the price button's own editor explains itself now
+    $("#shopHint").classList.toggle("hide", !lines.length);
     if (!rows.length) {
       $("#shopProg").textContent = "";
       $("#shopOut").innerHTML =
@@ -3082,7 +3102,7 @@
           '">' +
           (sale && Math.abs(now - l.cost) > 0.004 ? "<s>" + money(l.cost) + "</s> " : "") +
           money(now) +
-          ' <span class="pen" aria-hidden="true">✎</span></button>';
+          '<span class="tpc">paid today?</span></button>';
       }
       let h =
         '<div class="tick' +
@@ -3104,11 +3124,14 @@
         '">' +
         sub +
         "</label>" +
+        (l
+          ? '<button type="button" class="upd" data-reg="' + esc(k) + '" aria-expanded="' + (editing === "reg:" + k) + '" aria-label="Regular price changed for ' + esc(p.name) + " at " + esc(sName(l.s)) + '">✎ Regular price</button>'
+          : "") +
         "</div>";
       if (l && editing === "reg:" + k) {
         const e = regEntry(l);
         h +=
-          '<div class="ped"><label for="reg-in">New regular price at ' +
+          '<div class="ped reg"><p class="pedh">Regular price changed</p><label for="reg-in">New shelf price at ' +
           esc(sName(l.s)) +
           '</label><div class="row regrow"><span class="pre">$</span><input id="reg-in" type="number" min="0" step="0.01" inputmode="decimal" value="' +
           (e.price ? (+e.price).toFixed(2) : "") +
@@ -3119,11 +3142,11 @@
           (e.label ? " " + esc(e.label) : "") +
           '</span></div><div class="row"><button type="button" class="pri nf" data-rsave="' +
           esc(k) +
-          '">Save</button><button type="button" class="ghost nf" data-pcancel>Cancel</button></div><p class="msg" id="reg-msg" role="status"></p><p class="mut sm">Changes your price list for future plans.</p></div>';
+          '">Save</button><button type="button" class="ghost nf" data-pcancel>Cancel</button></div><p class="msg" id="reg-msg" role="status"></p><p class="mut sm">Updates your price list, so every future plan uses this price.</p></div>';
       }
       if (l && editing === k)
         h +=
-          '<div class="ped"><label for="ped-in">Total you paid for ' +
+          '<div class="ped today"><p class="pedh">Paid at the counter today</p><label for="ped-in">Total you paid for ' +
           sub +
           (l.p.unit === "box12" || l.p.unit === "box18" ? "" : " (not the per-" + UL[l.p.unit] + " price)") +
           ' $</label><div class="row"><input id="ped-in" type="number" min="0" step="0.01" inputmode="decimal" value="' +
@@ -3136,10 +3159,7 @@
             : "") +
           '<button type="button" class="ghost nf" data-pcancel>Cancel</button></div><p class="mut sm">Regular price ' +
           money(l.cost) +
-          ". This changes today's trip only. " +
-          '<button type="button" class="linkb" data-reg="' +
-          esc(k) +
-          '">Regular price changed? Update the price list</button></p></div>';
+          ". Only this trip and your budget use it; your price list stays the same.</p></div>";
       return h;
     };
     let h = STORES.filter((s) => by[s.id])
@@ -4281,12 +4301,21 @@
     if (!commLook.has(c)) commLook.set(c, commIdx.has(c) ? [c] : [...commIdx.keys()].filter((k) => closeKeys(c, k)));
     return commLook.get(c);
   }
+  // prices are local: with your ZIP set, shared prices from another region (a different first 3 ZIP digits, such as
+  // 142 for Buffalo) are left out, so a list from New York and one from California never mix
+  const zip3 = (a) => (String(a || "").match(/\b(\d{3})\d{2}\b/) || [])[1] || "";
+  const otherRegion = (area) => {
+    const mine = zip3(settings.area),
+      theirs = zip3(area);
+    return !!(mine && theirs && mine !== theirs);
+  };
   function indexCommunity() {
     commIdx = new Map();
     commLook = new Map();
     const me = nameKey(settings.shareName || "");
     for (const pk of community) {
       if (me && nameKey(pk.by) === me) continue; // your own prices come back as yours already
+      if (otherRegion(pk.area)) continue;
       for (const it of pk.items)
         for (const n of new Set([it.n, ...it.aka].map(canonKey)))
           for (const [sid, es] of Object.entries(it.p)) {
@@ -4499,9 +4528,6 @@
       $("#localNote").classList.remove("hide");
       return;
     }
-    // estimates and Claude look-ups only exist inside Claude, so their area field and explainer show only here
-    $("#areaBox").classList.remove("hide");
-    $("#whyBox").classList.remove("hide");
     sample = await c.use("sample").catch(() => null);
     $("#estimate").classList.toggle("hide", !sample);
     db = await c.use("db").catch(() => null);

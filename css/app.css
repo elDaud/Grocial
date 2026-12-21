@@ -1068,22 +1068,68 @@ button.info[aria-expanded="true"] {
 .addbody {
   padding: 0 16px 16px;
 }
-/* every store's price box at once: fill in the stores you know, leave the rest empty */
+/* one store at a time, picked from big store buttons; the box below is headed with that store's name */
 .storepick {
-  display: none;
+  margin-top: 14px;
+}
+.spq {
+  margin: 0 0 6px;
+  font-weight: 700;
+}
+.spick {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 6px;
+}
+.spb {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-height: 52px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--sc);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+}
+.spb .spn {
+  font-weight: 700;
+}
+.spb .spr {
+  font-size: 12.5px;
+  color: var(--mut);
+}
+.spb.has .spr {
+  color: var(--ok);
+  font-weight: 600;
+}
+.spb[aria-selected="true"] {
+  border: 2px solid var(--sc);
+  border-top-width: 4px;
+  background: color-mix(in srgb, var(--sc) 12%, var(--bg));
+}
+.spb:disabled {
+  opacity: 0.45;
 }
 .stores {
+  display: block;
   margin: 8px 0 6px;
 }
+.sbox {
+  display: none;
+}
+.sbox.cur {
+  display: block;
+  border: 2px solid var(--sc);
+  border-top-width: 5px;
+}
 .sbox .sbn {
-  margin: 0 0 4px;
-  font-size: 15px;
-}
-.sbox:not(.v) > .vlab:placeholder-shown {
-  display: none;
-}
-.sbox .rate:empty {
-  display: none;
+  margin: 0 0 6px;
+  font-size: 17px;
+  color: var(--sc);
 }
 .fsum {
   margin: 0 0 10px;
@@ -2059,9 +2105,29 @@ button.danger {
   }
 }
 
-/* In store: a pencil on the price shows it can be tapped to enter what you paid */
-.tick .tp .pen {
-  font-size: 13px;
+/* In store: two separate price edits. The price button is today's counter price; ✎ Regular price updates the list */
+.tick .tp {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.1;
+}
+.tick .tp .tpc {
+  font-size: 11.5px;
+  font-weight: 500;
   color: var(--mut);
-  margin-inline-start: 2px;
+  text-decoration: none;
+}
+.ped .pedh {
+  margin: 0 0 6px;
+  font-weight: 700;
+}
+.ped.today {
+  border-inline-start: 4px solid var(--ok);
+}
+.ped.reg {
+  border-inline-start: 4px solid var(--ink);
+}
+.tick.done .tp .tpc {
+  display: none;
 }
