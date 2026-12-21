@@ -3,7 +3,8 @@
 //   feature switches ..... COMMUNITY: turns the shared price list and Save together on or off
 //   units and sizes ...... stores, categories, size conversions, auto-detect rules (GUESS), shopping-list units
 //   storage .............. localStorage (outside Claude) or Claude's synced db; cleaning of saved data
-//   tabs ................. #plan / #shop / #prices / #budget routing; #trips opens Trip settings on the plan
+//   tabs ................. #plan / #shop / #prices / #budget / #settings routing; #trips opens Trip settings on the plan
+//   app settings ......... Settings tab: text size, button size and colours, kept on this device only
 //   optimizer ............ cost of each line at each store (bag-to-bag matching); store choice is js/optimizer.js
 //   settings ............. Trip settings: sliders the optimizer reads: min basket, min savings, trip cost, store limit, Zubaidah stop
 //   list ................. shopping list: product, qty, unit, add/remove
@@ -790,7 +791,7 @@
   };
 
   // ---------- tabs ----------
-  const VIEWS = ["plan", "shop", "prices", "budget"];
+  const VIEWS = ["plan", "shop", "prices", "budget", "settings"];
   function route() {
     const h = location.hash.slice(1),
       v = h === "add" || h === "stores" ? "prices" : VIEWS.includes(h) ? h : "plan";
@@ -810,6 +811,48 @@
     if (v === "budget") renderBudget();
   }
   addEventListener("hashchange", () => (/^#import=/.test(location.hash) ? importFromLink() : route()));
+
+  // ---------- app settings ----------
+  // text size (--fs) and button size (--bs) scale every font size and tap target in css/app.css; theme forces light
+  // or dark. Kept per device in their own key (a phone and a laptop can differ; Start over leaves them alone), and
+  // applied before the first paint by the script in index.html's <head>.
+  const DISPLAY = "grocial-display",
+    DISPLAY_OPTS = { fs: ["0.9", "1", "1.15", "1.3"], bs: ["0.85", "1", "1.2", "1.4"], theme: ["", "light", "dark"] };
+  function loadDisplay() {
+    let d = {};
+    try {
+      d = JSON.parse(localStorage.getItem(DISPLAY) || "{}") || {};
+    } catch (e) {}
+    const out = {};
+    for (const [k, opts] of Object.entries(DISPLAY_OPTS)) out[k] = opts.includes(String(d[k] ?? "")) ? String(d[k] ?? "") : opts[k === "theme" ? 0 : 1];
+    return out;
+  }
+  function applyDisplay(d) {
+    const r = document.documentElement;
+    r.style.setProperty("--fs", d.fs);
+    r.style.setProperty("--bs", d.bs);
+    if (d.theme) r.dataset.theme = d.theme;
+    else delete r.dataset.theme;
+    for (const k of Object.keys(DISPLAY_OPTS)) {
+      const el = document.querySelector(`input[name="${k}"][value="${d[k]}"]`);
+      if (el) el.checked = true;
+    }
+  }
+  let display = loadDisplay();
+  function saveDisplay(d) {
+    display = d;
+    try {
+      localStorage.setItem(DISPLAY, JSON.stringify(d));
+    } catch (e) {}
+    applyDisplay(d);
+  }
+  applyDisplay(display);
+  $("#v-settings").addEventListener("change", (e) => {
+    const k = e.target.name;
+    if (!(k in DISPLAY_OPTS)) return;
+    saveDisplay({ ...display, [k]: e.target.value });
+  });
+  $("#setReset").onclick = () => saveDisplay({ ...display, fs: "1", bs: "1" });
   // the add-product form lives at the top of the Price list tab (#add opens it)
   function openForm(focus) {
     $("#addBox").open = true;

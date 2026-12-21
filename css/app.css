@@ -5,6 +5,9 @@
    LAYOUT: four tabs; Plan tab = list builder left, receipts right; Price list tab = add-product form (collapsible) above the full table. */
 :root {
   color-scheme: light dark;
+  /* App settings tab: text size (--fs) and button size (--bs) multipliers, set on <html> by the head script */
+  --fs: 1;
+  --bs: 1;
   --bg: #ffffff;
   --ink: #16181a;
   --mut: #5d6166;
@@ -78,7 +81,7 @@ body {
   background: var(--bg);
   color: var(--ink);
   font:
-    15px/1.5 Archivo,
+    calc(15px * var(--fs)) / 1.5 Archivo,
     system-ui,
     sans-serif;
   overflow-x: clip;
@@ -91,7 +94,7 @@ body {
   margin: 0 auto;
 }
 h1 {
-  font-size: clamp(28px, 4vw, 40px);
+  font-size: calc(clamp(28px, 4vw, 40px) * var(--fs));
   line-height: 1.05;
   margin: 0;
   font-stretch: 115%;
@@ -99,13 +102,13 @@ h1 {
   text-wrap: balance;
 }
 h2 {
-  font-size: 20px;
+  font-size: calc(20px * var(--fs));
   margin: 0 0 12px;
   font-stretch: 110%;
   line-height: 1.15;
 }
 h3 {
-  font-size: 15px;
+  font-size: calc(15px * var(--fs));
   margin: 0 0 8px;
 }
 p {
@@ -115,7 +118,7 @@ p {
   color: var(--mut);
 }
 .sm {
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--fs));
 }
 header.band {
   border-bottom: 3px solid var(--ink);
@@ -134,7 +137,7 @@ nav {
   margin-top: 18px;
 }
 nav a {
-  padding: 12px 18px;
+  padding: calc(12px * var(--bs)) calc(18px * var(--bs));
   text-decoration: none;
   color: var(--mut);
   font-weight: 700;
@@ -148,7 +151,7 @@ nav a.on {
   border-color: var(--ink);
 }
 .status {
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   color: var(--mut);
 }
 .grid {
@@ -170,7 +173,7 @@ nav a.on {
 }
 label {
   display: block;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   font-weight: 600;
   margin: 0 0 4px;
 }
@@ -178,13 +181,14 @@ input,
 select,
 button {
   font: inherit;
-  font-size: 16px;
+  /* never under 16px: iPhones zoom into smaller fields */
+  font-size: max(16px, calc(16px * var(--fs)));
   color: inherit;
 }
 input,
 select {
   width: 100%;
-  min-height: 44px;
+  min-height: calc(44px * var(--bs));
   padding: 8px 10px;
   border: 1.5px solid var(--line);
   border-radius: 9px;
@@ -198,8 +202,8 @@ a:focus-visible {
   outline-offset: 2px;
 }
 button {
-  min-height: 44px;
-  padding: 8px 16px;
+  min-height: calc(44px * var(--bs));
+  padding: calc(8px * var(--bs)) calc(16px * var(--bs));
   border-radius: 9px;
   border: 1.5px solid var(--ink);
   background: var(--bg);
@@ -215,9 +219,9 @@ button.ghost {
   font-weight: 600;
 }
 button.x {
-  min-height: 36px;
+  min-height: calc(36px * var(--bs));
   min-width: 36px;
-  padding: 4px 8px;
+  padding: calc(4px * var(--bs)) calc(8px * var(--bs));
   border-color: var(--line);
 }
 button:disabled {
@@ -259,14 +263,14 @@ td {
 }
 .list input,
 .list select {
-  min-height: 38px;
+  min-height: calc(38px * var(--bs));
   padding: 4px 8px;
 }
 .list input {
   text-align: right;
 }
 .qu {
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
   color: var(--mut);
   white-space: nowrap;
 }
@@ -281,7 +285,7 @@ td {
 }
 .cat {
   display: inline-block;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
   padding: 1px 8px;
   border-radius: 99px;
   border: 1px solid var(--line);
@@ -297,7 +301,7 @@ td {
   margin-bottom: 14px;
 }
 .big {
-  font-size: clamp(34px, 6vw, 56px);
+  font-size: calc(clamp(34px, 6vw, 56px) * var(--fs));
   font-weight: 800;
   font-stretch: 120%;
   line-height: 1;
@@ -333,7 +337,7 @@ td {
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
   padding: 3px 0;
   border-bottom: 1px dashed var(--line);
 }
@@ -354,7 +358,7 @@ td {
   padding: 8px 12px;
   background: var(--card);
   border-radius: 6px;
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
   margin: 10px 0;
 }
 .opts {
@@ -364,12 +368,12 @@ td {
   margin: 12px 0;
 }
 .chip {
-  min-height: 38px;
-  padding: 6px 12px;
+  min-height: calc(38px * var(--bs));
+  padding: calc(6px * var(--bs)) calc(12px * var(--bs));
   border-radius: 99px;
   border: 1.5px solid var(--line);
   font-weight: 600;
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
   background: var(--bg);
 }
 .chip.on {
@@ -380,7 +384,7 @@ td {
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
 }
 th,
 td {
@@ -390,7 +394,7 @@ td {
   vertical-align: top;
 }
 th {
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   color: var(--mut);
   font-weight: 600;
 }
@@ -407,7 +411,7 @@ td .best {
 }
 .src {
   display: block;
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
   color: var(--mut);
 }
 .stores {
@@ -427,7 +431,7 @@ td .best {
   flex: 1 1 70px;
 }
 .rate {
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
   margin-top: 6px;
   min-height: 22px;
   font-variant-numeric: tabular-nums;
@@ -449,18 +453,18 @@ td .best {
 }
 .mrow input,
 .mrow select {
-  min-height: 40px;
+  min-height: calc(40px * var(--bs));
   padding: 6px;
 }
 .linkb {
-  min-height: 32px;
+  min-height: calc(32px * var(--bs));
   padding: 2px 0;
   border: 0;
   background: none;
   color: var(--ink);
   text-decoration: underline;
   font-weight: 600;
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
   margin-top: 6px;
 }
 .sbox.off {
@@ -470,7 +474,7 @@ td .best {
   display: flex;
   flex-wrap: wrap;
   gap: 6px 14px;
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
   margin-top: 6px;
 }
 .links a {
@@ -482,10 +486,10 @@ details {
 summary {
   cursor: pointer;
   font-weight: 600;
-  min-height: 32px;
+  min-height: calc(32px * var(--bs));
 }
 .msg {
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
   min-height: 20px;
   margin-top: 8px;
 }
@@ -497,7 +501,7 @@ summary {
 }
 @media (max-width: 600px) {
   table {
-    font-size: 13px;
+    font-size: calc(13px * var(--fs));
   }
   .stack thead {
     display: none;
@@ -526,7 +530,7 @@ summary {
     display: none;
   }
   nav a {
-    padding: 10px 12px;
+    padding: calc(10px * var(--bs)) calc(12px * var(--bs));
   }
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -560,8 +564,8 @@ nav a {
 .btnlink {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  padding: 8px 16px;
+  min-height: calc(44px * var(--bs));
+  padding: calc(8px * var(--bs)) calc(16px * var(--bs));
   border-radius: 9px;
   background: var(--ink);
   color: var(--bg);
@@ -599,7 +603,7 @@ nav a {
   min-height: 60px;
   padding: 8px 0;
   border-top: 1px solid var(--line);
-  font-size: 20px;
+  font-size: calc(20px * var(--fs));
   margin: 0;
   font-weight: 600;
 }
@@ -617,7 +621,7 @@ nav a {
 }
 .tick .tq {
   grid-column: 2;
-  font-size: 15px;
+  font-size: calc(15px * var(--fs));
   font-weight: 400;
   color: var(--mut);
 }
@@ -628,7 +632,7 @@ nav a {
   font: inherit;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  min-height: 48px;
+  min-height: calc(48px * var(--bs));
   padding: 4px 10px;
   border: 1.5px dashed var(--line);
   border-radius: 6px;
@@ -636,7 +640,7 @@ nav a {
   color: inherit;
 }
 .tick .tp s {
-  font-size: 15px;
+  font-size: calc(15px * var(--fs));
   font-weight: 400;
   color: var(--mut);
 }
@@ -656,7 +660,7 @@ nav a {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  font-size: 15px;
+  font-size: calc(15px * var(--fs));
   color: var(--mut);
   margin-bottom: 6px;
 }
@@ -671,7 +675,7 @@ nav a {
 }
 .ped input {
   max-width: 140px;
-  font-size: 20px;
+  font-size: calc(20px * var(--fs));
 }
 .ped .sm {
   margin: 6px 0 0;
@@ -680,7 +684,7 @@ nav a {
   display: flex;
   gap: 8px;
   align-items: center;
-  font-size: 15px;
+  font-size: calc(15px * var(--fs));
   font-weight: 400;
   margin-top: 12px;
 }
@@ -721,7 +725,7 @@ nav a {
   gap: 10px;
   align-items: center;
   padding: 5px 0;
-  font-size: 15px;
+  font-size: calc(15px * var(--fs));
 }
 .bars .br > .bar {
   display: block;
@@ -759,14 +763,14 @@ header.band {
   filter: drop-shadow(0 3px 0 var(--line));
 }
 .brand h1 {
-  font-size: clamp(36px, 5.5vw, 52px);
+  font-size: calc(clamp(36px, 5.5vw, 52px) * var(--fs));
   font-stretch: 125%;
   letter-spacing: -0.01em;
   line-height: 0.95;
 }
 .tagline {
   margin: 4px 0 0;
-  font-size: clamp(16px, 2vw, 19px);
+  font-size: calc(clamp(16px, 2vw, 19px) * var(--fs));
   font-weight: 600;
   font-stretch: 110%;
   color: var(--mut);
@@ -778,7 +782,7 @@ header.band {
   gap: 6px 16px;
   margin: 14px 0 0;
   padding: 0;
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
   font-weight: 600;
 }
 .storechips li {
@@ -821,7 +825,7 @@ header.band {
   padding: 6px 0;
 }
 .tradeoff th {
-  font-size: 12px;
+  font-size: calc(12px * var(--fs));
   color: var(--mut);
   font-weight: 600;
   text-align: start;
@@ -852,7 +856,7 @@ header.band {
 /* five tabs fit on a phone */
 @media (max-width: 420px) {
   nav a {
-    padding: 10px 8px;
+    padding: calc(10px * var(--bs)) calc(8px * var(--bs));
   }
 }
 .setcard .chk.rule {
@@ -866,8 +870,8 @@ header.band {
 /* variety label under each price row */
 .vlab {
   margin-top: 6px;
-  min-height: 38px;
-  font-size: 15px;
+  min-height: calc(38px * var(--bs));
+  font-size: calc(15px * var(--fs));
 }
 .mwrap + .mwrap,
 .mwrap {
@@ -878,12 +882,12 @@ header.band {
   background: var(--card);
   border-radius: 6px;
   padding: 8px 12px;
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
   margin: 0 0 14px;
 }
 /* (i) help buttons: a 44px tap target around a small round "i"; the text opens inline below */
 button.info {
-  min-height: 44px;
+  min-height: calc(44px * var(--bs));
   min-width: 44px;
   margin: -12px -8px;
   padding: 0;
@@ -953,7 +957,7 @@ button.info[aria-expanded="true"] {
 .tedit select {
   width: 100%;
   max-width: none;
-  font-size: 16px;
+  font-size: calc(16px * var(--fs));
   min-width: 0;
 }
 .tedit td {
@@ -961,7 +965,7 @@ button.info[aria-expanded="true"] {
 }
 .tedit h4 {
   margin: 10px 0 6px;
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
 }
 .tetot {
   margin: 8px 0;
@@ -979,17 +983,17 @@ button.info[aria-expanded="true"] {
    inputs stay at 16px so iPhones don't zoom in when a field is tapped */
 @media (max-width: 600px) {
   body {
-    font-size: 14px;
+    font-size: calc(14px * var(--fs));
   }
   .band {
     padding: 14px 14px;
   }
   h2 {
-    font-size: 18px;
+    font-size: calc(18px * var(--fs));
     margin-bottom: 8px;
   }
   h3 {
-    font-size: 14px;
+    font-size: calc(14px * var(--fs));
   }
   .card {
     padding: 14px;
@@ -999,7 +1003,7 @@ button.info[aria-expanded="true"] {
   .msg,
   .rate,
   .links {
-    font-size: 13px;
+    font-size: calc(13px * var(--fs));
   }
   header.band {
     padding-top: 16px;
@@ -1012,14 +1016,14 @@ button.info[aria-expanded="true"] {
     gap: 10px;
   }
   .brand h1 {
-    font-size: 30px;
+    font-size: calc(30px * var(--fs));
   }
   .tagline {
-    font-size: 14px;
+    font-size: calc(14px * var(--fs));
     margin-top: 2px;
   }
   .storechips {
-    font-size: 12.5px;
+    font-size: calc(12.5px * var(--fs));
     gap: 4px 12px;
     margin-top: 10px;
   }
@@ -1027,7 +1031,7 @@ button.info[aria-expanded="true"] {
     margin-top: 12px;
   }
   .rcpt .ln {
-    font-size: 13px;
+    font-size: calc(13px * var(--fs));
   }
 }
 
@@ -1040,9 +1044,9 @@ button.info[aria-expanded="true"] {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 48px;
+  min-height: calc(48px * var(--bs));
   padding: 10px 16px;
-  font-size: 17px;
+  font-size: calc(17px * var(--fs));
   font-weight: 800;
   font-stretch: 110%;
   list-style: none;
@@ -1059,7 +1063,7 @@ button.info[aria-expanded="true"] {
   border-radius: 50%;
   background: var(--ink);
   color: var(--bg);
-  font-size: 18px;
+  font-size: calc(18px * var(--fs));
   line-height: 1;
 }
 .addcard[open] > summary::before {
@@ -1086,14 +1090,14 @@ button.info[aria-expanded="true"] {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 36px;
-  padding: 4px 12px 4px 10px;
+  min-height: calc(36px * var(--bs));
+  padding: calc(4px * var(--bs)) calc(12px * var(--bs)) calc(4px * var(--bs)) calc(10px * var(--bs));
   border: 1.5px solid var(--line);
   border-radius: 999px;
   background: var(--bg);
   color: var(--ink);
   font: inherit;
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
   font-weight: 600;
 }
 .spb::before {
@@ -1104,7 +1108,7 @@ button.info[aria-expanded="true"] {
   background: var(--sc);
 }
 .spb .spr {
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   color: var(--ok);
 }
 .spb .spr:empty {
@@ -1139,7 +1143,7 @@ button.info[aria-expanded="true"] {
 }
 .sbox .sbn {
   margin: 0 0 6px;
-  font-size: 17px;
+  font-size: calc(17px * var(--fs));
   color: var(--sc);
 }
 .fsum {
@@ -1161,7 +1165,7 @@ button.info[aria-expanded="true"] {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  min-height: 44px;
+  min-height: calc(44px * var(--bs));
   padding: 6px 10px;
   border-radius: 7px;
   cursor: pointer;
@@ -1193,19 +1197,19 @@ button.info[aria-expanded="true"] {
   align-items: center;
   justify-content: center;
   gap: 0;
-  min-height: 40px;
-  padding: 3px 4px;
+  min-height: calc(40px * var(--bs));
+  padding: calc(3px * var(--bs)) calc(4px * var(--bs));
   border: 1px solid var(--line);
   border-radius: 7px;
   background: var(--bg);
   font-weight: 500;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--fs));
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
   color: var(--ink);
 }
 .pb strong {
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
 }
 .pb span {
   color: var(--mut);
@@ -1246,9 +1250,9 @@ button.info[aria-expanded="true"] {
   margin: 4px 0 0;
 }
 .lpnote .linkb {
-  min-height: 36px;
+  min-height: calc(36px * var(--bs));
   margin: 0;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--fs));
 }
 .lplegend {
   margin: 8px 0 0;
@@ -1320,7 +1324,7 @@ button.info[aria-expanded="true"] {
   align-items: center;
   gap: 2px 7px;
   width: 100%;
-  min-height: 56px;
+  min-height: calc(56px * var(--bs));
   padding: 9px 14px 12px;
   border: 0;
   border-radius: 0;
@@ -1333,14 +1337,14 @@ button.info[aria-expanded="true"] {
   background: rgba(127, 127, 127, 0.14);
 }
 .pbar .pbl {
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--fs));
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   opacity: 0.75;
 }
 .pbt {
-  font-size: 22px;
+  font-size: calc(22px * var(--fs));
   font-weight: 800;
   font-stretch: 115%;
   font-variant-numeric: tabular-nums;
@@ -1358,7 +1362,7 @@ button.info[aria-expanded="true"] {
   }
 }
 .pbar .pbs {
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
   opacity: 0.9;
 }
 .pbdots {
@@ -1399,7 +1403,7 @@ button.info[aria-expanded="true"] {
 }
 .pbar .pbn {
   flex: 1 1 100%;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   font-weight: 600;
   opacity: 0.8;
 }
@@ -1419,7 +1423,7 @@ button.info[aria-expanded="true"] {
 /* with manual picks, "N manual" and Reset share the second line with "+$X vs best", so the bar stays two lines tall */
 .pbar.man .pbn {
   padding-inline-end: 184px;
-  min-height: 44px;
+  min-height: calc(44px * var(--bs));
   display: flex;
   align-items: center;
 }
@@ -1431,7 +1435,7 @@ button.info[aria-expanded="true"] {
   pointer-events: none; /* a tap on "N manual" opens the plan like the rest of the bar; only Reset is its own button */
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   font-weight: 700;
 }
 .pbman span {
@@ -1445,18 +1449,18 @@ button.info[aria-expanded="true"] {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 40px;
+  min-height: calc(40px * var(--bs));
   min-width: 64px;
-  padding: 4px 14px;
+  padding: calc(4px * var(--bs)) calc(14px * var(--bs));
   color: var(--bg);
   border: 1.5px solid currentColor;
   border-radius: 99px;
   background: none;
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
 }
 .pbar #pbReset::before {
   content: "↺";
-  font-size: 16px;
+  font-size: calc(16px * var(--fs));
   line-height: 1;
 }
 /* Trip settings button: bottom right of the plan bar, on the line under the total; its drop-down opens under the bar */
@@ -1472,25 +1476,25 @@ button.info[aria-expanded="true"] {
     right: 14px;
     bottom: 12px;
     height: 32px;
-    min-height: 32px;
+    min-height: calc(32px * var(--bs));
     min-width: 0;
     padding: 0 12px;
     border: 1.5px solid currentColor;
     border-radius: 99px;
     background: none;
     color: var(--bg);
-    font-size: 13px;
+    font-size: calc(13px * var(--fs));
     font-weight: 700;
     white-space: nowrap;
   }
   #pbTrip::before {
     content: "⚙";
-    font-size: 15px;
+    font-size: calc(15px * var(--fs));
     line-height: 1;
   }
   #pbTrip::after {
     content: "▾";
-    font-size: 11px;
+    font-size: calc(11px * var(--fs));
     transition: transform 0.15s;
   }
   .pbar.tripon #pbTrip {
@@ -1502,7 +1506,7 @@ button.info[aria-expanded="true"] {
   }
   /* the second line always exists, with room on the right for the button */
   .pbar .pbn {
-    min-height: 34px;
+    min-height: calc(34px * var(--bs));
     display: flex;
     align-items: center;
     padding-inline-end: 150px;
@@ -1586,10 +1590,10 @@ body.noscroll {
 }
 .shtop h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: calc(18px * var(--fs));
 }
 .shtop .x {
-  min-height: 44px;
+  min-height: calc(44px * var(--bs));
   min-width: 44px;
 }
 .shhead {
@@ -1601,7 +1605,7 @@ body.noscroll {
 }
 .shhead .pbn {
   flex: 1 1 100%;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   color: var(--mut);
   font-weight: 600;
 }
@@ -1627,14 +1631,14 @@ body.noscroll {
   gap: 2px 8px;
   padding: 5px 0;
   border-top: 1px dashed var(--line);
-  font-size: 15px;
+  font-size: calc(15px * var(--fs));
 }
 .shstore li > span:first-child {
   flex: 1 1 auto;
 }
 .mtag {
   flex: 0 0 auto;
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--fs));
   font-weight: 700;
   padding: 1px 7px;
   border-radius: 6px;
@@ -1726,7 +1730,7 @@ body.noscroll {
 .stq {
   margin-top: 6px;
   width: 100%;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
 }
 .stadd {
   margin-top: 10px;
@@ -1789,12 +1793,12 @@ details.partial summary {
 }
 .hst h4 {
   margin: 0 0 4px;
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
 }
 .hst ul {
   margin: 0 0 6px;
   padding-inline-start: 18px;
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
 }
 .hst .dot,
 #ptable .hst .dot {
@@ -1843,7 +1847,7 @@ details.partial summary {
 }
 #thanks h2 {
   margin: 6px 0 4px;
-  font-size: 22px;
+  font-size: calc(22px * var(--fs));
 }
 #thanks .th-lead {
   line-height: 1.35;
@@ -1858,7 +1862,7 @@ details.partial summary {
   width: 100%;
 }
 .th-icon {
-  font-size: 64px;
+  font-size: calc(64px * var(--fs));
   line-height: 1;
 }
 .th-burst {
@@ -1870,7 +1874,7 @@ details.partial summary {
   position: absolute;
   left: 50%;
   top: 70px;
-  font-size: 22px;
+  font-size: calc(22px * var(--fs));
   opacity: 0;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -1933,7 +1937,7 @@ details.partial summary {
   padding: 8px 12px;
   background: var(--card);
   border-radius: 6px;
-  font-size: 14px;
+  font-size: calc(14px * var(--fs));
   margin: 10px 0;
 }
 #commAsk p {
@@ -2000,13 +2004,13 @@ details.partial summary {
 .tick .upd {
   grid-column: 3;
   justify-self: end;
-  min-height: 32px;
-  padding: 2px 10px;
+  min-height: calc(32px * var(--bs));
+  padding: calc(2px * var(--bs)) calc(10px * var(--bs));
   border: 1px solid var(--line);
   border-radius: 99px;
   background: transparent;
   color: var(--mut);
-  font-size: 13px;
+  font-size: calc(13px * var(--fs));
   font-weight: 600;
   white-space: nowrap;
 }
@@ -2025,7 +2029,7 @@ details.partial summary {
 }
 .ped .regrow .pre {
   flex: 0 0 auto;
-  font-size: 15px;
+  font-size: calc(15px * var(--fs));
   color: var(--mut);
 }
 .ped .regrow + .row {
@@ -2075,17 +2079,17 @@ button.danger {
     border: 0;
     background: none;
     font: inherit;
-    font-size: 15px;
+    font-size: calc(15px * var(--fs));
     color: var(--ink);
     text-align: start;
-    min-height: 44px;
+    min-height: calc(44px * var(--bs));
   }
   #ptable .rowtog .rtn {
     font-weight: 700;
   }
   #ptable .rowtog .psum {
     display: inline;
-    font-size: 13px;
+    font-size: calc(13px * var(--fs));
     color: var(--mut);
     white-space: nowrap;
   }
@@ -2094,7 +2098,7 @@ button.danger {
   }
   #ptable .rowtog::after {
     content: "›";
-    font-size: 18px;
+    font-size: calc(18px * var(--fs));
     color: var(--mut);
     transition: transform 0.15s;
   }
@@ -2127,7 +2131,7 @@ button.danger {
   line-height: 1.1;
 }
 .tick .tp .tpc {
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--fs));
   font-weight: 500;
   color: var(--mut);
   text-decoration: none;
@@ -2144,4 +2148,75 @@ button.danger {
 }
 .tick.done .tp .tpc {
   display: none;
+}
+
+/* ---------- App settings tab: text size, button size, colours ---------- */
+.setapp {
+  max-width: 640px;
+}
+.seg {
+  border: 0;
+  padding: 0;
+  margin: 18px 0 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.seg legend {
+  font-weight: 700;
+  font-size: calc(15px * var(--fs));
+  margin-bottom: 8px;
+  padding: 0;
+}
+.seg label {
+  margin: 0;
+  font-weight: 600;
+  font-size: calc(15px * var(--fs));
+}
+.seg input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  min-height: 0;
+  pointer-events: none;
+}
+.seg span {
+  display: inline-flex;
+  align-items: center;
+  min-height: calc(44px * var(--bs));
+  padding: calc(6px * var(--bs)) calc(16px * var(--bs));
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  cursor: pointer;
+  line-height: 1.1;
+}
+.seg input:checked + span {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+}
+.seg input:focus-visible + span {
+  outline: 3px solid var(--acc);
+  outline-offset: 2px;
+}
+.setprev {
+  margin-top: 20px;
+  padding: 14px;
+  border: 1.5px dashed var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+}
+.setprev .row > * {
+  flex: 0 0 auto;
+}
+/* on phones the four price buttons share one row: past Large text they stay at Large so "✓ $3.19" fits on one line */
+@media (max-width: 600px) {
+  .pb {
+    font-size: calc(11.5px * min(var(--fs), 1.15));
+  }
+  .pb strong {
+    font-size: calc(13px * min(var(--fs), 1.15));
+    white-space: nowrap;
+  }
 }
