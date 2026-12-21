@@ -2219,4 +2219,36 @@ button.danger {
     font-size: calc(13px * min(var(--fs), 1.15));
     white-space: nowrap;
   }
+/* "Also sold as" chips under the Product box: shows the bag sizes and varieties the Unit list holds */
+.packs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.pk {
+  min-height: calc(34px * var(--bs));
+  padding: calc(4px * var(--bs)) calc(12px * var(--bs));
+  border: 1.5px dashed var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: calc(13.5px * var(--fs));
+  font-weight: 600;
+}
+.pk .mut {
+  font-weight: 400;
+}
+.pk.on {
+  border-style: solid;
+  border-color: var(--ok);
+  background: var(--ok);
+  color: #fff;
+}
+.pk.on .mut {
+  color: #fff;
 }
