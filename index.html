@@ -25,7 +25,7 @@
         if (d.theme === "light" || d.theme === "dark") r.dataset.theme = d.theme;
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="css/app.css?v=8fe29952f5" />
+    <link rel="stylesheet" href="css/app.css?v=8a2fe1f203" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -435,6 +435,7 @@
             <h2>Help</h2>
             <p class="sm mut">Short how-tos that point at the real screen. Tap one to start.</p>
             <ul class="helplist" id="helpList"></ul>
+            <p class="fbhelp hide" id="fbHelp"><button type="button" class="pri" id="fbHelpBtn">💡 Send feedback</button> <span class="sm mut">Idea, problem or comment</span></p>
           </div>
           <div class="card setapp">
             <h2>App settings</h2>
@@ -532,6 +533,6 @@
       <form method="dialog"><button class="pri" id="thanksOk">You're welcome</button></form>
     </dialog>
     <script src="js/optimizer.js?v=5469c3fc31"></script>
-    <script src="js/app.js?v=3a577d0ab8"></script>
+    <script src="js/app.js?v=74c72e52d3"></script>
   </body>
 </html>

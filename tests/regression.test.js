@@ -1753,6 +1753,14 @@ test('[tour] Settings > Help replays the tour and points at the real screen', ()
   await page.waitForFunction(() => document.querySelector('#tourBody .tstep')?.textContent === 'Step 1 of 7', null, { timeout: 3000 });
 }));
 
+// sets the stored visit count, last seen `mins` ago, and opens the app again
+async function visits(page, n, mins) {
+  const app = page.url().split('#')[0];
+  await page.goto(new URL('data/tour-practice.json', app).href); // leaving the app stores the time, so set it from elsewhere
+  await page.evaluate(([n, at]) => localStorage.setItem('grocial-visits', JSON.stringify({ n, at })), [n, Date.now() - mins * 60000]);
+  await page.goto(app);
+  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
+}
 // Feedback form: opened from the bottom of every tab, sent to the Apps Script in tools/feedback
 const FB = 'https://script.example/exec';
 test('[feedback] the link on every tab opens the form; a note with a screenshot is sent, and a failed send keeps it', async () => {
@@ -1763,6 +1771,7 @@ test('[feedback] the link on every tab opens the form; a note with a screenshot 
     let answer = { ok: false, error: 'not-saved' };
     await o.ctx.route(FB, r => { got.push({ method: r.request().method(), type: r.request().headers()['content-type'], ...JSON.parse(r.request().postData()) }); r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(answer) }); });
     const said = s => page.waitForFunction(s => document.querySelector('#fbMsg').textContent.includes(s), s);
+    await visits(page, 5, 0); // a visit that shows the link
     for (const v of ['shop', 'prices', 'budget', 'settings', 'plan']) {
       await page.click('#t-' + v);
       ok(await page.isVisible('#fbLink'), 'link on ' + v);
@@ -1807,9 +1816,40 @@ test('[feedback] the link on every tab opens the form; a note with a screenshot 
     eq(o.errors, [], 'page errors');
   } finally { await o.ctx.close(); }
 });
+test('[feedback] the link shows on every 5th visit only; Send feedback in Settings is always there', () => withPage({ products: [] }, async page => {
+  const count = () => page.evaluate(() => JSON.parse(localStorage.getItem('grocial-visits')).n);
+  eq([await count(), await page.isVisible('#fbLink')], [1, false], 'first visit');
+  const got = [];
+  for (let n = 1; n < 11; n++) { await visits(page, n, 31); got.push([await count(), await page.isVisible('#fbLink')]); }
+  eq(got.filter(g => g[1]).map(g => g[0]), [5, 10], 'shown on');
+  eq(got.map(g => g[0]), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11], 'each return is one visit');
+  await visits(page, 4, 29);
+  eq([await count(), await page.isVisible('#fbLink')], [4, false], 'back within 30 minutes: the same visit');
+  // leaving after a 40-minute visit isn't a new one
+  await page.evaluate(() => {
+    localStorage.setItem('grocial-visits', JSON.stringify({ n: 4, at: Date.now() - 2400000 }));
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    delete document.hidden;
+  });
+  eq([await count(), await page.isVisible('#fbLink')], [4, false], 'leaving');
+  // left open on a phone, then brought back an hour later without a reload
+  await page.evaluate(() => { localStorage.setItem('grocial-visits', JSON.stringify({ n: 4, at: Date.now() - 3600000 })); document.dispatchEvent(new Event('visibilitychange')); });
+  eq([await count(), await page.isVisible('#fbLink')], [5, true], 'coming back is a new visit');
+  await page.evaluate(() => localStorage.setItem('grocial-visits', 'oops'));
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
+  ok(await page.isHidden('#fbFoot'), 'a broken count hides the link and nothing else');
+  await page.click('#t-settings');
+  await page.click('#fbHelpBtn');
+  ok(await page.isVisible('#fbText'), 'Settings opens the form');
+}, { feedback: FB, viewport: { width: 375, height: 800 } }));
 test('[feedback] no address, no link', async () => {
   for (const feedback of ['', 'javascript:alert(1)'])
-    await withPage({ products: [] }, async page => ok(await page.isHidden('#fbFoot'), 'hidden for "' + feedback + '"'), { feedback });
+    await withPage({ products: [] }, async page => {
+      await visits(page, 5, 0);
+      ok(await page.isHidden('#fbFoot') && await page.locator('#fbHelp').evaluate(e => e.classList.contains('hide')), 'hidden for "' + feedback + '"');
+    }, { feedback });
 });
 
 run();

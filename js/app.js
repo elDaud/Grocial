@@ -5003,17 +5003,43 @@
   });
 
   // ---------- feedback ----------
-  // The link at the bottom of every tab opens a form that sends { kind, text, name, images } to FEEDBACK_URL, and
-  // nothing else. Closing it keeps what was typed until the page is reloaded.
-  const FB_SHOTS = 3;
+  // A form that sends { kind, text, name, images } to FEEDBACK_URL, and nothing else. Closing it keeps what was typed
+  // until the page is reloaded. "Send feedback" in Settings > Help always opens it; the link at the bottom of every
+  // tab does too, but shows only on every 5th visit. Visits are counted on this device: { n, at (last seen) }.
+  const FB_SHOTS = 3,
+    FB_EVERY = 5,
+    VISITS = "grocial-visits",
+    VISIT_GAP = 30 * 60000; // coming back sooner than this is the same visit
   let fbShots = []; // added screenshots as JPEG data URLs
-  if (/^https:\/\//.test(FEEDBACK_URL) && $("#feedback").showModal) $("#fbFoot").classList.remove("hide");
+  // starts a new visit if the last one ended long enough ago; returns the visit number (0 if it can't be kept)
+  function countVisit() {
+    try {
+      const v = JSON.parse(localStorage.getItem(VISITS) || "{}") || {},
+        away = Date.now() - (+v.at || 0),
+        back = !document.hidden && (away < 0 || away > VISIT_GAP), // leaving after a long visit isn't a new one
+        n = Math.max(0, Math.floor(+v.n) || 0) + (back ? 1 : 0);
+      localStorage.setItem(VISITS, JSON.stringify({ n, at: Date.now() }));
+      return n;
+    } catch (e) {
+      return 0;
+    }
+  }
+  function fbVisit() {
+    const n = countVisit();
+    $("#fbFoot").classList.toggle("hide", !n || n % FB_EVERY !== 0);
+  }
+  if (/^https:\/\//.test(FEEDBACK_URL) && $("#feedback").showModal) {
+    $("#fbHelp").classList.remove("hide");
+    fbVisit();
+    // a phone can keep the app open for days: leaving notes the time, and coming back later is a new visit
+    document.addEventListener("visibilitychange", fbVisit);
+  }
   const fbSay = (t) => ($("#fbMsg").textContent = t);
   function fbDone(done) {
     $("#fbForm").classList.toggle("hide", done);
     $("#fbDone").classList.toggle("hide", !done);
   }
-  $("#fbLink").onclick = () => {
+  $("#fbLink").onclick = $("#fbHelpBtn").onclick = () => {
     fbDone(false);
     $("#feedback").showModal();
   };

@@ -2585,6 +2585,12 @@ button.tadd {
   margin-bottom: 18px;
 }
 /* feedback: the link at the bottom of every tab and the form it opens */
+.fbhelp {
+  margin: 14px 0 0;
+}
+.fbhelp .sm {
+  margin-left: 6px;
+}
 .fbfoot {
   margin: 0;
   padding: 4px 16px 24px;
