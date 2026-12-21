@@ -14,7 +14,7 @@ People sending feedback don't sign in.
    - **Who has access:** Anyone
 4. Press **Deploy**, then **Authorize access**, and pick your account. Google warns that it hasn't verified the app,
    because it's your own script: press **Advanced → Go to Grocial feedback**, then **Allow**.
-5. Copy the **Web app URL** (it ends in `/exec`) and set it as `FEEDBACK_URL` in `js/app.js`. **Send feedback** in
+5. Copy the **Web app URL** (it ends in `/exec`) and set it as `FEEDBACK_URL` in `js/app.js`. **Tell Grocial** in
    Settings appears once it's set. Opening the URL in a browser should say "Grocial feedback is running."
 
 The folder and spreadsheet appear in your Drive when the first note arrives.

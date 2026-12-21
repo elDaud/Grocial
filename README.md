@@ -65,7 +65,7 @@ One row per store price:
 
 ## Feedback from users
 
-**Send feedback** on the Settings tab opens a form for ideas, problems and comments, with up to 3 screenshots and an optional name. Notes go to a Google Apps Script that saves them privately in its owner's Google Drive; nobody signs in to send one ([setup](tools/feedback/README.md)). The script's address is `FEEDBACK_URL` near the top of `js/app.js`; leave it empty to turn feedback off.
+**Tell Grocial** on the Settings tab opens a form for ideas, problems and comments, with up to 3 screenshots and an optional name. Notes go to a Google Apps Script that saves them privately in its owner's Google Drive; nobody signs in to send one ([setup](tools/feedback/README.md)). The script's address is `FEEDBACK_URL` near the top of `js/app.js`; leave it empty to turn feedback off.
 
 On every 5th visit, a link at the bottom of every tab (**Let's build this together!**) opens the same form. Visits are counted on the device only, and coming back within 30 minutes is the same visit. To change how often, edit `FB_EVERY` in `js/app.js`.
 
