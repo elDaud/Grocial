@@ -65,7 +65,7 @@ One row per store price:
 
 ## Feedback from users
 
-The link at the bottom of every tab, **Let's build this together!**, opens a Google Form for ideas, problems and comments. Answers and screenshots go to the form owner's Google Drive, not to this repo. The form's address is `FEEDBACK_FORM` near the top of `js/app.js`; leave it empty to hide the link.
+The link at the bottom of every tab, **Let's build this together!**, opens a form for ideas, problems and comments, with up to 3 screenshots and an optional name. Notes go to a Google Apps Script that saves them privately in its owner's Google Drive; nobody signs in to send one ([setup](tools/feedback/README.md)). The script's address is `FEEDBACK_URL` near the top of `js/app.js`; leave it empty to hide the link.
 
 ## Run it locally
 
@@ -85,6 +85,7 @@ You need Node and Playwright with Chromium.
 node tests/optimizer.test.js            # store-choice rules (planStores), under a second
 node tests/regression.test.js           # full regression suite in a browser, about 2 minutes
 node tests/regression.test.js "[bags]"  # one area
+node tests/feedback-script.test.js      # the feedback script, under a second
 ```
 
 Areas: `[math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui] [bar] [stores] [feedback]`. Each case checks exact numbers or state. Add one case for each bug you fix.
@@ -101,6 +102,7 @@ js/optimizer.js            planStores: picks the stores; shared by the app and t
 data/starter-prices.json   starter prices for first-time users
 data/tour-practice.json    the first-time tour's practice list: fixed prices and trip settings, never saved
 tools/price-editor.html    editor for the starter prices file
+tools/feedback/            Google Apps Script that saves feedback in Google Drive
 tools/stamp.js             cache-busting hashes for index.html
 tests/                     optimizer unit tests, Playwright regression suite and helpers
 icons/, manifest.webmanifest   logo, favicons and Home Screen icons

@@ -48,7 +48,7 @@ async function open(data = {}, opts = {}) {
   if (opts.inbox) await page.addInitScript(u => { window.GROCIAL_INBOX = { url: u, to: 'MD' }; }, opts.inbox);
   // opts.communityOff turns the COMMUNITY switch in js/app.js off, as if it were set to false
   if (opts.communityOff) await page.addInitScript(() => { window.GROCIAL_COMMUNITY = false; });
-  // opts.feedback sets the feedback form's address ('' = none)
+  // opts.feedback sets where the feedback form sends ('' = no form)
   if (opts.feedback !== undefined) await page.addInitScript(u => { window.GROCIAL_FEEDBACK = u; }, opts.feedback);
   // the first-time tour shows on a fresh browser; tests that aren't about it start with it already seen.
   // opts.tour: leave it unseen, so a first visit shows it

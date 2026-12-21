@@ -179,6 +179,7 @@ label {
 }
 input,
 select,
+textarea,
 button {
   font: inherit;
   /* never under 16px: iPhones zoom into smaller fields */
@@ -186,7 +187,8 @@ button {
   color: inherit;
 }
 input,
-select {
+select,
+textarea {
   width: 100%;
   min-height: calc(44px * var(--bs));
   padding: 8px 10px;
@@ -196,6 +198,7 @@ select {
 }
 input:focus-visible,
 select:focus-visible,
+textarea:focus-visible,
 button:focus-visible,
 a:focus-visible {
   outline: 3px solid var(--acc);
@@ -2581,17 +2584,92 @@ button.tadd {
 .helpcard {
   margin-bottom: 18px;
 }
-/* the feedback link at the bottom of every tab */
+/* feedback: the link at the bottom of every tab and the form it opens */
 .fbfoot {
   margin: 0;
   padding: 4px 16px 24px;
   text-align: center;
 }
-.fbfoot a {
-  display: inline-flex;
-  align-items: center;
+.fbfoot button {
   min-height: calc(44px * var(--bs));
-  color: inherit;
+  font-size: calc(12.5px * var(--fs));
+  font-weight: 400;
+}
+#feedback {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 22px 20px;
+  width: min(520px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+}
+#feedback::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+#feedback h2 {
+  margin: 0 0 4px;
+}
+/* room for the ✕ */
+#fbForm h2,
+#fbForm h2 + p {
+  padding-right: 54px;
+}
+#fbClose {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  min-height: 44px;
+  min-width: 44px;
+}
+#fbForm > label {
+  margin-top: 16px;
+}
+#fbForm textarea {
+  display: block;
+  resize: vertical;
+}
+#fbForm .fbshots {
+  margin: 12px 0 0;
+}
+#fbForm input + .sm {
+  margin-top: 8px;
+}
+#fbSend,
+#fbOk {
+  width: 100%;
+}
+.fbthumbs {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  gap: 10px;
+}
+.fbthumbs:empty {
+  display: none;
+}
+.fbthumbs li {
+  position: relative;
+}
+.fbthumbs img {
+  display: block;
+  width: 88px;
+  height: 88px;
+  object-fit: cover;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.fbthumbs .x {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+}
+.fbdone {
+  text-align: center;
+  outline: none;
 }
 .helplist {
   list-style: none;

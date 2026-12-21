@@ -1753,22 +1753,61 @@ test('[tour] Settings > Help replays the tour and points at the real screen', ()
   await page.waitForFunction(() => document.querySelector('#tourBody .tstep')?.textContent === 'Step 1 of 7', null, { timeout: 3000 });
 }));
 
-test('[feedback] the link at the bottom of every tab opens the form in a new tab; no form address, no link', async () => {
-  const form = 'https://docs.google.com/forms/d/e/abc/viewform';
-  const o = await open({ products: FOODS }, { feedback: form, viewport: { width: 375, height: 800 } });
+// Feedback form: opened from the bottom of every tab, sent to the Apps Script in tools/feedback
+const FB = 'https://script.example/exec';
+test('[feedback] the link on every tab opens the form; a note with a screenshot is sent, and a failed send keeps it', async () => {
+  const o = await open({ products: FOODS, settings: { ...NEUTRAL, shareName: 'Sara', area: '14226' } }, { feedback: FB, viewport: { width: 375, height: 800 } });
   try {
     const { page } = o;
-    await o.ctx.route(form, r => r.fulfill({ status: 200, contentType: 'text/html', body: 'form' }));
-    for (const v of ['plan', 'shop', 'prices', 'budget', 'settings']) {
+    const got = [];
+    let answer = { ok: false, error: 'not-saved' };
+    await o.ctx.route(FB, r => { got.push({ method: r.request().method(), type: r.request().headers()['content-type'], ...JSON.parse(r.request().postData()) }); r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(answer) }); });
+    const said = s => page.waitForFunction(s => document.querySelector('#fbMsg').textContent.includes(s), s);
+    for (const v of ['shop', 'prices', 'budget', 'settings', 'plan']) {
       await page.click('#t-' + v);
-      ok(await page.isVisible('#fbLink'), 'shown on ' + v);
+      ok(await page.isVisible('#fbLink'), 'link on ' + v);
     }
-    eq(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'fits a phone');
-    const [tab] = await Promise.all([o.ctx.waitForEvent('page'), page.click('#fbLink')]);
-    await tab.waitForURL(form);
-    eq(await page.evaluate(() => location.pathname), '/index.html', 'the app stays open');
+    await page.click('#fbLink');
+    eq(await page.inputValue('#fbName'), '', 'the sharing name is not filled in for you');
+    await page.fill('#fbText', '  a ');
+    await page.click('#fbSend');
+    await said('Write a few words');
+    eq(got.length, 0, 'an empty note is not sent');
+    // a 3000x1500 picture is shrunk; a file that isn't an image is refused; the 4th picture is refused
+    const png = Buffer.from(await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 3000; c.height = 1500; c.getContext('2d').fillRect(0, 0, 9, 9); return c.toDataURL('image/png').split(',')[1]; }), 'base64');
+    const pic = n => ({ name: n + '.png', mimeType: 'image/png', buffer: png });
+    await page.setInputFiles('#fbFiles', { name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('not an image') });
+    await said("couldn't be opened");
+    await page.setInputFiles('#fbFiles', [pic(1), pic(2), pic(3), pic(4)]);
+    await said('up to 3');
+    eq(await page.locator('#fbThumbs img').count(), 3);
+    ok(await page.isDisabled('#fbPick'), 'no more than 3');
+    await page.click('#fbThumbs [data-shot="0"]');
+    await page.click('#fbThumbs [data-shot="0"]');
+    await page.click('#fbKind label:nth-of-type(2)');
+    await page.fill('#fbText', 'The total looks wrong');
+    await page.fill('#fbName', 'Amina');
+    eq(await page.evaluate(() => { const d = document.querySelector('#feedback'); return d.scrollWidth <= d.clientWidth && d.getBoundingClientRect().right <= innerWidth; }), true, 'fits a phone');
+    await page.click('#fbSend');
+    await said('still here');
+    await page.click('#fbClose');
+    await page.click('#fbLink');
+    eq([await page.inputValue('#fbText'), await page.locator('#fbThumbs img').count()], ['The total looks wrong', 1], 'kept after a failure and after closing');
+    answer = { ok: true };
+    await page.click('#fbSend');
+    await page.waitForSelector('#fbDone', { state: 'visible' });
+    eq(await text(page, '#fbThanks'), 'Thank you, Amina!');
+    const { images, ...rest } = got[1];
+    eq(rest, { method: 'POST', type: 'text/plain;charset=UTF-8', kind: 'problem', text: 'The total looks wrong', name: 'Amina' }, 'only these are sent, with no preflight');
+    eq(await page.evaluate(async b => { const i = new Image(); i.src = 'data:image/jpeg;base64,' + b; await i.decode(); return [b.slice(0, 4), i.naturalWidth, i.naturalHeight]; }, images[0]), ['/9j/', 1600, 800], 'a smaller JPEG');
+    await page.click('#fbOk');
+    ok(await page.isHidden('#feedback'), 'closed');
+    await page.click('#fbLink');
+    eq([await page.inputValue('#fbText'), await page.locator('#fbThumbs img').count(), await page.isVisible('#fbForm')], ['', 0, true], 'empty for the next note');
     eq(o.errors, [], 'page errors');
   } finally { await o.ctx.close(); }
+});
+test('[feedback] no address, no link', async () => {
   for (const feedback of ['', 'javascript:alert(1)'])
     await withPage({ products: [] }, async page => ok(await page.isHidden('#fbFoot'), 'hidden for "' + feedback + '"'), { feedback });
 });
