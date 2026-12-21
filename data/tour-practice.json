@@ -1,0 +1,14 @@
+{
+  "about": "Practice list for the first-time tour (js/app.js, 'first-time tour'). Kept fixed so the lesson is the same for everyone: with these prices and settings the best plan is Walmart only while an extra store must save at least $5, and Walmart plus Wegmans once that is $4.80 or less. Prices are shared prices from Dec 2026; Wegmans oil is a practice sale price (20% off $9.49). Nothing here is saved to anyone's price list. tests/regression.test.js checks the switch point, so update it if you change a number.",
+  "stores": ["walmart", "wegmans"],
+  "settings": { "minBasket": 10, "trip": 2, "minSave": 5, "maxStores": 3 },
+  "items": [
+    { "name": "Vegetable oil", "qty": 2, "unit": "gal", "prices": { "walmart": 8.78, "wegmans": 7.59 }, "sale": "wegmans" },
+    { "name": "Garlic", "qty": 2, "unit": "lb", "prices": { "walmart": 2.11, "wegmans": 4.49 } },
+    { "name": "Ginger", "qty": 2, "unit": "lb", "prices": { "walmart": 3.97, "wegmans": 3.99 } }
+  ],
+  "hints": {
+    "one": "Oil is on sale at Wegmans, but garlic is much cheaper at Walmart. With your current setting a second stop isn't worth it, so your best plan is one stop at {main}.",
+    "two": "The second stop saves {save}, which clears your bar, so the plan buys the sale oil at Wegmans and the rest at Walmart."
+  }
+}

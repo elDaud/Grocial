@@ -46,6 +46,8 @@ Prices are entered by hand. The app does not scrape Walmart or Wegmans: their si
 
 ### Starter prices
 
+**First-time tour.** A browser with no saved data gets a short tour: two cards, then a practice list from `data/tour-practice.json` where the savings slider switches the best plan between one and two stores. The practice list isn't saved; only a store or ZIP added on the stores card is. It shows once per device (Skip or Done), a friend's share link skips it, and **Settings > Help** replays it. If you change a practice price, update the `[tour]` test that checks the switch point.
+
 `data/starter-prices.json` holds hand-typed prices for first-time users. It is loaded once, when a browser has no saved data yet, and again only when you press **Reset to starter prices** (twice) at the bottom of the Price list tab; that button only shows when the file has items. Reset overwrites the starter products and keeps products you added. The `items` list is empty today; the `example` rows show the format and are never loaded. **Start over** (also twice) erases everything saved on this device.
 
 One row per store price:
@@ -93,6 +95,7 @@ css/app.css                styles
 js/app.js                  app logic (sections listed at the top of the file)
 js/optimizer.js            planStores: picks the stores; shared by the app and the tests
 data/starter-prices.json   starter prices for first-time users
+data/tour-practice.json    the first-time tour's practice list: fixed prices and trip settings, never saved
 tools/price-editor.html    editor for the starter prices file
 tools/stamp.js             cache-busting hashes for index.html
 tests/                     optimizer unit tests, Playwright regression suite and helpers

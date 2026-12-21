@@ -25,7 +25,7 @@
         if (d.theme === "light" || d.theme === "dark") r.dataset.theme = d.theme;
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="css/app.css?v=eb2c69b414" />
+    <link rel="stylesheet" href="css/app.css?v=e9059d9339" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -51,6 +51,7 @@
             </div>
           </div>
           <div class="status" id="status"></div>
+          <a href="#help" class="helplink" id="helpLink" aria-label="Help and how-tos">?</a>
         </div>
         <ul class="storechips" id="chips" aria-label="Stores compared">
           <li style="--sc: #2a64c5">Walmart</li>
@@ -430,6 +431,11 @@
 
       <section id="v-settings" class="band hide">
         <div class="wrap">
+          <div class="card helpcard" id="help">
+            <h2>Help</h2>
+            <p class="sm mut">Short how-tos that point at the real screen. Tap one to start.</p>
+            <ul class="helplist" id="helpList"></ul>
+          </div>
           <div class="card setapp">
             <h2>App settings</h2>
             <p class="sm mut">Make Grocial easier to read and tap. Changes show right away and are kept on this device.</p>
@@ -482,6 +488,10 @@
       </div>
     </div>
 
+    <dialog id="tour" aria-labelledby="tourT">
+      <div id="tourBody"></div>
+    </dialog>
+    <div class="coachmark hide" id="coach" role="dialog" aria-labelledby="coachT"></div>
     <dialog id="thanks" aria-labelledby="thanksT">
       <div class="th-burst" aria-hidden="true"><span>🎉</span><span>🥕</span><span>🍎</span><span>🥛</span><span>🌱</span><span>💚</span></div>
       <div class="th-icon" aria-hidden="true">🤝</div>
@@ -492,6 +502,6 @@
       <form method="dialog"><button class="pri" id="thanksOk">You're welcome</button></form>
     </dialog>
     <script src="js/optimizer.js?v=5469c3fc31"></script>
-    <script src="js/app.js?v=c25db8a2cc"></script>
+    <script src="js/app.js?v=8c9698242e"></script>
   </body>
 </html>

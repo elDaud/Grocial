@@ -2219,6 +2219,7 @@ button.danger {
     font-size: calc(13px * min(var(--fs), 1.15));
     white-space: nowrap;
   }
+}
 /* "Also sold as" chips under the Product box: shows the bag sizes and varieties the Unit list holds */
 .packs {
   display: flex;
@@ -2251,4 +2252,387 @@ button.danger {
 }
 .pk.on .mut {
   color: #fff;
+}
+
+/* ---------- first-time tour (js/app.js "first-time tour") ---------- */
+.top {
+  position: relative;
+}
+.helplink {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: calc(36px * var(--bs));
+  height: calc(36px * var(--bs));
+  border: 1.5px solid var(--line);
+  border-radius: 50%;
+  color: var(--ink);
+  font-weight: 800;
+  font-size: calc(17px * var(--fs));
+  text-decoration: none;
+  background: var(--bg);
+}
+#tour {
+  border: 0;
+  padding: 0;
+  margin: auto auto 0;
+  width: min(480px, 100vw);
+  max-width: 100vw;
+  max-height: 100dvh;
+  border-radius: 22px 22px 0 0;
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.3);
+  overflow: auto;
+}
+@media (min-width: 700px) {
+  #tour {
+    margin: auto;
+    border-radius: 22px;
+  }
+}
+#tour::backdrop {
+  background: rgba(0, 0, 0, 0.55);
+}
+#tourBody {
+  position: relative;
+  padding: 18px 0 12px;
+}
+.tdeck {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  outline-offset: -3px;
+}
+.tdeck::-webkit-scrollbar {
+  display: none;
+}
+.tcard {
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: center;
+  padding: 0 20px;
+}
+.tcard h2 {
+  font-size: calc(22px * var(--fs));
+  line-height: 1.15;
+  margin: 14px 0 6px;
+}
+.tcard p {
+  margin: 0 0 10px;
+  color: var(--mut);
+}
+.tart {
+  min-height: 150px;
+  border-radius: 16px;
+  padding: 16px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  text-align: center;
+  font-weight: 700;
+}
+.tart1 {
+  background: linear-gradient(135deg, #2fb35a, #0e4d36);
+  font-size: calc(18px * var(--fs));
+  gap: 4px;
+}
+.tart1 b {
+  font-size: calc(26px * var(--fs));
+}
+.tart2 {
+  background: #16181a;
+}
+.tpills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  align-items: center;
+}
+.tpill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #fff;
+  color: #16181a;
+  border-radius: 99px;
+  padding: 4px 12px;
+  font-size: calc(14px * var(--fs));
+  font-weight: 700;
+  min-height: 0;
+}
+.tpill i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--sc);
+}
+.tpill small {
+  font-weight: 500;
+  color: #5d6166;
+}
+button.tadd {
+  background: transparent;
+  color: #fff;
+  border: 2px dashed rgba(255, 255, 255, 0.6);
+  min-height: calc(36px * var(--bs));
+  font-size: calc(14px * var(--fs));
+}
+.taddst {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+}
+.taddst input {
+  flex: 1;
+  min-height: calc(40px * var(--bs));
+}
+.taddst button {
+  min-height: calc(40px * var(--bs));
+  background: #fff;
+  color: #16181a;
+  border-color: #fff;
+}
+.tmsg {
+  margin: 8px 0 0;
+  font-size: calc(13px * var(--fs));
+  font-weight: 500;
+  color: #fff;
+}
+.tmsg:empty {
+  display: none;
+}
+.tzipn {
+  margin-top: 6px !important;
+}
+.tnav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 20px 0;
+}
+.tnav .linkb {
+  margin: 0;
+}
+.tdots {
+  display: flex;
+  gap: 6px;
+}
+.tdots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 9px;
+  background: var(--line);
+}
+.tdots i.on {
+  width: 22px;
+  background: var(--ink);
+}
+.tstep {
+  margin: 10px 20px 0;
+  font-size: calc(13px * var(--fs));
+  color: var(--mut);
+  text-align: center;
+}
+.tboard {
+  padding: 0 16px;
+  display: grid;
+  gap: 10px;
+}
+.tbar {
+  background: #16181a;
+  color: #fff;
+  border-radius: 12px;
+  padding: 12px 14px;
+  border-bottom: 5px solid var(--sc);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.tbar .tbl {
+  font-size: calc(12px * var(--fs));
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #ccc;
+}
+.tbar b {
+  font-size: calc(26px * var(--fs));
+  color: #ffd84a;
+}
+.tlist {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.tlist h3 {
+  margin: 0 0 6px;
+  font-size: calc(16px * var(--fs));
+}
+.tlist p {
+  margin: 0;
+}
+.tl {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.tl li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.tat {
+  font-weight: 700;
+  white-space: nowrap;
+  border-left: 4px solid var(--sc);
+  padding-left: 6px;
+}
+.tprac,
+.tsale {
+  white-space: nowrap;
+  font-size: calc(11px * var(--fs));
+  font-weight: 700;
+  border-radius: 5px;
+  padding: 0 5px;
+  background: var(--tag);
+  color: var(--tagink);
+}
+.tsale {
+  background: var(--acc);
+  color: #fff;
+}
+.tring {
+  box-shadow: 0 0 0 4px #ffd84a;
+}
+.tcoach {
+  margin: 12px 16px 0;
+  background: var(--tag);
+  color: var(--tagink);
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+.tcoach h2 {
+  margin: 0 0 4px;
+  font-size: calc(18px * var(--fs));
+}
+.tcoach p {
+  margin: 0 0 8px;
+}
+.tcoach label {
+  font-size: calc(15px * var(--fs));
+  font-weight: 500;
+}
+.tcoach input[type="range"] {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  accent-color: #16181a;
+}
+.tcoach button {
+  border-color: var(--tagink);
+  color: var(--tagink);
+  background: transparent;
+}
+.tcoach button.pri {
+  background: var(--tagink);
+  color: var(--tag);
+}
+.tchips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tchips button {
+  border-radius: 99px;
+}
+.tpeek {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0 0 8px;
+  font-size: calc(14px * var(--fs));
+}
+.tpeek td {
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  vertical-align: top;
+}
+.tpeek td:last-child {
+  text-align: right;
+  font-weight: 800;
+  padding-left: 10px;
+  white-space: nowrap;
+}
+.tskip {
+  display: block;
+  margin: 10px auto 0;
+}
+/* Settings > Help and its hints on the real screen */
+.helpcard {
+  margin-bottom: 18px;
+}
+.helplist {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.helplist button {
+  width: 100%;
+  text-align: left;
+}
+.hintring {
+  outline: 4px solid #ffd84a !important;
+  outline-offset: 3px;
+  border-radius: 10px;
+}
+.coachmark {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 50;
+  max-width: 460px;
+  margin: 0 auto;
+  background: var(--tag);
+  color: var(--tagink);
+  border-radius: 14px;
+  padding: 14px 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+}
+.coachmark p {
+  margin: 0 0 8px;
+}
+.coachmark .cn {
+  font-size: calc(13px * var(--fs));
+  font-weight: 700;
+}
+.coachmark .row {
+  align-items: center;
+  gap: 14px;
+}
+.coachmark button.pri {
+  background: var(--tagink);
+  color: var(--tag);
+  border-color: var(--tagink);
+}
+.coachmark .linkb {
+  color: var(--tagink);
+  margin: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tdeck {
+    scroll-behavior: auto;
+  }
 }
