@@ -795,6 +795,26 @@ test('[settings] each rule can be ticked off; savings moves in 50-cent steps', (
     eq([await page.$$eval('.rule input', is => is.map(i => i.checked)), (await stored(page)).settings], [[true, true, true, true], {}]);
   }));
 
+test('[settings] the summary line at the top of Trip settings lists every rule, follows each change and opens More options', () => withPage(
+  { settings: {}, products: RULES, list: { items: [{ id: 'c', qty: 2 }] } }, async page => {
+    await page.click('#tripSettings summary');
+    const sum = () => text(page, '#tripSum');
+    const bold = () => page.$$eval('#tripSum strong', bs => bs.map(b => b.textContent));
+    eq(await sum(), 'Saves at least $5.00 · Buy $25+ there · $5 per extra trip · Up to 3 stores · Zubaidah free for meat');
+    eq([await bold(), await page.$eval('#tripMore', d => d.open)], [[], false], 'defaults: nothing bold, More options closed');
+    await page.click('#tripSum');
+    eq(await page.$eval('#tripMore', d => d.open), true, 'tapping the summary opens More options');
+    await page.fill('#s-minBasket', '40'); await page.fill('#s-maxStores', '2');
+    await page.uncheck('#u-trip'); await page.uncheck('#s-zubaidahFixed');
+    eq(await sum(), 'Saves at least $5.00 · Buy $40+ there · no trip cost · Up to 2 stores · Zubaidah not a free stop');
+    eq(await bold(), ['Buy $40+ there', 'no trip cost', 'Up to 2 stores', 'Zubaidah not a free stop'], 'changed rules are bold');
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
+    await page.click('#tripSettings summary');
+    eq(await sum(), 'Saves at least $5.00 · Buy $40+ there · no trip cost · Up to 2 stores · Zubaidah not a free stop', 'survives a reload');
+    await page.click('#tripSum'); await page.click('#s-reset');
+    eq([await sum(), await bold()], ['Saves at least $5.00 · Buy $25+ there · $5 per extra trip · Up to 3 stores · Zubaidah free for meat', []]);
+  }));
+
 test('[settings] Zubaidah meat stop: free when on; a counted store with a trip cost when off', () => withPage(
   { settings: { minBasket: 0, minSave: 0, trip: 5, maxStores: 1 }, products: RULES, list: { items: [{ id: 'm', qty: 10 }, { id: 'k', qty: 2 }] } }, async page => {
     let r = await receipts(page);

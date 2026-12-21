@@ -2042,7 +2042,26 @@ button.danger {
   border-color: #e3a6a1;
 }
 
-/* Trip settings: one rule in view, the rest under "More options" */
+/* Trip settings: a one-line summary of every rule, then one rule in view, the rest under "More options" */
+.setcard .tsum {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: calc(8px * var(--bs)) calc(10px * var(--bs));
+  min-height: calc(44px * var(--bs));
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+  font-size: calc(14px * var(--fs));
+  line-height: 1.4;
+  text-align: start;
+  cursor: pointer;
+}
+.setcard .tsum strong {
+  font-weight: 700;
+}
 .setcard .more {
   margin-top: 14px;
   border-top: 1px solid var(--line);

@@ -1972,11 +1972,38 @@
       $("#u-" + k).checked = on;
     }
     $("#s-zubaidahFixed").checked = settings.zubaidahFixed !== false;
+    renderTripSum();
   }
+  // one line at the top of Trip settings that sums up every rule, so the rules under "More options" are visible too.
+  // Rules that are off are listed as off; a value changed from the default is in bold
+  const SUM_TEXT = {
+    minSave: (v) => "Saves at least " + money(v),
+    minBasket: (v) => "Buy " + dollars(v) + "+ there",
+    trip: (v) => dollars(v) + " per extra trip",
+    maxStores: (v) => "Up to " + v + " store" + (v === 1 ? "" : "s"),
+  };
+  const SUM_OFF = { minSave: "no savings minimum", minBasket: "no basket minimum", trip: "no trip cost", maxStores: "no store limit" };
+  function renderTripSum() {
+    const parts = ["minSave", "minBasket", "trip", "maxStores"].map((k) => {
+      const v = ruleValue(k);
+      if (!ruleOn(k)) return "<strong>" + SUM_OFF[k] + "</strong>";
+      const t = esc(SUM_TEXT[k](v));
+      return v !== OPT_DEF[k] ? "<strong>" + t + "</strong>" : t;
+    });
+    const z = settings.zubaidahFixed !== false;
+    if (halalStores().length) parts.push(z ? esc(halalNames()) + " free for meat" : "<strong>" + esc(halalNames()) + " not a free stop</strong>");
+    $("#tripSum").innerHTML = parts.join(" · ");
+    $("#tripSum").setAttribute("aria-label", "Current trip settings: " + $("#tripSum").textContent + ". Tap to show every rule.");
+  }
+  $("#tripSum").onclick = () => {
+    $("#tripMore").open = true;
+    $("#tripMore").scrollIntoView({ block: "nearest" });
+  };
   for (const k of SLIDERS)
     $("#s-" + k).addEventListener("input", (e) => {
       settings[k] = +e.target.value;
       $("#s-" + k + "V").textContent = showRule(k, settings[k]);
+      renderTripSum();
       renderPlan();
       renderShop();
       saveSettings();
@@ -1993,6 +2020,7 @@
     });
   $("#s-zubaidahFixed").addEventListener("change", (e) => {
     settings.zubaidahFixed = e.target.checked;
+    renderTripSum();
     renderPlan();
     renderShop();
     saveSettings();
