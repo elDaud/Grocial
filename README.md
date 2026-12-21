@@ -14,6 +14,7 @@ It starts with four stores (Walmart, Wegmans, Zubaidah Grocery Store and Al-Aqsa
 | **In store** | The plan as a big-text checklist, one card per store. Enter sale prices or a store-wide "% off", then log what you paid to the budget. |
 | **Price list** | Every product and price, with search and category filters. Add or edit products, and manage your stores. |
 | **Budget** | A monthly budget, spending by store and category, and the last 6 months. Logged trips can be edited. |
+| **⚙ Settings** | Text size (Small to Extra large), button size (Compact to Extra large) and colours (match the phone, light or dark). Kept on this device only, so a phone and a laptop can differ, and Start over leaves them alone. |
 
 Other things worth knowing:
 

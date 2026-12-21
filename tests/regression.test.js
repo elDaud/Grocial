@@ -594,7 +594,7 @@ const A34 = { viewport: { width: 384, height: 854 }, context: { isMobile: true, 
 const tapTarget = (page, sel) => page.$eval(sel, el => { const r = el.getBoundingClientRect(); const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!hit && el.contains(hit); });
 test('[ui] phone (Galaxy A34): tapping the tabs switches views, and tapping Add or a suggestion adds to the list', () => withPage({ products: MIX }, async page => {
   const shown = () => page.$$eval('main > section', ss => ss.filter(s => !s.classList.contains('hide')).map(s => s.id));
-  for (const v of ['shop', 'prices', 'budget', 'plan']) {
+  for (const v of ['shop', 'prices', 'budget', 'settings', 'plan']) {
     await page.locator('#t-' + v).scrollIntoViewIfNeeded();
     ok(await tapTarget(page, '#t-' + v), 'tab covered: ' + v);
     await page.tap('#t-' + v);
@@ -751,7 +751,7 @@ test('[settings] defaults ($25 basket, $5 savings, $5 trip) keep a small saving 
     ok(!(await plan(page)).includes('Settings:'), 'no rules sentence on the plan');
     eq(await page.$eval('.tradeoff', d => d.open), true, 'a skipped cheaper plan opens the comparison');
     eq([await page.$$eval('nav a', as => as.map(a => a.textContent)), await page.$eval('#tripSettings', d => d.open), await text(page, '#tripSettings > summary')],
-      [['Plan my shopping', 'In store', 'Price list', 'Budget'], false, 'Trip settings'], 'no Settings tab; Trip settings starts closed');
+      [['Plan my shopping', 'In store', 'Price list', 'Budget', '⚙ Settings'], false, 'Trip settings'], 'Trip settings live on the plan (the Settings tab is only text size, buttons and colours) and start closed');
     await settingsPage(page);
     eq(await page.$$eval('.setcard input[type=range]', is => is.map(i => i.value)), ['5', '25', '5', '3']);
     eq(await page.isChecked('#s-zubaidahFixed'), true);
@@ -921,6 +921,41 @@ test('[ui] at 375px wide nothing runs off the screen', () => withPage(
     eq(await over(), [], 'plan');
     for (const v of ['shop', 'budget', 'prices']) { await page.click('#t-' + v); eq(await over(), [], v); }
     await page.click('#addBox summary'); await page.fill('#fname', 'Eggs'); eq(await over(), [], 'add-product form');
+  }, { viewport: { width: 375, height: 800 } }));
+
+// App settings tab: text size, button size and colours, kept on this device in their own key
+test('[settings] app settings: text and button size scale the whole app, survive a reload, and fit a 375px phone', () => withPage(
+  { products: [...FOODS, OR()], list: { items: [{ id: 'egg', qty: 2, u: 'box of 18' }, { id: 'or', qty: 1, u: 'bag:5' }, { id: 'ban', qty: 6 }] } }, async page => {
+    const size = () => page.evaluate(() => ({
+      body: parseFloat(getComputedStyle(document.body).fontSize),
+      h2: parseFloat(getComputedStyle(document.querySelector('#v-plan h2')).fontSize),
+      add: Math.round(document.querySelector('#addItem').getBoundingClientRect().height),
+    }));
+    const base = await size();
+    eq(base.add, 44, 'normal button height');
+    await page.click('#t-settings');
+    eq(await page.$$eval('#v-settings input:checked', a => a.map(i => i.name + '=' + i.value)), ['fs=1', 'bs=1', 'theme='], 'defaults ticked');
+    await page.click('#setFs label:nth-child(5)'); // Extra large text
+    await page.click('#setBs label:nth-child(5)'); // Extra large buttons
+    await page.click('#setTheme label:nth-child(4)'); // Dark
+    eq(await page.evaluate(() => JSON.parse(localStorage.getItem('grocial-display'))), { fs: '1.3', bs: '1.4', theme: 'dark' });
+    await page.reload();
+    eq(await page.evaluate(() => document.documentElement.dataset.theme), 'dark', 'theme after reload');
+    await page.click('#t-plan');
+    await page.waitForFunction(() => !document.querySelector('#v-plan').classList.contains('hide'));
+    const big = await size();
+    eq([big.body / base.body, big.h2 / base.h2].map(x => +x.toFixed(2)), [1.3, 1.3], 'text 1.3x');
+    ok(big.add >= 61, 'Add button 1.4x tall: ' + big.add);
+    // the main app data is untouched, and Start over-style wipes of gco-v1 leave the display choice alone
+    eq((await stored(page)).list.items.length, 3);
+    const over = () => page.evaluate(() => [...document.querySelectorAll('main *')].filter(e => e.offsetParent && e.getBoundingClientRect().right > innerWidth + 1).map(e => e.tagName + '#' + e.id + '.' + e.className));
+    for (const v of ['plan', 'shop', 'budget', 'prices', 'settings']) {
+      await page.click('#t-' + v);
+      await page.waitForFunction(v => !document.querySelector('#v-' + v).classList.contains('hide'), v);
+      eq(await over(), [], v + ' at XL');
+    }
+    await page.click('#setReset');
+    eq(await page.evaluate(() => JSON.parse(localStorage.getItem('grocial-display'))), { fs: '1', bs: '1', theme: 'dark' }, 'reset keeps colours');
   }, { viewport: { width: 375, height: 800 } }));
 
 // =====================================================================
