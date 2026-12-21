@@ -14,7 +14,7 @@
       href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/app.css?v=7681f755ba" />
+    <link rel="stylesheet" href="css/app.css?v=d896df7cb0" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -39,7 +39,7 @@
               <p class="tagline">Grocery smart, spend less</p>
             </div>
           </div>
-          <div class="status" id="status">Connecting to saved data…</div>
+          <div class="status" id="status"></div>
         </div>
         <ul class="storechips" id="chips" aria-label="Stores compared">
           <li style="--sc: #2a64c5">Walmart</li>
@@ -62,7 +62,7 @@
           <div class="pbar hide" id="planBar">
             <div class="pbhead">
               <button type="button" id="pbOpen" aria-haspopup="dialog" aria-controls="planSheet" aria-expanded="false"></button>
-              <div class="pbman hide" id="pbMan"><span id="pbCount"></span> <button type="button" class="ghost" id="pbReset">Reset</button></div>
+              <div class="pbman hide" id="pbMan"><span id="pbCount"></span> <button type="button" class="ghost" id="pbReset">Use best plan</button></div>
               <!-- stays at the bottom right of the bar itself, also while the settings are open under it -->
               <button type="button" id="pbTrip" aria-expanded="false" aria-controls="tripDrop">Trip settings</button>
             </div>
@@ -92,7 +92,7 @@
               </p>
               <ul class="list" id="slist"></ul>
               <p class="sm mut lplegend hide" id="lpLegend">
-                Tap a price to buy that item there. <span class="k k-lo">cheapest</span> <span class="k k-hi">priciest</span> <span class="k k-on">your pick</span>
+                Tap a price to buy that item there. <span class="k k-lo">cheapest</span> <span class="k k-hi">priciest</span> <span class="k k-use">in your plan</span> <span class="k k-on">your pick</span>
               </p>
               <p class="mut sm" id="emptyList">
                 Your list is empty. Type a product above, or <a href="#add">add a new product to the price list</a>.
@@ -121,42 +121,30 @@
               <h2>Cheapest plan</h2>
               <details class="setcard" id="tripSettings">
                 <summary>Trip settings</summary>
-                <p class="sm mut">When an extra store is worth the trip. Untick a rule to turn it off. <button type="button" class="info" data-info="i-trip" aria-expanded="false" aria-controls="i-trip" aria-label="About Trip settings">i</button></p>
-                <p class="sm infotext" id="i-trip" hidden>
-                  The plan uses one main store (the one with most of your list) and adds another only when it passes every rule.
-                  Rules don't apply to a store that is the only one with a price for an item. Defaults: all on, $25 basket, $5
-                  savings, $5 trip, 3 stores.
-                </p>
-                <label class="chk rule"><input type="checkbox" id="u-minBasket" checked /> Minimum basket per extra store: <span id="s-minBasketV">$25</span></label>
-                <input id="s-minBasket" type="range" min="0" max="60" step="5" value="25" aria-label="Minimum basket per extra store" />
-                <p class="sm mut">Skip a store unless you'd buy this much there.</p>
-
-                <label class="chk rule"><input type="checkbox" id="u-minSave" checked /> Minimum savings per extra store: <span id="s-minSaveV">$5.00</span></label>
-                <input id="s-minSave" type="range" min="0" max="20" step="0.5" value="5" aria-label="Minimum savings per extra store" />
-                <p class="sm mut">Skip a store unless it saves this much over your other stores.</p>
-
-                <label class="chk rule"><input type="checkbox" id="u-trip" checked /> Cost of each extra trip (gas and time): <span id="s-tripV">$5</span></label>
-                <input id="s-trip" type="range" min="0" max="15" step="1" value="5" aria-label="Cost of each extra trip" />
-                <p class="sm mut">Added for each extra store, so fewer trips can win.</p>
-
-                <label class="chk rule"><input type="checkbox" id="u-maxStores" checked /> Most stores in one trip: <span id="s-maxStoresV">3</span></label>
-                <input id="s-maxStores" type="range" min="1" max="3" step="1" value="3" aria-label="Most stores in one trip" />
-                <p class="sm mut">Not counting the <span class="hN">Zubaidah</span> meat stop.</p>
-
-                <label class="chk"
-                  ><input type="checkbox" id="s-zubaidahFixed" checked /> <span class="hN">Zubaidah</span> is a free stop when my
-                  list has meat</label
-                >
-                <p class="sm mut">You go there for halal meat anyway. <button type="button" class="info" data-info="i-zub" aria-expanded="false" aria-controls="i-zub" aria-label="About the halal meat stop">i</button></p>
-                <p class="sm infotext" id="i-zub" hidden>
-                  Halal meat only comes from <span class="hN">Zubaidah</span>, so you go anyway. It adds no trip cost, has no
-                  minimums and doesn't count toward the store limit, and anything else that's cheapest there is bought there
-                  too. With several halal stores, the plan picks the one that suits your list. Turn it off to treat halal
-                  stores like any other store. Mark halal stores in Stores on the Price list tab.
-                </p>
-                <div class="row" style="margin-top: 10px">
-                  <button class="ghost nf" id="s-reset">Reset to defaults</button>
-                </div>
+                <label class="chk rule"><input type="checkbox" id="u-minSave" checked /> <span>An extra store is worth it if it saves at least <span id="s-minSaveV">$5.00</span></span></label>
+                <input id="s-minSave" type="range" min="0" max="20" step="0.5" value="5" aria-label="Least an extra store must save" />
+                <details class="more" id="tripMore">
+                  <summary>More options</summary>
+                  <p class="sm mut">The plan starts from the store with most of your list and adds another only when it passes every ticked rule. <button type="button" class="info" data-info="i-trip" aria-expanded="false" aria-controls="i-trip" aria-label="About Trip settings">i</button></p>
+                  <p class="sm infotext" id="i-trip" hidden>
+                    Rules don't apply to a store that is the only one with a price for an item. Defaults: all on, $5 savings,
+                    $25 basket, $5 trip, 3 stores. Halal meat only comes from <span class="hN">Zubaidah</span>, so with meat on
+                    your list it's a free stop: no trip cost, no minimums, not counted in the store limit.
+                  </p>
+                  <label class="chk rule"><input type="checkbox" id="u-minBasket" checked /> <span>Buy at least <span id="s-minBasketV">$25</span> at an extra store</span></label>
+                  <input id="s-minBasket" type="range" min="0" max="60" step="5" value="25" aria-label="Minimum basket per extra store" />
+                  <label class="chk rule"><input type="checkbox" id="u-trip" checked /> <span>Each extra trip costs me <span id="s-tripV">$5</span> (gas and time)</span></label>
+                  <input id="s-trip" type="range" min="0" max="15" step="1" value="5" aria-label="Cost of each extra trip" />
+                  <label class="chk rule"><input type="checkbox" id="u-maxStores" checked /> <span>At most <span id="s-maxStoresV">3</span> stores, not counting the meat stop</span></label>
+                  <input id="s-maxStores" type="range" min="1" max="3" step="1" value="3" aria-label="Most stores in one trip" />
+                  <label class="chk"
+                    ><input type="checkbox" id="s-zubaidahFixed" checked /> <span><span class="hN">Zubaidah</span> is a free stop when my
+                    list has meat</span></label
+                  >
+                  <div class="row" style="margin-top: 10px">
+                    <button class="ghost nf" id="s-reset">Default trip settings</button>
+                  </div>
+                </details>
               </details>
               <div id="planOut"></div>
             </div>
@@ -226,7 +214,7 @@
               <button class="ghost nf hide" id="cancelEdit">Cancel edit</button>
             </div>
             <div class="msg" id="fmsg" role="status"></div>
-            <details>
+            <details class="hide" id="whyBox">
               <summary>Why prices aren't pulled from the store websites automatically</summary>
               <p class="sm" style="margin-top: 8px">
                 This page runs inside a secure sandbox that can't contact other websites, and Walmart and
@@ -291,7 +279,7 @@
             <div style="flex: 2 1 240px">
               <label for="q">Search</label><input id="q" placeholder="Search products" />
             </div>
-            <div>
+            <div class="hide" id="areaBox">
               <label for="area">Your area (used for estimates)</label
               ><input id="area" placeholder="City or ZIP" />
             </div>
@@ -328,9 +316,11 @@
             <div class="scroll"><table id="ctable"><tbody></tbody></table></div>
           </div>
           <div class="row starter">
-            <button class="ghost nf" id="starterReset">Reset to starter prices</button>
+            <button class="ghost nf hide" id="starterReset">Reset to starter prices</button>
+            <button class="ghost nf danger hide" id="startOver">Start over</button>
             <p class="msg sm" id="starterMsg" role="status"></p>
           </div>
+          <p class="sm mut hide" id="localNote">Your data stays on this device. Clearing your browser data erases it.</p>
         </div>
       </section>
       <section id="v-shop" class="band hide">
@@ -448,6 +438,6 @@
       <form method="dialog"><button class="pri" id="thanksOk">You're welcome</button></form>
     </dialog>
     <script src="js/optimizer.js?v=5469c3fc31"></script>
-    <script src="js/app.js?v=16033bbe8a"></script>
+    <script src="js/app.js?v=2f2d93c5cc"></script>
   </body>
 </html>

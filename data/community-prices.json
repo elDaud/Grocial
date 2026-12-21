@@ -224,7 +224,7 @@
     },
     {
      "n": "chips",
-     "c": "Dairy",
+     "c": "Cereals",
      "u": "each",
      "p": {
       "wegmans": [
@@ -512,15 +512,15 @@
      }
     },
     {
-     "n": "vanilla essesnce",
-     "c": "Dairy",
-     "u": "lb",
+     "n": "vanilla essence",
+     "c": "Condiments",
+     "u": "each",
      "p": {
       "zubaidah": [
        {
         "price": 1.99,
         "size": 1,
-        "unit": "lb",
+        "unit": "each",
         "at": "2026-12-12"
        }
       ]

@@ -312,9 +312,9 @@ test('[list] price buttons show each store, colour the cheapest, priciest and ch
     eq((await stored(page)).list.items[0], { id: 'o', qty: 2 }, 'Use the best plan clears the pick');
     await page.click('#slist [data-pid="m"][data-ps="wegmans"]'); await page.click('#slist [data-pid="m"][data-ps="wegmans"]');
     eq((await stored(page)).list.items[2], { id: 'm', qty: 1 }, 'tapping your pick again clears it');
-    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
     await page.click('#slist [data-pid="m"][data-ps="wegmans"]'); await page.reload();
-    await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
+    await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
     eq(await buttons(page, 'm'), ['walmart $3.00 lo', 'wegmans $3.50 hi on'], 'a pick survives a reload');
   }));
 
@@ -407,7 +407,7 @@ test('[saved] + Add merges into the current list in each item unit; delete needs
     await clearList(page); await addItem(page, 'Eggs', 1);
     await page.click('[data-sl-add]');
     eq((await stored(page)).list.items, [{ id: 'egg', qty: 2.5 }], '1 box of 12 + 1 box of 18');
-    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
     eq(await page.$$eval('#savedLists strong', e => e.map(x => x.textContent)), ['Eggs 18']);
     await page.click('[data-sl-del]'); eq((await stored(page)).saved.lists.length, 1, 'first click only arms');
     await page.click('[data-sl-del]'); eq((await stored(page)).saved.lists.length, 0);
@@ -427,7 +427,7 @@ test('[shop] the checklist follows the plan, one card per store, with qty, unit 
     eq(await text(page, '#shopProg'), '0 of 4 items in your cart.');
     ok((await text(page, '#shopHint')).startsWith('Price different today? Tap it to enter what you paid.'), await text(page, '#shopHint'));
     await page.click('[data-tick="egg"]'); await page.click('[data-tick="x"]');
-    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
     eq(await text(page, '#shopProg'), '2 of 4 items in your cart.');
     eq(await page.$$eval('#shopOut .tick.done .tn', e => e.map(x => x.textContent)), ['Eggs', 'Saffron']);
     await page.click('#shopReset'); eq((await stored(page)).shop.checked, {});
@@ -481,7 +481,7 @@ test('[shop] a sale price paid in the store changes the trip and the budget, nev
     ok((await card('alaqsa')).startsWith('Al-Aqsa $5.38 In cart $5.38 · saved $0.60'), await card('alaqsa'));
     eq(await page.$$eval('#paidRow input', e => e.map(i => [i.dataset.paid, i.value])), [['walmart', '2.99'], ['zubaidah', ''], ['alaqsa', '5.38']]);
     // a reload keeps the sale prices
-    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
     eq((await stored(page)).shop.paid, { milk: 2.99 });
     eq((await stored(page)).shop.off, { alaqsa: 10 });
     // back to the regular price
@@ -623,7 +623,7 @@ test('[budget] spent, left and the meter for this month; by store and by categor
       d.budget = { monthly: 100, trips: [{ id: 't1', date: m + '-01', store: 'walmart', amount: 30, cats: { Dairy: 20, Fruits: 10 } }, { id: 't2', date: m + '-02', store: 'zubaidah', amount: 40 }] };
       localStorage.setItem('gco-v1', JSON.stringify(d));
     }, m);
-    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
     await page.goto(page.url().split('#')[0] + '#budget');
     const t = await text(page, '#bSum');
     ok(t.includes('$70.00') && t.includes('of $100.00 budget') && t.includes('$30.00 left'), t);
@@ -765,7 +765,7 @@ test('[settings] each rule can be ticked off; savings moves in 50-cent steps', (
     await page.uncheck('#u-maxStores');
     ok((await plan(page)).includes('Settings: Zubaidah is a fixed meat stop.'), await plan(page));
     eq((await stored(page)).settings, { minSave: 5, on: { minBasket: false, minSave: false, trip: false, maxStores: false } });
-    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
     eq(await page.$$eval('.rule input', is => is.map(i => i.checked)), [false, false, false, false]);
     await settingsPage(page); await page.check('#u-trip');
     eq(Object.keys((await receipts(page)).stores), ['Walmart'], 'trip cost back on: $32 + $5 > $36');
@@ -802,7 +802,7 @@ test('[storage] list, units, products, store rules and area survive a reload', (
   await page.fill('#s-minBasket', '40'); await page.uncheck('#s-zubaidahFixed');
   await prices(page); await page.fill('#area', '14623'); await page.press('#area', 'Tab');
   await page.waitForTimeout(1000);
-  await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
+  await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
   eq(await page.inputValue('#area'), '14623');
   eq((await stored(page)).settings, { minBasket: 40, minSave: 0, trip: 7, maxStores: 3, zubaidahFixed: false, area: '14623' });
   await settingsPage(page);
@@ -851,7 +851,7 @@ test('[storage] a first visit loads the starter prices once; edits and deletes s
     // delete Eggs, change milk's Walmart price, then reload: the starter file must not come back
     await page.click('#ptable [data-del="s-eggs"]'); await page.click('#ptable [data-del="s-eggs"]');
     await page.click('#ptable [data-ed="s-whole-milk"]'); await page.fill('#pr-walmart', '3.5'); await page.click('#save');
-    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
     const after = (await stored(page)).products;
     eq(after.map(p => p.name).sort(), ['Lamb chops', 'Oranges', 'Whole milk']);
     eq(after.find(p => p.id === 's-whole-milk').prices.walmart.price, 3.5);
@@ -1247,7 +1247,7 @@ test('[fix] two varieties are two list lines; a variety at a store named with a 
   { products: [P('ap', 'Apples', 'Fruits', 'lb', { walmart: [1.5, 1, 'lb', 'manual'], 'price-rite': [1.2, 1, 'lb'] })],
     stores: { stores: [{ id: 'walmart', name: 'Walmart' }, { id: 'price-rite', name: 'Price Rite' }, { id: 'zubaidah', name: 'Zubaidah', tags: ['halal-meat'] }] } }, async page => {
     await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('gco-v1')); d.products[0].prices.walmart.label = 'Honeycrisp'; d.products[0].prices['price-rite'].label = 'Gala'; localStorage.setItem('gco-v1', JSON.stringify(d)); });
-    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'));
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
     await addItem(page, 'Apples', 2, 'var:price-rite:Gala');
     await addItem(page, 'Apples', 3, 'var:walmart:Honeycrisp');
     await addItem(page, 'Apples', 1, 'var:price-rite:Gala');
