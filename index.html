@@ -25,7 +25,7 @@
         if (d.theme === "light" || d.theme === "dark") r.dataset.theme = d.theme;
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="css/app.css?v=e9059d9339" />
+    <link rel="stylesheet" href="css/app.css?v=4f10bb5dc4" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -436,6 +436,23 @@
             <p class="sm mut">Short how-tos that point at the real screen. Tap one to start.</p>
             <ul class="helplist" id="helpList"></ul>
           </div>
+          <form class="card fbcard hide" id="feedback">
+            <h2 id="fbTitle"></h2>
+            <p class="sm mut">Tell us what would make Grocial better. Your notes help decide what gets improved next.</p>
+            <fieldset class="seg" id="fbKind">
+              <legend>What is it?</legend>
+              <label><input type="radio" name="fbkind" value="idea" checked /><span>💡 Idea</span></label>
+              <label><input type="radio" name="fbkind" value="problem" /><span>🐞 Problem</span></label>
+              <label><input type="radio" name="fbkind" value="comment" /><span>💬 Comment</span></label>
+            </fieldset>
+            <label for="fbText">Your message</label>
+            <textarea id="fbText" rows="4" maxlength="1500" placeholder="For example: let me sort my list by aisle"></textarea>
+            <label for="fbName">First name or nickname (optional)</label>
+            <input id="fbName" maxlength="30" autocomplete="off" />
+            <p class="sm mut" id="fbPrivacy">Your message and name go on a public page that anyone can read, so please leave out phone numbers, emails and addresses. Nothing else from the app is sent.</p>
+            <div class="row"><button class="pri nf" id="fbSend">Send</button></div>
+            <p class="msg" id="fbMsg" role="status"></p>
+          </form>
           <div class="card setapp">
             <h2>App settings</h2>
             <p class="sm mut">Make Grocial easier to read and tap. Changes show right away and are kept on this device.</p>
@@ -475,6 +492,7 @@
       </section>
 
     </main>
+    <p class="fbfoot sm hide" id="fbFoot"><a href="#feedback" id="fbLink"></a></p>
     <div class="sheet" id="planSheet" hidden>
       <div class="shbg" data-shclose></div>
       <div class="shpanel" role="dialog" aria-modal="true" aria-labelledby="shTitle">
@@ -502,6 +520,6 @@
       <form method="dialog"><button class="pri" id="thanksOk">You're welcome</button></form>
     </dialog>
     <script src="js/optimizer.js?v=5469c3fc31"></script>
-    <script src="js/app.js?v=8c9698242e"></script>
+    <script src="js/app.js?v=8b0904a1d7"></script>
   </body>
 </html>

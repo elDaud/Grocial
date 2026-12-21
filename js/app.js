@@ -12,6 +12,7 @@
 //   estimate with Claude . optional typical-price estimates (only inside Claude)
 //   starter prices ....... data/starter-prices.json, loaded on a first visit; Reset to starter prices
 //   price table .......... search, category filter, edit/delete
+//   feedback ............. the form on the Settings tab that sends ideas and problems to the inbox
 //   boot ................. load data and connect to Claude when available
 {
   // ---------- feature switches ----------
@@ -823,7 +824,7 @@
   const VIEWS = ["plan", "shop", "prices", "budget", "settings"];
   function route() {
     const h = location.hash.slice(1),
-      v = h === "add" || h === "stores" ? "prices" : h === "help" ? "settings" : VIEWS.includes(h) ? h : "plan";
+      v = h === "add" || h === "stores" ? "prices" : h === "help" || h === "feedback" ? "settings" : VIEWS.includes(h) ? h : "plan";
     for (const x of VIEWS) {
       $("#v-" + x).classList.toggle("hide", v !== x);
       $("#t-" + x).classList.toggle("on", v === x);
@@ -834,7 +835,7 @@
       setTimeout(() => $("#storesBox").scrollIntoView({ block: "start" }), 30);
     }
     if (h === "add") openForm();
-    if (h === "help") setTimeout(() => $("#help").scrollIntoView({ block: "start" }), 30);
+    if (h === "help" || h === "feedback") setTimeout(() => $("#" + h).scrollIntoView({ block: "start" }), 30);
     if (v !== "plan") closeSugg(), closeSheet(false);
     if (v !== "prices") fromList = false;
     if (v === "shop") renderShop();
@@ -4997,6 +4998,48 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && hintAt) endHint();
   });
+
+  // ---------- feedback ----------
+  // Settings > feedback form: posts { kind, text, name? } to the same Worker as Save together, which files it as a
+  // GitHub issue labelled "feedback". Those issues are public, so the form says so, asks for no contact details and
+  // sends nothing else. FEEDBACK_NAME is the section's name everywhere it shows; change it here only.
+  const FEEDBACK_NAME = "Let's build this together!";
+  if (INBOX.url) {
+    $("#fbTitle").textContent = FEEDBACK_NAME;
+    $("#fbLink").textContent = "💡 Got an idea or a problem? " + FEEDBACK_NAME;
+    $("#feedback").classList.remove("hide");
+    $("#fbFoot").classList.remove("hide");
+  }
+  $("#feedback").onsubmit = async (e) => {
+    e.preventDefault();
+    const b = $("#fbSend"),
+      say = (t) => ($("#fbMsg").textContent = t),
+      text = $("#fbText").value.trim(),
+      name = $("#fbName").value.trim();
+    if (b.disabled) return;
+    if (text.length < 5) {
+      say("Write a few words first.");
+      return $("#fbText").focus();
+    }
+    b.disabled = true;
+    say("Sending…");
+    try {
+      const kind = $("#fbKind input:checked").value;
+      const r = await fetch(INBOX.url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ grocial: 1, feedback: { kind, text, ...(name ? { name } : {}) } }),
+      });
+      // an inbox that hasn't been updated yet answers 400; its message is about prices, so it isn't shown
+      if (!r.ok) return void say("Couldn't send right now. Your message is still here, so try again later.");
+      $("#fbText").value = "";
+      say("Thank you" + (name ? ", " + name : "") + "! 💚 Your note is in, and it helps decide what we improve next.");
+    } catch (x) {
+      say("Couldn't send. Check your connection and try again. Your message is still here.");
+    } finally {
+      b.disabled = false;
+    }
+  };
 
   // ---------- boot ----------
   const fromLink = /^#import=/.test(location.hash); // a friend's share link: show what was sent, not the tour

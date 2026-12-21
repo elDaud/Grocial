@@ -4,12 +4,16 @@
 `price-submission`. The GitHub token stays in the Worker, never in the app. The "Merge shared prices" workflow then
 checks each send and adds it to `data/community-prices.json` (see `docs/community-prices.md`).
 
+The app's feedback form posts here too. Those notes become issues labelled `feedback`, with emails and phone numbers
+taken out, and no workflow touches them. After changing `worker.js`, paste it into the Worker and deploy (step 3).
+
 Send to `https://<worker>/submit`, not the bare address: Cloudflare's Git integration once deployed the whole site
 as static files on this Worker, and those still answer at `/`.
 
 ## One-time setup (about 10 minutes, all in the browser)
 
-1. **Label:** on GitHub open the repo's **Issues → Labels → New label** and create `price-submission`.
+1. **Label:** on GitHub open the repo's **Issues → Labels → New label** and create `price-submission` and
+   `feedback`.
 2. **Token:** go to GitHub **Settings → Developer settings → Fine-grained tokens → Generate new token**.
    - Repository access: **Only select repositories → Grocial**
    - Permissions: **Issues: Read and write** (nothing else)

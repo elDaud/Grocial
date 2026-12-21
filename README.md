@@ -14,7 +14,7 @@ It starts with four stores (Walmart, Wegmans, Zubaidah Grocery Store and Al-Aqsa
 | **In store** | The plan as a big-text checklist, one card per store. Enter sale prices or a store-wide "% off", then log what you paid to the budget. |
 | **Price list** | Every product and price, with search and category filters. Add or edit products, and manage your stores. |
 | **Budget** | A monthly budget, spending by store and category, and the last 6 months. Logged trips can be edited. |
-| **⚙ Settings** | Text size (Small to Extra large), button size (Compact to Extra large) and colours (match the phone, light or dark). Kept on this device only, so a phone and a laptop can differ, and Start over leaves them alone. |
+| **⚙ Settings** | Text size (Small to Extra large), button size (Compact to Extra large) and colours (match the phone, light or dark). Kept on this device only, so a phone and a laptop can differ, and Start over leaves them alone. **Help** and the feedback form are here too. |
 
 Other things worth knowing:
 
@@ -63,6 +63,12 @@ One row per store price:
 
 **Easiest way to edit it:** open `tools/price-editor.html` in Chrome or Edge, press **Open file…**, pick `data/starter-prices.json`, make your changes and press **Save to file**. Rows the app would skip are marked in red. In other browsers, use **Download JSON** and replace the file.
 
+## Feedback from users
+
+**Let's build this together!** on the Settings tab (linked at the bottom of every tab) lets anyone send an idea, a problem or a comment. Each note becomes a GitHub issue labelled `feedback`, sent through the same Cloudflare Worker as Save together ([setup](tools/price-inbox/README.md)). Read them under **Issues → Labels → feedback**, and close one when it's dealt with.
+
+**Privacy:** the repo is public, so its issues are too. The form says so, asks for no contact details, and sends only the type, the message and an optional name. The Worker takes out emails and phone numbers it recognises, but it can't catch everything; delete an issue if something personal gets through. To rename the section, change `FEEDBACK_NAME` in `js/app.js`.
+
 ## Run it locally
 
 ```sh
@@ -81,9 +87,10 @@ You need Node and Playwright with Chromium.
 node tests/optimizer.test.js            # store-choice rules (planStores), under a second
 node tests/regression.test.js           # full regression suite in a browser, about 2 minutes
 node tests/regression.test.js "[bags]"  # one area
+node tests/price-inbox.test.js          # the Cloudflare Worker, under a second
 ```
 
-Areas: `[math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui] [bar] [stores]`. Each case checks exact numbers or state. Add one case for each bug you fix.
+Areas: `[math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui] [bar] [stores] [feedback]`. Each case checks exact numbers or state. Add one case for each bug you fix.
 
 **After editing `css/app.css`, `js/app.js` or `js/optimizer.js`, run `node tools/stamp.js`.** It adds a hash to their links in `index.html` (`js/app.js?v=…`) so phones never mix a new page with an old cached script. The regression suite fails while a stamp is out of date.
 

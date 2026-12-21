@@ -33,7 +33,8 @@ then never loads this file, never adds shared products, and hides Save together,
 "Same product?" question and the shared-prices note. People's saved data is left alone: products added from the
 community earlier stay in their price list (without the shared prices). Sharing with friends by link or file is a
 separate feature and keeps working. To stop new sends too, disable the "Merge shared prices" workflow under
-GitHub **Actions**, and delete or pause the `grocial-inbox` Worker in Cloudflare. Set it back to `true` to undo.
+GitHub **Actions**, and delete or pause the `grocial-inbox` Worker in Cloudflare
+(the feedback form uses the same Worker, so it stops too). Set it back to `true` to undo.
 
 **Removing it for good:** everything that belongs to it, so it can be taken out without touching other work:
 - `js/app.js`: the `COMMUNITY` switch, the "community prices" section (`loadCommunity` to `communityFor`), the

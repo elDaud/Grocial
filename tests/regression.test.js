@@ -934,7 +934,7 @@ test('[settings] app settings: text and button size scale the whole app, survive
     const base = await size();
     eq(base.add, 44, 'normal button height');
     await page.click('#t-settings');
-    eq(await page.$$eval('#v-settings input:checked', a => a.map(i => i.name + '=' + i.value)), ['fs=1', 'bs=1', 'theme='], 'defaults ticked');
+    eq(await page.$$eval('.setapp input:checked', a => a.map(i => i.name + '=' + i.value)), ['fs=1', 'bs=1', 'theme='], 'defaults ticked');
     await page.click('#setFs label:nth-child(5)'); // Extra large text
     await page.click('#setBs label:nth-child(5)'); // Extra large buttons
     await page.click('#setTheme label:nth-child(4)'); // Dark
@@ -1752,5 +1752,40 @@ test('[tour] Settings > Help replays the tour and points at the real screen', ()
   await page.waitForSelector('#tour[open]');
   await page.waitForFunction(() => document.querySelector('#tourBody .tstep')?.textContent === 'Step 1 of 7', null, { timeout: 3000 });
 }));
+
+// Feedback form (Settings tab): posts to the same inbox as Save together
+test('[feedback] a note is sent with only its type, text and name; a failed send keeps the message', async () => {
+  const o = await open({ products: FOODS, settings: { ...NEUTRAL, shareName: 'Sara', area: '14226' } }, { inbox: 'https://inbox.example/submit', viewport: { width: 375, height: 800 } });
+  try {
+    const { page } = o;
+    const got = [];
+    let status = 400;
+    await o.ctx.route('https://inbox.example/submit', r => { got.push(JSON.parse(r.request().postData())); r.fulfill({ status, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: status === 200 ? '{"ok":true}' : '{"error":"Not a Grocial price share."}' }); });
+    const said = re => page.waitForFunction(s => new RegExp(s).test(document.querySelector('#fbMsg').textContent), re);
+    await page.click('#fbLink'); // the link under every tab
+    await page.waitForSelector('#feedback', { state: 'visible' });
+    eq(await text(page, '#fbTitle'), "Let's build this together!");
+    ok(/public page/.test(await text(page, '#fbPrivacy')), 'says notes are public');
+    eq(await page.inputValue('#fbName'), '', 'the sharing name is not filled in for you');
+    await page.fill('#fbText', '  a ');
+    await page.click('#fbSend');
+    await said('Write a few words');
+    eq(got.length, 0, 'an empty note is not sent');
+    await page.click('#fbKind label:nth-of-type(2)');
+    await page.fill('#fbText', 'The total looks wrong');
+    await page.click('#fbSend');
+    await said('still here');
+    ok(!/price share/.test(await text(page, '#fbMsg')), 'no message about prices');
+    eq(await page.inputValue('#fbText'), 'The total looks wrong', 'kept after a failure');
+    status = 200;
+    await page.fill('#fbName', 'Amina');
+    await page.click('#fbSend');
+    await said('Thank you, Amina!');
+    eq(await page.inputValue('#fbText'), '', 'cleared once sent');
+    eq(got, [{ grocial: 1, feedback: { kind: 'problem', text: 'The total looks wrong' } }, { grocial: 1, feedback: { kind: 'problem', text: 'The total looks wrong', name: 'Amina' } }]);
+    eq(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'fits a phone');
+    eq(o.errors.filter(e => !/status of 400/.test(e)), [], 'page errors');
+  } finally { await o.ctx.close(); }
+});
 
 run();
