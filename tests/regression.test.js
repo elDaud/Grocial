@@ -1764,6 +1764,20 @@ test('[tour] a store and a ZIP added on the stores card are saved for real', asy
   } finally { await ctx.close(); }
 });
 
+test('[settings] the how-tos are folded on the Settings tab and open from the ? at the top', () => withPage({ products: [] }, async page => {
+  await page.click('#t-settings');
+  ok(await page.isHidden('#helpList'), 'folded');
+  eq(await text(page, '#howtos summary'), 'How-tos (7)');
+  await page.click('#howtos summary');
+  eq(await page.locator('#helpList button:visible').count(), 7, 'opens with a tap');
+  await page.click('#howtos summary');
+  await page.click('#helpLink');
+  await page.waitForSelector('#helpList button', { state: 'visible', timeout: 2000 });
+  await page.click('#howtos summary');
+  await page.click('#helpLink'); // the address is already #help
+  ok(await page.isVisible('#helpList'), 'the ? opens them again');
+}, { viewport: { width: 375, height: 800 } }));
+
 test('[tour] Settings > Help replays the tour and points at the real screen', () => withPage({ products: [] }, async page => {
   await page.click('#helpLink');
   eq(await page.evaluate(() => location.hash), '#help');
@@ -1780,5 +1794,105 @@ test('[tour] Settings > Help replays the tour and points at the real screen', ()
   await page.waitForSelector('#tour[open]');
   await page.waitForFunction(() => document.querySelector('#tourBody .tstep')?.textContent === 'Step 1 of 7', null, { timeout: 3000 });
 }));
+
+// sets the stored visit count, last seen `mins` ago, and opens the app again
+async function visits(page, n, mins) {
+  const app = page.url().split('#')[0];
+  await page.goto(new URL('data/tour-practice.json', app).href); // leaving the app stores the time, so set it from elsewhere
+  await page.evaluate(([n, at]) => localStorage.setItem('grocial-visits', JSON.stringify({ n, at })), [n, Date.now() - mins * 60000]);
+  await page.goto(app);
+  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
+}
+// Feedback form: opened from the bottom of every tab, sent to the Apps Script in tools/feedback
+const FB = 'https://script.example/exec';
+test('[feedback] the link on every tab opens the form; a note with a screenshot is sent, and a failed send keeps it', async () => {
+  const o = await open({ products: FOODS, settings: { ...NEUTRAL, shareName: 'Sara', area: '14226' } }, { feedback: FB, viewport: { width: 375, height: 800 } });
+  try {
+    const { page } = o;
+    const got = [];
+    let answer = { ok: false, error: 'not-saved' };
+    await o.ctx.route(FB, r => { got.push({ method: r.request().method(), type: r.request().headers()['content-type'], ...JSON.parse(r.request().postData()) }); r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(answer) }); });
+    const said = s => page.waitForFunction(s => document.querySelector('#fbMsg').textContent.includes(s), s);
+    await visits(page, 5, 0); // a visit that shows the link
+    for (const v of ['shop', 'prices', 'budget', 'settings', 'plan']) {
+      await page.click('#t-' + v);
+      ok(await page.isVisible('#fbLink'), 'link on ' + v);
+    }
+    await page.click('#fbLink');
+    eq(await page.inputValue('#fbName'), '', 'the sharing name is not filled in for you');
+    await page.fill('#fbText', '  a ');
+    await page.click('#fbSend');
+    await said('Write a few words');
+    eq(got.length, 0, 'an empty note is not sent');
+    // a 3000x1500 picture is shrunk; a file that isn't an image is refused; the 4th picture is refused
+    const png = Buffer.from(await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 3000; c.height = 1500; c.getContext('2d').fillRect(0, 0, 9, 9); return c.toDataURL('image/png').split(',')[1]; }), 'base64');
+    const pic = n => ({ name: n + '.png', mimeType: 'image/png', buffer: png });
+    await page.setInputFiles('#fbFiles', { name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('not an image') });
+    await said("couldn't be opened");
+    await page.setInputFiles('#fbFiles', [pic(1), pic(2), pic(3), pic(4)]);
+    await said('up to 3');
+    eq(await page.locator('#fbThumbs img').count(), 3);
+    ok(await page.isDisabled('#fbPick'), 'no more than 3');
+    await page.click('#fbThumbs [data-shot="0"]');
+    await page.click('#fbThumbs [data-shot="0"]');
+    await page.click('#fbKind label:nth-of-type(2)');
+    await page.fill('#fbText', 'The total looks wrong');
+    await page.fill('#fbName', 'Amina');
+    eq(await page.evaluate(() => { const d = document.querySelector('#feedback'); return d.scrollWidth <= d.clientWidth && d.getBoundingClientRect().right <= innerWidth; }), true, 'fits a phone');
+    await page.click('#fbSend');
+    await said('still here');
+    await page.click('#fbClose');
+    await page.click('#fbLink');
+    eq([await page.inputValue('#fbText'), await page.locator('#fbThumbs img').count()], ['The total looks wrong', 1], 'kept after a failure and after closing');
+    answer = { ok: true };
+    await page.click('#fbSend');
+    await page.waitForSelector('#fbDone', { state: 'visible' });
+    eq(await text(page, '#fbThanks'), 'Thank you, Amina!');
+    const { images, ...rest } = got[1];
+    eq(rest, { method: 'POST', type: 'text/plain;charset=UTF-8', kind: 'problem', text: 'The total looks wrong', name: 'Amina' }, 'only these are sent, with no preflight');
+    eq(await page.evaluate(async b => { const i = new Image(); i.src = 'data:image/jpeg;base64,' + b; await i.decode(); return [b.slice(0, 4), i.naturalWidth, i.naturalHeight]; }, images[0]), ['/9j/', 1600, 800], 'a smaller JPEG');
+    await page.click('#fbOk');
+    ok(await page.isHidden('#feedback'), 'closed');
+    await page.click('#fbLink');
+    eq([await page.inputValue('#fbText'), await page.locator('#fbThumbs img').count(), await page.isVisible('#fbForm')], ['', 0, true], 'empty for the next note');
+    eq(o.errors, [], 'page errors');
+  } finally { await o.ctx.close(); }
+});
+test('[feedback] the link shows on every 5th visit only; Tell Grocial in Settings is always there', () => withPage({ products: [] }, async page => {
+  const count = () => page.evaluate(() => JSON.parse(localStorage.getItem('grocial-visits')).n);
+  eq([await count(), await page.isVisible('#fbLink')], [1, false], 'first visit');
+  const got = [];
+  for (let n = 1; n < 11; n++) { await visits(page, n, 31); got.push([await count(), await page.isVisible('#fbLink')]); }
+  eq(got.filter(g => g[1]).map(g => g[0]), [5, 10], 'shown on');
+  eq(got.map(g => g[0]), [2, 3, 4, 5, 6, 7, 8, 9, 10, 11], 'each return is one visit');
+  await visits(page, 4, 29);
+  eq([await count(), await page.isVisible('#fbLink')], [4, false], 'back within 30 minutes: the same visit');
+  // leaving after a 40-minute visit isn't a new one
+  await page.evaluate(() => {
+    localStorage.setItem('grocial-visits', JSON.stringify({ n: 4, at: Date.now() - 2400000 }));
+    Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    delete document.hidden;
+  });
+  eq([await count(), await page.isVisible('#fbLink')], [4, false], 'leaving');
+  // left open on a phone, then brought back an hour later without a reload
+  await page.evaluate(() => { localStorage.setItem('grocial-visits', JSON.stringify({ n: 4, at: Date.now() - 3600000 })); document.dispatchEvent(new Event('visibilitychange')); });
+  eq([await count(), await page.isVisible('#fbLink')], [5, true], 'coming back is a new visit');
+  await page.evaluate(() => localStorage.setItem('grocial-visits', 'oops'));
+  await page.reload();
+  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
+  ok(await page.isHidden('#fbFoot'), 'a broken count hides the link and nothing else');
+  await page.click('#t-settings');
+  eq(await text(page, '#fbHelpBtn'), '💡 Tell Grocial');
+  await page.click('#fbHelpBtn');
+  ok(await page.isVisible('#fbText'), 'Settings opens the form');
+}, { feedback: FB, viewport: { width: 375, height: 800 } }));
+test('[feedback] no address, no link', async () => {
+  for (const feedback of ['', 'javascript:alert(1)'])
+    await withPage({ products: [] }, async page => {
+      await visits(page, 5, 0);
+      ok(await page.isHidden('#fbFoot') && await page.locator('#fbHelp').evaluate(e => e.classList.contains('hide')), 'hidden for "' + feedback + '"');
+    }, { feedback });
+});
 
 run();

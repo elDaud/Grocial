@@ -25,7 +25,7 @@
         if (d.theme === "light" || d.theme === "dark") r.dataset.theme = d.theme;
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="css/app.css?v=feaafe9d5d" />
+    <link rel="stylesheet" href="css/app.css?v=fbcc603c23" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -440,8 +440,12 @@
         <div class="wrap">
           <div class="card helpcard" id="help">
             <h2>Help</h2>
-            <p class="sm mut">Short how-tos that point at the real screen. Tap one to start.</p>
-            <ul class="helplist" id="helpList"></ul>
+            <details id="howtos">
+              <summary>How-tos <span class="mut" id="howtoN"></span></summary>
+              <p class="sm mut">Short how-tos that point at the real screen. Tap one to start.</p>
+              <ul class="helplist" id="helpList"></ul>
+            </details>
+            <p class="fbhelp hide" id="fbHelp"><button type="button" class="pri" id="fbHelpBtn">💡 Tell Grocial</button> <span class="sm mut">Idea, problem or comment</span></p>
           </div>
           <div class="card setapp">
             <h2>App settings</h2>
@@ -482,6 +486,7 @@
       </section>
 
     </main>
+    <p class="fbfoot sm hide" id="fbFoot"><button type="button" class="linkb" id="fbLink">💡 Got an idea or a problem? Let's build this together!</button></p>
     <div class="sheet" id="planSheet" hidden>
       <div class="shbg" data-shclose></div>
       <div class="shpanel" role="dialog" aria-modal="true" aria-labelledby="shTitle">
@@ -499,6 +504,35 @@
       <div id="tourBody"></div>
     </dialog>
     <div class="coachmark hide" id="coach" role="dialog" aria-labelledby="coachT"></div>
+    <dialog id="feedback" aria-labelledby="fbTitle">
+      <button type="button" class="x" id="fbClose" aria-label="Close">✕</button>
+      <form id="fbForm">
+        <h2 id="fbTitle">Let's build this together!</h2>
+        <p class="sm mut">Tell us what would make Grocial better. Your note goes privately to the Grocial team.</p>
+        <fieldset class="seg" id="fbKind">
+          <legend>What is it?</legend>
+          <label><input type="radio" name="fbkind" value="idea" checked /><span>💡 Idea</span></label>
+          <label><input type="radio" name="fbkind" value="problem" /><span>🐞 Problem</span></label>
+          <label><input type="radio" name="fbkind" value="comment" /><span>💬 Comment</span></label>
+        </fieldset>
+        <label for="fbText">Your message</label>
+        <textarea id="fbText" rows="4" maxlength="1500" placeholder="For example: let me sort my list by aisle"></textarea>
+        <p class="fbshots"><button type="button" class="ghost" id="fbPick">📷 Add screenshots</button> <span class="sm mut">Optional, up to 3</span></p>
+        <input type="file" id="fbFiles" accept="image/*" multiple hidden />
+        <ul class="fbthumbs" id="fbThumbs"></ul>
+        <label for="fbName">First name or nickname (optional)</label>
+        <input id="fbName" maxlength="30" autocomplete="off" />
+        <p class="sm mut">Please leave out personal details, and check that your screenshots don't show any.</p>
+        <p class="msg" id="fbMsg" role="status"></p>
+        <button class="pri" id="fbSend">Send</button>
+      </form>
+      <div class="fbdone hide" id="fbDone" tabindex="-1">
+        <div class="th-icon" aria-hidden="true">💚</div>
+        <h2 id="fbThanks"></h2>
+        <p>Your note is in, and it helps decide what gets better next.</p>
+        <button type="button" class="pri" id="fbOk">Back to Grocial</button>
+      </div>
+    </dialog>
     <dialog id="thanks" aria-labelledby="thanksT">
       <div class="th-burst" aria-hidden="true"><span>🎉</span><span>🥕</span><span>🍎</span><span>🥛</span><span>🌱</span><span>💚</span></div>
       <div class="th-icon" aria-hidden="true">🤝</div>
@@ -509,6 +543,6 @@
       <form method="dialog"><button class="pri" id="thanksOk">You're welcome</button></form>
     </dialog>
     <script src="js/optimizer.js?v=5469c3fc31"></script>
-    <script src="js/app.js?v=342e4186f7"></script>
+    <script src="js/app.js?v=9ed08eca20"></script>
   </body>
 </html>
