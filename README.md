@@ -63,6 +63,10 @@ One row per store price:
 
 **Easiest way to edit it:** open `tools/price-editor.html` in Chrome or Edge, press **Open file…**, pick `data/starter-prices.json`, make your changes and press **Save to file**. Rows the app would skip are marked in red. In other browsers, use **Download JSON** and replace the file.
 
+## Feedback from users
+
+The link at the bottom of every tab, **Let's build this together!**, opens a Google Form for ideas, problems and comments. Answers and screenshots go to the form owner's Google Drive, not to this repo. The form's address is `FEEDBACK_FORM` near the top of `js/app.js`; leave it empty to hide the link.
+
 ## Run it locally
 
 ```sh
@@ -83,7 +87,7 @@ node tests/regression.test.js           # full regression suite in a browser, ab
 node tests/regression.test.js "[bags]"  # one area
 ```
 
-Areas: `[math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui] [bar] [stores]`. Each case checks exact numbers or state. Add one case for each bug you fix.
+Areas: `[math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui] [bar] [stores] [feedback]`. Each case checks exact numbers or state. Add one case for each bug you fix.
 
 **After editing `css/app.css`, `js/app.js` or `js/optimizer.js`, run `node tools/stamp.js`.** It adds a hash to their links in `index.html` (`js/app.js?v=…`) so phones never mix a new page with an old cached script. The regression suite fails while a stamp is out of date.
 

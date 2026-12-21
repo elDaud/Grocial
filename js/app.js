@@ -1,6 +1,6 @@
 // Grocial app logic. Loaded by index.html; everything lives in this block so nothing leaks to window.
 // Sections, in order:
-//   feature switches ..... COMMUNITY: turns the shared price list and Save together on or off
+//   feature switches ..... COMMUNITY: turns the shared price list and Save together on or off; FEEDBACK_FORM: the feedback link
 //   units and sizes ...... stores, categories, size conversions, auto-detect rules (GUESS), shopping-list units
 //   storage .............. localStorage (outside Claude) or Claude's synced db; cleaning of saved data
 //   tabs ................. #plan / #shop / #prices / #budget / #settings routing; #trips opens Trip settings on the plan
@@ -20,6 +20,10 @@
   // "From the community" section disappear, and nobody's saved data is touched. Sharing with friends by link or
   // file is separate and keeps working. Everything it controls is listed in docs/community-prices.md.
   const COMMUNITY = window.GROCIAL_COMMUNITY !== false && true;
+
+  // FEEDBACK_FORM: the Google Form that the link at the bottom of every tab opens. Its answers and screenshots go to
+  // the form owner's Google Drive. Empty = no link.
+  const FEEDBACK_FORM = window.GROCIAL_FEEDBACK ?? "";
 
   // ---------- units and sizes ----------
   // the store list is saved data (state/stores), edited in the Stores panel on the Price list tab. These four are
@@ -4997,6 +5001,12 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && hintAt) endHint();
   });
+
+  // ---------- feedback link ----------
+  if (/^https:\/\//.test(FEEDBACK_FORM)) {
+    $("#fbLink").href = FEEDBACK_FORM;
+    $("#fbFoot").classList.remove("hide");
+  }
 
   // ---------- boot ----------
   const fromLink = /^#import=/.test(location.hash); // a friend's share link: show what was sent, not the tour

@@ -2581,6 +2581,18 @@ button.tadd {
 .helpcard {
   margin-bottom: 18px;
 }
+/* the feedback link at the bottom of every tab */
+.fbfoot {
+  margin: 0;
+  padding: 4px 16px 24px;
+  text-align: center;
+}
+.fbfoot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: calc(44px * var(--bs));
+  color: inherit;
+}
 .helplist {
   list-style: none;
   margin: 10px 0 0;

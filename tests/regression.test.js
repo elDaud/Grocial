@@ -1753,4 +1753,24 @@ test('[tour] Settings > Help replays the tour and points at the real screen', ()
   await page.waitForFunction(() => document.querySelector('#tourBody .tstep')?.textContent === 'Step 1 of 7', null, { timeout: 3000 });
 }));
 
+test('[feedback] the link at the bottom of every tab opens the form in a new tab; no form address, no link', async () => {
+  const form = 'https://docs.google.com/forms/d/e/abc/viewform';
+  const o = await open({ products: FOODS }, { feedback: form, viewport: { width: 375, height: 800 } });
+  try {
+    const { page } = o;
+    await o.ctx.route(form, r => r.fulfill({ status: 200, contentType: 'text/html', body: 'form' }));
+    for (const v of ['plan', 'shop', 'prices', 'budget', 'settings']) {
+      await page.click('#t-' + v);
+      ok(await page.isVisible('#fbLink'), 'shown on ' + v);
+    }
+    eq(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'fits a phone');
+    const [tab] = await Promise.all([o.ctx.waitForEvent('page'), page.click('#fbLink')]);
+    await tab.waitForURL(form);
+    eq(await page.evaluate(() => location.pathname), '/index.html', 'the app stays open');
+    eq(o.errors, [], 'page errors');
+  } finally { await o.ctx.close(); }
+  for (const feedback of ['', 'javascript:alert(1)'])
+    await withPage({ products: [] }, async page => ok(await page.isHidden('#fbFoot'), 'hidden for "' + feedback + '"'), { feedback });
+});
+
 run();
