@@ -2080,6 +2080,9 @@ button.danger {
     text-align: start;
     min-height: 44px;
   }
+  #ptable .rowtog .rtn {
+    font-weight: 700;
+  }
   #ptable .rowtog .psum {
     display: inline;
     font-size: 13px;

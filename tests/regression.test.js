@@ -2,7 +2,7 @@
 // Each case checks exact numbers or exact state, and most guard a bug that was found and fixed.
 // Run from the repo root (Node + the preinstalled Playwright/Chromium):
 //   node tests/regression.test.js            # everything (about 2 minutes)
-//   node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui] [bar] [history] [share]
+//   node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui] [bar] [history] [share] [review]
 // Add one precise case for every new bug you fix; prefer extending a table-driven case over adding a new test.
 const { open, P, stored, text, test, run, eq, ok, NEUTRAL } = require('./harness');
 
@@ -50,11 +50,11 @@ test('[math] every size unit converts to the compare-by rate', () => {
   });
 });
 
-test('[math] receipt lines add up to subtotals and the total; rates show 3 decimals when not whole cents', () => withPage(
+test('[math] receipt lines add up to subtotals and the total; rates show whole cents', () => withPage(
   { products: [P('a', 'A', 'Dairy', 'each', { walmart: [1, 3, 'each'] }), P('b', 'B', 'Dairy', 'each', { walmart: [1, 3, 'each'] }), P('c', 'C', 'Dairy', 'each', { walmart: [1, 3, 'each'] })],
     list: { items: [{ id: 'a', qty: 1 }, { id: 'b', qty: 1 }, { id: 'c', qty: 1 }] } }, async page => {
     const r = await receipts(page);
-    eq(r.stores.Walmart, ['1 piece @ $0.333 = $0.33', '1 piece @ $0.333 = $0.33', '1 piece @ $0.333 = $0.33']);
+    eq(r.stores.Walmart, ['1 piece @ $0.33 = $0.33', '1 piece @ $0.33 = $0.33', '1 piece @ $0.33 = $0.33']);
     eq(r.total, '$0.99');
   }));
 
@@ -101,7 +101,8 @@ test('[halal] meat goes to Zubaidah even when cheaper elsewhere; fish goes to th
     eq(r.stores, { Walmart: ['1 lb @ $8.00 = $8.00'], Zubaidah: ['2 lb @ $3.00 = $6.00'] });
     await prices(page);
     const rows = await page.$$eval('#ptable tbody tr', trs => trs.map(t => t.innerText));
-    ok(rows.find(r => r.includes('Chicken')).includes('halal: n/a') && !rows.find(r => r.includes('Salmon')).includes('halal: n/a'));
+    // meat shows only the halal store's price; fish shows every store
+    ok(!rows.find(r => r.includes('Chicken')).includes('$1.00') && rows.find(r => r.includes('Salmon')).includes('$8.00'), rows.join('\n'));
   }));
 
 test('[halal] meat with no Zubaidah price is left out with a warning, and the rest of the plan works', () => withPage(
@@ -243,7 +244,7 @@ test('[list] buying in another size is priced and stored correctly, and can be c
   await addItem(page, 'Eggs', 2, 'box of 18');
   await addItem(page, 'Whole milk', 2, 'qt');
   eq((await stored(page)).list.items, [{ id: 'egg', qty: 2, u: 'box of 18' }, { id: 'milk', qty: 2, u: 'qt' }]);
-  eq((await receipts(page)).stores.Walmart, ['2 boxes of 18 @ $4.50 = $9.00', '2 qt @ $0.875 = $1.75']);
+  eq((await receipts(page)).stores.Walmart, ['2 boxes of 18 @ $4.50 = $9.00', '2 qt @ $0.88 = $1.75']);
   await page.locator('#slist select[data-u="egg"]').selectOption('box of 12');
   eq((await stored(page)).list.items[0], { id: 'egg', qty: 2 }, 'default unit is not stored');
   eq((await receipts(page)).total, '$7.75');
@@ -298,8 +299,8 @@ const PB = [P('o', 'Onions', 'Vegetables', 'lb', { walmart: [1.2, 1, 'lb'], wegm
 const buttons = (page, id) => page.$$eval('#slist [data-pid="' + id + '"]', bs => bs.map(b => [b.dataset.ps, b.querySelector('strong').textContent, b.className.replace('pb', '').trim()].join(' ').trim()));
 test('[list] price buttons show each store, colour the cheapest, priciest and chosen store, and tapping one moves the item', () => withPage(
   { products: PB, list: { items: [{ id: 'o', qty: 2 }, { id: 'c', qty: 1 }, { id: 'm', qty: 1 }] } }, async page => {
-    eq(await buttons(page, 'o'), ['walmart $2.40', 'wegmans $3.00 hi', 'zubaidah $2.00', 'alaqsa $1.80 lo on']);
-    eq(await buttons(page, 'c'), ['zubaidah $4.00 on'], 'halal: meat only shows Zubaidah');
+    eq(await buttons(page, 'o'), ['walmart $2.40', 'wegmans $3.00 hi', 'zubaidah $2.00', 'alaqsa $1.80 lo use']);
+    eq(await buttons(page, 'c'), ['zubaidah $4.00 use'], 'halal: meat only shows Zubaidah');
     await page.click('#slist [data-pid="o"][data-ps="zubaidah"]');
     eq((await stored(page)).list.items[0], { id: 'o', qty: 2, s: 'zubaidah' });
     eq(await buttons(page, 'o'), ['walmart $2.40', 'wegmans $3.00 hi', 'zubaidah $2.00 on', 'alaqsa $1.80 lo']);
@@ -343,7 +344,8 @@ test('[list] a picked store is used even when the trip rules would skip it', () 
     await page.click('#slist [data-pid="o"][data-ps="wegmans"]');
     // onions must come from Wegmans now, and the milk follows: a $5 trip to Walmart isn't worth saving $0.50
     eq((await receipts(page)).stores, { Wegmans: ['2 lb @ $1.50 = $3.00', '1 gal @ $3.50 = $3.50'] });
-    eq(await buttons(page, 'm'), ['walmart $3.00 lo', 'wegmans $3.50 hi on']);
+    eq(await buttons(page, 'm'), ['walmart $3.00 lo', 'wegmans $3.50 hi use'], 'milk follows the plan, not a pick');
+    ok((await text(page, '#slist')).includes('Bought at Wegmans to keep to fewer stores (+$0.50)'), 'says why the cheapest store is skipped');
   }));
 
 // =====================================================================
@@ -364,16 +366,16 @@ test('[bags] a bag is compared with the same-weight bag at other stores', () => 
 
 test('[bags] with no same-weight bag, the nearest smaller or bigger bag is used, not the cheapest size', () => withPage(
   { products: [withMore(P('ap', 'Apples', 'Fruits', 'lb', { walmart: [3, 2, 'lb'], wegmans: [4.2, 3, 'lb'] }), { walmart: [[9, 10, 'lb']] })], list: { items: [{ id: 'ap', qty: 1, u: 'bag:3' }] } }, async page => {
-    // Walmart's nearest to 3 lb is its 2 lb bag ($1.50/lb = $4.50), not its 10 lb bag ($0.90/lb)
+    // Walmart's nearest to 3 lb is its 2 lb bag, not its 10 lb bag; 3 lb needs two 2 lb bags ($6.00)
     eq((await receipts(page)).stores, { Wegmans: ['1 bag of 3 lb @ $4.20 = $4.20'] });
-    eq(await singles(page), ['Wegmans $4.20', 'Walmart $4.50']);
+    eq(await singles(page), ['Wegmans $4.20', 'Walmart $6.00']);
   }));
 
 test('[bags] the receipt names the bag a different-weight price came from; a tie picks the bigger bag', () => withPage(
   { products: [OR()], list: { items: [{ id: 'or', qty: 2, u: 'bag:4' }] } }, async page => {
-    // 4 lb: Walmart 5 lb is nearest ($1.198/lb). Wegmans 3 and 5 lb tie, the bigger 5 lb wins ($1.298/lb).
-    eq((await receipts(page)).stores, { Walmart: ['2 bags of 4 lb @ $4.792 (priced from its 5 lb bag) = $9.58'] });
-    eq(await singles(page), ['Walmart $9.58', 'Wegmans $10.38']);
+    // 4 lb: Walmart 5 lb is nearest. Wegmans 3 and 5 lb tie, the bigger 5 lb wins. 2 x 4 lb = 8 lb needs two whole 5 lb bags
+    eq((await receipts(page)).stores, { Walmart: ['2 bags of 4 lb (sold in 5 lb bags: buy 2 bags) = $11.98'] });
+    eq(await singles(page), ['Walmart $11.98', 'Wegmans $12.98']);
   }));
 
 test('[bags] a bag on the list keeps working after that store price is removed; meat packs elsewhere are not offered', () => withPage(
@@ -423,9 +425,9 @@ const TRIP_LIST = { items: [{ id: 'egg', qty: 2 }, { id: 'milk', qty: 1 }, { id:
 test('[shop] the checklist follows the plan, one card per store, with qty, unit and price; ticks survive a reload', () => withPage(
   { products: TRIP, list: TRIP_LIST }, async page => {
     const cards = () => page.$$eval('#shopOut .shop', cs => cs.map(c => [c.querySelector('h2').innerText.replace(/\s+/g, ' '), [...c.querySelectorAll('.tick')].map(t => t.innerText.replace(/\s+/g, ' '))]));
-    eq(await cards(), [['Walmart $3.50', ['Whole milk $3.50 1 gal ✎ New price']], ['Zubaidah $9.00', ['Chicken thighs $9.00 3 lb ✎ New price']], ['Al-Aqsa $5.98', ['Eggs $5.98 2 boxes of 12 ✎ New price']], ['No price yet', ['Saffron 1 lb']]]);
+    eq(await cards(), [['Walmart $3.50', ['Whole milk $3.50 paid today? 1 gal ✎ New price']], ['Zubaidah $9.00', ['Chicken thighs $9.00 paid today? 3 lb ✎ New price']], ['Al-Aqsa $5.98', ['Eggs $5.98 paid today? 2 boxes of 12 ✎ New price']], ['No price yet', ['Saffron 1 lb']]]);
     eq(await text(page, '#shopProg'), '0 of 4 items in your cart.');
-    ok((await text(page, '#shopHint')).startsWith('Price different today? Tap it to enter what you paid.'), await text(page, '#shopHint'));
+    ok((await text(page, '#shopHint')).startsWith('Two ways to change a price: tap the price for what you paid at the counter today'), await text(page, '#shopHint'));
     await page.click('[data-tick="egg"]'); await page.click('[data-tick="x"]');
     await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
     eq(await text(page, '#shopProg'), '2 of 4 items in your cart.');
@@ -564,8 +566,8 @@ test('[ui] (i) buttons open and close their help text', () => withPage({ product
   eq(await page.isVisible('#i-cmp'), false);
   const box = await page.locator('[data-info="i-cmp"]').boundingBox();
   ok(box.width >= 44 && box.height >= 44, JSON.stringify(box));
-  await page.click('#t-plan'); await page.click('#tripSettings summary'); await page.click('[data-info="i-zub"]');
-  ok((await text(page, '#i-zub')).startsWith('Halal meat only comes from Zubaidah'));
+  await page.click('#t-plan'); await page.click('#tripSettings summary'); await page.click('#tripMore summary'); await page.click('[data-info="i-trip"]');
+  ok((await text(page, '#i-trip')).includes('Halal meat only comes from Zubaidah'));
 }));
 
 // a Galaxy A34 running Samsung Internet: a 384 px wide touch screen. Taps here are real touch taps, not clicks.
@@ -696,7 +698,7 @@ test('[variety] buying a variety uses that store and price only, together with t
     // ($6 basket < $25, $2 < $5 savings) the milk joins Walmart; with no rules it splits
     let r = await receipts(page);
     eq(r.stores, { Walmart: ['2 gal @ $4.00 = $8.00', '2 lb Honeycrisp @ $2.49 = $4.98'] });
-    await page.click('#tripSettings summary');
+    await settingsPage(page);
     for (const k of ['minBasket', 'minSave', 'trip']) await page.uncheck('#u-' + k);
     r = await receipts(page);
     eq(r.stores, { Walmart: ['2 lb Honeycrisp @ $2.49 = $4.98'], Wegmans: ['2 gal @ $3.00 = $6.00'] });
@@ -716,34 +718,37 @@ const RULES = [P('m', 'Milk', 'Dairy', 'gal', { walmart: [4, 1, 'gal'], wegmans:
 const settingsPage = async page => {
   if (!page.url().endsWith('#plan') && page.url().includes('#')) await page.goto(page.url().split('#')[0] + '#plan');
   if (!(await page.$eval('#tripSettings', d => d.open))) await page.click('#tripSettings summary');
+  if (!(await page.$eval('#tripMore', d => d.open))) await page.click('#tripMore summary');
 };
+// the plan comparison table as text (it can be folded away, so read textContent): one line per row, cells split by |
+const trade = page => page.$eval('#planOut', o => [...o.querySelectorAll('.tradeoff tr, .warn')].map(tr => tr.cells ? [...tr.cells].map(c => c.textContent.replace(/\s+/g, ' ').trim()).join(' | ') : tr.textContent.trim()).join('\n'));
 
 test('[settings] defaults ($25 basket, $5 savings, $5 trip) keep a small saving at the main store and say why', () => withPage(
   { settings: {}, products: RULES, list: { items: [{ id: 'c', qty: 2 }, { id: 'r', qty: 20 }] } }, async page => {
     // split: Walmart $20 rice + Wegmans $12 cereal = $32; Walmart alone $36. Wegmans saves $4 on $12: under both minimums
     let r = await receipts(page);
     eq([r.total, Object.keys(r.stores)], ['$36.00', ['Walmart']]);
-    const t = await text(page, '#planOut .tradeoff');
-    ok(t.includes('1 store: $36.00 · 2 stores: $37.00'), t);
+    const t = await trade(page);
+    ok(/1 store.* \| \$36\.00 \| \$36\.00 \| Your plan/.test(t) && /2 stores.* \| \$32\.00 \| \$37\.00/.test(t), t);
     ok(t.includes('Skipped: Wegmans gets only $12.00 of items (minimum $25)'), t);
-    ok((await plan(page)).includes('Settings: an extra store needs $25+ of items; an extra store must save $5+; each extra stop counts as $5; up to 3 stores plus Zubaidah for meat.'));
-    eq([await page.$$eval('nav a', as => as.map(a => a.textContent)), await page.$eval('#tripSettings', d => d.open)],
-      [['Plan my shopping', 'In store', 'Price list', 'Budget'], false], 'no Settings tab; Trip settings starts closed');
-    await page.click('#planOut a:has-text("Change")');
-    await page.waitForFunction(() => document.querySelector('#tripSettings').open, null, { timeout: 3000 }); // "Change" opens Trip settings
-    eq(await page.$$eval('.setcard input[type=range]', is => is.map(i => i.value)), ['25', '5', '5', '3']);
+    ok(!(await plan(page)).includes('Settings:'), 'no rules sentence on the plan');
+    eq(await page.$eval('.tradeoff', d => d.open), true, 'a skipped cheaper plan opens the comparison');
+    eq([await page.$$eval('nav a', as => as.map(a => a.textContent)), await page.$eval('#tripSettings', d => d.open), await text(page, '#tripSettings > summary')],
+      [['Plan my shopping', 'In store', 'Price list', 'Budget'], false, 'Trip settings'], 'no Settings tab; Trip settings starts closed');
+    await settingsPage(page);
+    eq(await page.$$eval('.setcard input[type=range]', is => is.map(i => i.value)), ['5', '25', '5', '3']);
     eq(await page.isChecked('#s-zubaidahFixed'), true);
-    ok((await text(page, '#planOut .tradeoff')).includes('1 store: $36.00 · 2 stores: $37.00'), 'the trade-off is on the plan');
     // drop the rules and the split wins, live
     await page.fill('#s-minBasket', '10'); await page.fill('#s-minSave', '4'); await page.fill('#s-trip', '0');
-    ok((await text(page, '#planOut .tradeoff')).includes('2 stores: $32.00'));
+    ok(/2 stores.* \| \$32\.00 \| \$32\.00 \| Your plan/.test(await trade(page)), await trade(page));
+    eq(await text(page, '#tripSettings > summary'), 'Trip settings (changed)');
     await page.goto(page.url().split('#')[0] + '#plan');
     r = await receipts(page);
     eq([r.total, Object.keys(r.stores)], ['$32.00', ['Walmart', 'Wegmans']]);
     await settingsPage(page); await page.fill('#s-minSave', '5');
     eq(Object.keys((await receipts(page)).stores), ['Walmart'], '$4 saving is under a $5 minimum');
     await page.click('#s-reset');
-    eq(await page.$$eval('.setcard input[type=range]', is => is.map(i => i.value)), ['25', '5', '5', '3']);
+    eq(await page.$$eval('.setcard input[type=range]', is => is.map(i => i.value)), ['5', '25', '5', '3']);
     eq((await stored(page)).settings, {});
   }));
 
@@ -756,14 +761,14 @@ test('[settings] each rule can be ticked off; savings moves in 50-cent steps', (
     await page.fill('#s-minSave', '5');
     await page.uncheck('#u-minBasket');
     eq([await page.isDisabled('#s-minBasket'), await text(page, '#s-minBasketV')], [true, 'off']);
-    ok((await text(page, '#planOut .tradeoff')).includes('Skipped: Wegmans saves only $4.00 (minimum $5)'), 'savings rule still on');
+    ok((await trade(page)).includes('Skipped: Wegmans saves only $4.00 (minimum $5)'), 'savings rule still on');
     await page.uncheck('#u-minSave');
-    ok((await text(page, '#planOut .tradeoff')).includes('Costs $1.00 more'), 'now only the $5 trip cost keeps Walmart alone');
+    ok((await trade(page)).includes('Costs $1.00 more'), 'now only the $5 trip cost keeps Walmart alone');
     await page.uncheck('#u-trip');
     let r = await receipts(page);
     eq([r.total, Object.keys(r.stores)], ['$32.00', ['Walmart', 'Wegmans']]);
     await page.uncheck('#u-maxStores');
-    ok((await plan(page)).includes('Settings: Zubaidah is a fixed meat stop.'), await plan(page));
+    eq(await text(page, '#tripSettings > summary'), 'Trip settings (changed)');
     eq((await stored(page)).settings, { minSave: 5, on: { minBasket: false, minSave: false, trip: false, maxStores: false } });
     await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
     eq(await page.$$eval('.rule input', is => is.map(i => i.checked)), [false, false, false, false]);
@@ -777,11 +782,10 @@ test('[settings] Zubaidah meat stop: free when on; a counted store with a trip c
   { settings: { minBasket: 0, minSave: 0, trip: 5, maxStores: 1 }, products: RULES, list: { items: [{ id: 'm', qty: 10 }, { id: 'k', qty: 2 }] } }, async page => {
     let r = await receipts(page);
     eq([r.total, Object.keys(r.stores)], ['$36.00', ['Wegmans', 'Zubaidah']]);
-    ok((await text(page, '#planOut .tradeoff')).includes('2 stores: $36.00 (the Zubaidah meat stop adds no trip cost)'));
+    ok(!(await trade(page)).includes('trips'), 'the Zubaidah meat stop adds no trip cost');
     await settingsPage(page); await page.uncheck('#s-zubaidahFixed');
-    const t = await text(page, '#planOut .tradeoff');
-    ok(t.includes('2 stores: $41.00'), t); // $36 + $5 trip for the second store
-    ok(t.includes('the store limit was raised'), 'meat forces a second store past the 1-store limit');
+    const t = await trade(page);
+    ok(t.includes('the store limit was raised'), 'meat forces a second store past the 1-store limit\n' + t);
   }));
 
 test('[settings] store limit and the in-store checklist follow the rules', () => withPage(
@@ -951,9 +955,9 @@ test('[bar] manual picks: the pick is fixed, the rest re-optimized, the total sh
   { products: PB, list: { items: [{ id: 'o', qty: 2 }, { id: 'c', qty: 1 }, { id: 'm', qty: 1 }] } }, async page => {
     eq(await bar(page), ['Best plan $8.80 · 3 stores View', '']);
     await page.tap('#slist [data-pid="o"][data-ps="zubaidah"]');
-    eq(await bar(page), ['Your plan $9.00 · 2 stores View +$0.20 vs best ($8.80)', '1 manual Reset']);
+    eq(await bar(page), ['Your plan $9.00 · 2 stores View +$0.20 vs best ($8.80)', '1 manual Use best plan']);
     await page.tap('#slist [data-pid="m"][data-ps="wegmans"]');
-    eq(await bar(page), ['Your plan $9.50 · 2 stores View +$0.70 vs best ($8.80)', '2 manual Reset']);
+    eq(await bar(page), ['Your plan $9.50 · 2 stores View +$0.70 vs best ($8.80)', '2 manual Use best plan']);
     eq(await text(page, '#planOut .big'), '$9.50', 'the bar matches the plan');
     ok(await tapTarget(page, '#pbReset'), 'Reset is not covered');
     const box = await page.locator('#pbReset').boundingBox();
@@ -961,7 +965,7 @@ test('[bar] manual picks: the pick is fixed, the rest re-optimized, the total sh
     await page.tap('#pbReset');
     eq((await stored(page)).list.items, [{ id: 'o', qty: 2 }, { id: 'c', qty: 1 }, { id: 'm', qty: 1 }], 'Reset clears every pick');
     eq(await bar(page), ['Best plan $8.80 · 3 stores View', '']);
-    eq(await buttons(page, 'o'), ['walmart $2.40', 'wegmans $3.00 hi', 'zubaidah $2.00', 'alaqsa $1.80 lo on'], 'items are back on their best store');
+    eq(await buttons(page, 'o'), ['walmart $2.40', 'wegmans $3.00 hi', 'zubaidah $2.00', 'alaqsa $1.80 lo use'], 'items are back on their best store');
   }, A34S));
 
 test('[bar] manual picks with the trip rules: the other items follow the pick; a pick that adds a store says so', () => withPage(
@@ -969,10 +973,10 @@ test('[bar] manual picks with the trip rules: the other items follow the pick; a
     eq(await bar(page), ['Best plan $5.40 · 1 store View', '']);
     await page.tap('#slist [data-pid="o"][data-ps="wegmans"]');
     // the milk moves to Wegmans too: a $5 trip to Walmart isn't worth saving $0.50
-    eq(await bar(page), ['Your plan $6.50 · 1 store View +$1.10 vs best ($5.40)', '1 manual Reset']);
+    eq(await bar(page), ['Your plan $6.50 · 1 store View +$1.10 vs best ($5.40)', '1 manual Use best plan']);
     await page.tap('#slist [data-pid="o"][data-ps="alaqsa"]');
     // cheaper on items, but Al-Aqsa is an extra stop the rules would skip
-    eq(await bar(page), ['Your plan $4.80 · 2 stores View $0.60 less, 1 more store than best ($5.40)', '1 manual Reset']);
+    eq(await bar(page), ['Your plan $4.80 · 2 stores View $0.60 less, 1 more store than best ($5.40)', '1 manual Use best plan']);
   }, A34S));
 
 test('[bar] tapping the bar opens the plan as a bottom sheet by store; one tap closes it; tabs and Add still work', () => withPage(
@@ -1014,7 +1018,7 @@ test('[bar] tapping the bar opens the plan as a bottom sheet by store; one tap c
     eq(await page.isVisible('#planBar'), true, 'bar back on the Plan tab');
     await page.tap('#pick'); await page.keyboard.type('Onions'); await page.tap('#addItem');
     eq((await stored(page)).list.items.find(i => i.id === 'o').qty, 3, 'Add still works');
-    eq(await bar(page), ['Your plan $10.20 · 3 stores View +$0.50 vs best ($9.70)', '1 manual Reset']);
+    eq(await bar(page), ['Your plan $10.20 · 3 stores View +$0.50 vs best ($9.70)', '1 manual Use best plan']);
   }, A34S));
 
 // =====================================================================
@@ -1063,8 +1067,7 @@ test('[stores] a second halal store: meat goes to the cheaper one as the free st
     stores: { stores: [...FOUR, ST('hub', 'Halal Hub', '#7a3e9d', { tags: ['halal-meat'] })] },
     list: { items: [{ id: 'c', qty: 2 }, { id: 'o', qty: 1 }] }, settings: { minBasket: 0, minSave: 0, trip: 5, maxStores: 1 } }, async page => {
     eq((await receipts(page)).stores, { Walmart: ['1 lb @ $1.00 = $1.00'], 'Halal Hub': ['2 lb @ $3.00 = $6.00'] });
-    ok((await plan(page)).includes('up to 1 store plus Zubaidah or Halal Hub for meat'), await plan(page));
-    ok((await text(page, '#planOut .tradeoff')).includes('(the Halal Hub meat stop adds no trip cost)'));
+    ok((await page.$eval('#tripMore', d => d.textContent)).includes('Zubaidah or Halal Hub'), 'Trip settings name both halal stores');
     eq(await chips(page), ['Walmart', 'Wegmans', 'Zubaidah · halal meat', 'Al-Aqsa', 'Halal Hub · halal meat', 'Fish from any store', 'Edit stores']);
     // untick Halal meat on Halal Hub: meat goes back to Zubaidah
     await page.goto(page.url().split('#')[0] + '#stores');
@@ -1310,7 +1313,7 @@ test('[fix] Clear list needs a second tap', () => withPage({ products: FOODS, li
 test('[ui] in store: New price changes the regular price and logs it; Trip settings drop down from the plan bar', () => withPage({ products: [P('m1', 'Whole milk', 'Dairy', 'gal', { walmart: [3.48, 1, 'gal'], wegmans: [3.19, 1, 'gal'] })], list: { items: [{ id: 'm1', qty: 1 }] } }, async page => {
   await page.goto(page.url().split('#')[0] + '#shop');
   await page.click('button[data-reg="m1"]');
-  ok(/New regular price at Wegmans/.test(await page.locator('.ped').innerText()), 'editor names the store');
+  ok(/New price[\s\S]*New shelf price at Wegmans/.test(await page.locator('.ped').innerText()), 'editor names the store');
   eq(await page.inputValue('#reg-in'), '3.19');
   await page.fill('#reg-in', '2.99');
   await page.press('#reg-in', 'Enter');
@@ -1375,12 +1378,12 @@ test('[share] link round trip: import review, alias, friend price used only wher
     await page.goto(page.url().split('#')[0]+'#plan');
     const plan=await page.locator('#planOut').innerText();
     ok(/Walmart/.test(plan),'plan'); // 1.5/lb own at walmart beats 1.2/lb? no: 12/10=1.2 cheaper at zubaidah via Ali
-    ok(/Ali's price/.test(plan), plan);
+    ok(/Rice basmati[\s\S]*Zubaidah|Zubaidah[\s\S]*Rice basmati/.test(plan), plan); // Ali's Zubaidah price is used
     await page.goto(page.url().split('#')[0]+'#prices');
     await page.evaluate(()=>document.querySelector('#shareBox').open=true);
     await page.uncheck('#shUse');
     await page.goto(page.url().split('#')[0]+'#plan');
-    ok(!/Ali's price/.test(await page.locator('#planOut').innerText()),'off = not used');
+    ok(!/Zubaidah/.test(await page.locator('#planOut .receipts').innerText()),'off = not used');
     await page.goto(page.url().split('#')[0]+'#prices');
     await page.evaluate(()=>document.querySelector('#shareBox').open=true);
     await page.click('button[data-unshare="Ali"]');
@@ -1412,8 +1415,8 @@ test('[share] Send my prices posts the share to the inbox; community prices are 
     eq([got.by, got.items.map(i => i.n).sort()], ['Sara', ['Eggs', 'Whole milk']]);
     ok(/Shared prices from 1 person/.test(await page.locator('#shComm').innerText()), 'info line');
     // Ali's Whole Milk (exact name) is used at Wegmans; "Egg whites" never lands on Eggs; Sara's own pack is ignored
-    await page.waitForFunction(() => /Ali's price/.test(document.querySelector('#ptable').innerText));
-    const rows = await page.$$eval('#ptable tbody tr', trs => trs.map(t => t.innerText.replace(/\s+/g, ' ')));
+    await page.waitForFunction(() => /Ali's price/.test(document.querySelector('#ptable').innerHTML));
+    const rows = await page.$$eval('#ptable tbody tr', trs => trs.map(t => (t.innerText + ' ' + [...t.querySelectorAll('[title]')].map(e => e.title).join(' ')).replace(/\s+/g, ' ')));
     ok(rows.some(r => /Whole milk/.test(r) && /\$2\.99/.test(r) && /Ali's price/.test(r)), rows.join('\n'));
     ok(!rows.some(r => /^Eggs/.test(r) && /\$0\.5/.test(r)), 'own pack not used');
     // newest price wins: Ali's newer Walmart milk replaces your older one; your Walmart eggs are newer than Ali's
@@ -1422,7 +1425,7 @@ test('[share] Send my prices posts the share to the inbox; community prices are 
     const st = await stored(page);
     ok(!st.products.some(p => p.shared), 'nothing written to your data');
     await page.goto(page.url().split('#')[0] + '#plan');
-    ok(/Ali's price/.test(await page.locator('#planOut').innerText()), 'plan uses community price');
+    ok(/Wegmans[\s\S]*\$2\.99/.test(await page.locator('#planOut .receipts').innerText()), 'plan uses community price');
     eq(o.errors, [], 'page errors');
   } finally { await o.ctx.close(); }
 });
@@ -1444,7 +1447,7 @@ test('[share] near names: spelling, word order and other names match; extra word
   try {
     const { page } = o;
     await page.waitForSelector('#commAsk:not(.hide)');
-    const rows = await page.$$eval('#ptable tbody tr', trs => trs.map(t => t.innerText.replace(/\s+/g, ' ')));
+    const rows = await page.$$eval('#ptable tbody tr', trs => trs.map(t => (t.innerText + ' ' + [...t.querySelectorAll('[title]')].map(e => e.title).join(' ')).replace(/\s+/g, ' ')));
     for (const [n, pr] of [['Green chilli', '$1.99'], ['Bhindi', '$1.49'], ['Vanilla essence', '$1.99']])
       ok(rows.some(r => r.startsWith(n) && r.includes(pr) && /HR's price/.test(r)), n + ' uses the shared price\n' + rows.join('\n'));
     // rice and bread wait for an answer; nothing is added yet
@@ -1454,7 +1457,7 @@ test('[share] near names: spelling, word order and other names match; extra word
     await page.waitForFunction(() => /bread/.test(document.querySelector('#commAsk').innerText));
     eq((await stored(page)).products.find(p => p.id === 'r1').aka, ['rice'], 'Same adds the shared name under Also called');
     await page.click('#commAsk button[data-diff]');
-    await page.waitForFunction(() => JSON.parse(localStorage.getItem('gco-v1')).products.some(p => p.name === 'bread'));
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('gco-v1')).products.some(p => p.name === 'Bread'));
     ok(await page.locator('#commAsk').isHidden(), 'no more questions');
     const st = await stored(page);
     eq(st.products.length, 6, 'Different adds bread on its own');
@@ -1479,7 +1482,7 @@ test('[share] shared products you do not have are added to your price list once;
     eq(st.products.find(p => p.name === 'Okra').prices, {}, 'no prices of your own');
     eq(st.settings.commAdded.sort(), ['chicken thigh', 'okra']);
     const table = await page.locator('#ptable').innerText();
-    ok(/Okra[\s\S]*from the community/.test(table) && /HR's price/.test(table), table);
+    ok(/Okra[\s\S]*from the community/.test(table) && /HR's price/.test(await page.locator('#ptable').innerHTML()), table);
     ok(await page.locator('#commBox').isHidden(), 'nothing left to add');
     // delete Okra: it isn't added back on reload, and shows under From the community
     await page.click('#ptable button[data-del="' + st.products.find(p => p.name === 'Okra').id + '"]');
@@ -1515,11 +1518,87 @@ test('[share] the COMMUNITY switch off: no shared prices, no Save together, noth
     ok(await page.locator('#shLink').isVisible(), 'friend sharing still there');
     ok(await page.locator('#commBox').isHidden() && await page.locator('#commAsk').isHidden() && await page.locator('#shComm').isHidden(), 'community UI hidden');
     const table = await page.locator('#ptable').innerText();
-    ok(!/HR's price|from the community|\$2\.99/.test(table), table);
+    ok(!/from the community|\$2\.99/.test(table) && !/HR's price/.test(await page.locator('#ptable').innerHTML()), table);
     const st = await stored(page);
     eq(st.products.map(p => p.name).sort(), ['Okra', 'Whole milk'], 'nothing added, nothing removed');
     eq(o.errors, [], 'page errors');
   } finally { await o.ctx.close(); }
 });
+
+// =====================================================================
+// [review] ease-of-use review (Dec 2026): whole bags, plain prices, Start over, local ZIP prices, store pills
+// =====================================================================
+test('[review] a store that only sells a bigger bag is charged for the whole bag; the receipt says how many to buy', () => withPage(
+  { products: [P('on', 'Onions', 'Vegetables', 'lb', { walmart: [1.11, 1, 'lb'], zubaidah: [2.99, 10, 'lb'] })], list: { items: [{ id: 'on', qty: 3 }] } }, async page => {
+    // per lb Zubaidah is $0.30, but 3 lb means one 10 lb bag ($2.99); loose at Walmart is $3.33
+    eq((await receipts(page)).stores, { Zubaidah: ['3 lb (sold in 10 lb bags: buy 1 bag) = $2.99'] });
+    await page.fill('#slist input[type=number]', '12');
+    await page.locator('#slist input[type=number]').press('Tab');
+    // 12 lb: two Zubaidah bags ($5.98) beat 12 lb loose at Walmart ($13.32)
+    eq((await receipts(page)).stores, { Zubaidah: ['12 lb (sold in 10 lb bags: buy 2 bags) = $5.98'] });
+  }));
+
+test('[review] rates show whole cents; tiny rates keep their digits', () => withPage(
+  { products: [P('s', 'Salt', 'Spices', 'lb', { walmart: [3.001, 1, 'lb'] }), P('t', 'Toothpicks', 'Condiments', 'each', { walmart: [0.5, 100, 'each'] })], list: { items: [{ id: 's', qty: 1 }, { id: 't', qty: 10 }] } }, async page => {
+    eq((await receipts(page)).stores, { Walmart: ['1 lb @ $3.00 = $3.00', '10 pieces @ $0.005 = $0.05'] });
+  }));
+
+test('[review] Reset to starter prices is hidden with no starter prices; Start over needs a second tap and erases this device', async () => {
+  const { page, ctx, errors } = await open({ products: [P('m', 'Milk', 'Dairy', 'gal', { walmart: [3, 1, 'gal'] })], list: { items: [{ id: 'm', qty: 1 }] } }, { hash: '#prices', starter: { items: [] } });
+  try {
+    await page.waitForTimeout(300);
+    eq([await page.isVisible('#starterReset'), await page.isVisible('#startOver'), await page.isVisible('#localNote')], [false, true, true]);
+    await page.click('#startOver');
+    ok((await text(page, '#starterMsg')).includes('deletes all your products'), 'first tap only warns');
+    eq((await stored(page)).products.length, 1);
+    await Promise.all([page.waitForEvent('load'), page.click('#startOver')]);
+    await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
+    eq([(await stored(page)).products || [], ((await stored(page)).list || { items: [] }).items], [[], []]);
+    eq(errors, [], 'page errors');
+  } finally { await ctx.close(); }
+});
+
+test('[review] with a ZIP set, shared prices from another ZIP region are left out', async () => {
+  const today = new Date().toISOString().slice(0, 10);
+  const community = { grocial: 1, packs: [{ grocial: 1, by: 'HR', area: '14226', at: today, stores: [{ id: 'w', n: 'Wegmans' }], items: [
+    { n: 'Whole milk', u: 'gal', p: { w: [{ price: 2.79, size: 1, unit: 'gal', at: today }] } }] }] };
+  const run1 = async (area, want) => {
+    const { page, ctx, errors } = await open({ products: [P('m', 'Whole milk', 'Dairy', 'gal', { walmart: [3.5, 1, 'gal'] })], list: { items: [{ id: 'm', qty: 1 }] },
+      settings: { ...NEUTRAL, ...(area ? { area } : {}) } }, { community });
+    try {
+      await page.waitForTimeout(500);
+      eq(Object.keys((await receipts(page)).stores), want, 'ZIP ' + (area || 'none'));
+      eq(errors, [], 'page errors');
+    } finally { await ctx.close(); }
+  };
+  await run1('', ['Wegmans']); // no ZIP: shared prices are used, as before
+  await run1('14221', ['Wegmans']); // same 142 region (Buffalo)
+  await run1('90210', ['Walmart']); // California: the Buffalo price is not used
+});
+
+test('[review] the add-product form picks one store at a time from small store pills', () => withPage({ products: [] }, async page => {
+  await prices(page);
+  await page.click('#addBox summary');
+  await page.fill('#fname', 'Basmati rice');
+  eq(await page.$$eval('#spick .spb', bs => bs.map(b => b.textContent.trim())), ['Walmart', 'Wegmans', 'Zubaidah', 'Al-Aqsa']);
+  eq(await page.getAttribute('#spick [data-pick=walmart]', 'aria-selected'), 'true');
+  await page.fill('#pr-walmart', '12.99'); await page.fill('#sz-walmart', '10');
+  eq(await text(page, '#spr-walmart'), '✓', 'a priced store gets a check');
+  await page.click('#spick [data-pick=zubaidah]');
+  eq([await page.isVisible('#sb-zubaidah'), await page.isVisible('#sb-walmart'), await text(page, '#sb-zubaidah .sbn')], [true, false, 'Zubaidah']);
+  await page.fill('#pr-zubaidah', '11.49'); await page.fill('#sz-zubaidah', '10');
+  await page.click('#save');
+  eq(Object.keys((await stored(page)).products[0].prices).sort(), ['walmart', 'zubaidah']);
+}));
+
+test('[review] phone Price list: one line per product that opens to every store', () => withPage(
+  { products: [P('m', 'Milk', 'Dairy', 'gal', { walmart: [3.34, 1, 'gal'], wegmans: [3.09, 1, 'gal'] })] }, async page => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await prices(page);
+    eq(await text(page, '#ptable .rowtog'), 'Milk\n$3.09 per gal at Wegmans', 'summary line');
+    ok(!(await page.isVisible('#ptable td.acts')), 'buttons hidden until opened');
+    await page.click('#ptable .rowtog');
+    ok(await page.isVisible('#ptable td.acts'), 'opens to the buttons');
+  }));
 
 run();

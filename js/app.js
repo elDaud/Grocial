@@ -2730,9 +2730,9 @@
             (rowOpen.has(p.id) ? ' class="open"' : "") +
             '><td><button type="button" class="rowtog" aria-expanded="' +
             rowOpen.has(p.id) +
-            '"><strong>' +
+            '"><span class="rtn">' +
             esc(p.name) +
-            "</strong>" +
+            "</span>" +
             sum +
             '</button><strong class="pname">' +
             esc(p.name) +
