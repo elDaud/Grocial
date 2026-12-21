@@ -23,7 +23,7 @@
 
   // FEEDBACK_FORM: the Google Form that the link at the bottom of every tab opens. Its answers and screenshots go to
   // the form owner's Google Drive. Empty = no link.
-  const FEEDBACK_FORM = window.GROCIAL_FEEDBACK ?? "";
+  const FEEDBACK_FORM = window.GROCIAL_FEEDBACK ?? "https://forms.gle/XhokbWVEWD2xadyv5";
 
   // ---------- units and sizes ----------
   // the store list is saved data (state/stores), edited in the Stores panel on the Price list tab. These four are
