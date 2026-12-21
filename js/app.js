@@ -2004,7 +2004,7 @@
       if (on.minSave) parts.push("min " + val("minSave", dollars(v.minSave)) + " saving");
       if (on.minBasket) parts.push("min " + val("minBasket", dollars(v.minBasket)) + " basket");
       if (on.trip) parts.push(val("trip", dollars(v.trip)) + " a trip");
-      h = '<p class="tsshort">' + parts.join(" · ") + "</p>";
+      h = '<p class="tsshort">' + parts.join(" · ") + " " + sizeBtn() + "</p>";
     } else {
       const head = on.minSave || on.minBasket || on.trip ? "Fewer stores, small savings skipped." : "Lowest prices, even if it takes more stores.";
       let t =
@@ -2018,23 +2018,23 @@
       if (skip.length) t += " A store is skipped if " + skip.join(" or ") + ".";
       if (on.trip) t += " Each extra trip counts as " + val("trip", dollars(v.trip)) + ".";
       if (halalStores().length && !meat) t += " <strong" + zCh + ">" + esc(halalNames()) + " counts as a store for meat.</strong>";
-      h = '<p class="tshead">' + head + "</p><p>" + t + "</p>";
+      h = '<p class="tshead">' + head + "</p><p>" + t + " " + sizeBtn() + "</p>";
     }
     $("#tripSumText").innerHTML = h;
-    $("#tripSumSize").textContent = sumShort ? "See more" : "See less";
-    $("#tripSumSize").setAttribute("aria-expanded", String(!sumShort));
   }
-  $("#tripSumSize").onclick = () => {
+  // "See less" / "See more" sits at the end of the summary text, on the same line
+  const sizeBtn = () =>
+    '<button type="button" class="tsmore" id="tripSumSize" aria-expanded="' + !sumShort + '">' + (sumShort ? "See more" : "See less") + "</button>";
+  $("#tripSumText").addEventListener("click", (e) => {
+    if (e.target.id !== "tripSumSize") return;
     sumShort = !sumShort;
     try {
       localStorage.setItem(SUM_KEY, sumShort ? "short" : "full");
     } catch {}
     renderTripSum();
-  };
-  $("#tripSumMore").onclick = () => {
-    $("#tripMore").open = true;
-    $("#tripMore").scrollIntoView({ block: "nearest" });
-  };
+    $("#tripSumSize").focus();
+  });
+
 
   for (const k of SLIDERS)
     $("#s-" + k).addEventListener("input", (e) => {

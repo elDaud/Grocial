@@ -2070,21 +2070,22 @@ button.danger {
   background: var(--tag);
   color: var(--tagink);
 }
-.setcard .tslinks {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 16px;
-}
 .setcard .tsmore {
-  min-height: calc(44px * var(--bs));
+  display: inline;
+  min-height: 0;
+  height: auto;
+  line-height: inherit;
+  vertical-align: baseline;
+  margin: 0;
   padding: 0;
   border: 0;
   background: none;
   color: var(--ok);
   font: inherit;
   font-weight: 700;
+  text-decoration: underline;
   cursor: pointer;
+  white-space: nowrap;
 }
 .setcard .more {
   margin-top: 14px;

@@ -798,14 +798,14 @@ test('[settings] each rule can be ticked off; savings moves in 50-cent steps', (
 test('[settings] the summary at the top of Trip settings says what the rules do, highlights changes, shrinks with See less', () => withPage(
   { settings: {}, products: RULES, list: { items: [{ id: 'c', qty: 2 }] } }, async page => {
     await page.click('#tripSettings summary');
-    const sum = () => page.$eval('#tripSumText', e => e.textContent.replace(/\s+/g, ' ').trim());
+    const sum = () => page.$eval('#tripSumText', e => { const c = e.cloneNode(true); c.querySelector('#tripSumSize')?.remove(); return c.textContent.replace(/\s+/g, ' ').trim(); });
     const changed = () => page.$$eval('#tripSumText strong.ch', bs => bs.map(b => b.textContent));
     const DEF = "Fewer stores, small savings skipped.You'll shop at up to 3 stores, plus Zubaidah for meat. A store is skipped if it saves you less than $5 or you'd buy under $25 there. Each extra trip counts as $5.";
     eq(await sum(), DEF);
     eq([await changed(), await page.$eval('#tripMore', d => d.open), await page.isVisible('#s-minSave'), await page.textContent('#tripSumSize')],
       [[], false, true, 'See less'], 'defaults: nothing highlighted, the savings slider stays in view, More options closed');
-    await page.click('#tripSumMore');
-    eq(await page.$eval('#tripMore', d => d.open), true, 'Change these opens More options');
+    eq(await page.$$eval('#tripSumText p:last-child > *:last-child', b => b.map(x => x.id)), ['tripSumSize'], 'See less ends the summary text, on its line');
+    await page.click('#tripMore summary');
     await page.fill('#s-minSave', '4.5'); await page.fill('#s-maxStores', '2');
     await page.uncheck('#u-minBasket'); await page.uncheck('#s-zubaidahFixed');
     const CH = "Fewer stores, small savings skipped.You'll shop at up to 2 stores. A store is skipped if it saves you less than $4.50. Each extra trip counts as $5. Zubaidah counts as a store for meat.";
@@ -815,7 +815,7 @@ test('[settings] the summary at the top of Trip settings says what the rules do,
     await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
     await page.click('#tripSettings summary');
     eq(await sum(), 'Up to 2 stores · min $4.50 saving · $5 a trip', 'the short summary and the settings survive a reload');
-    await page.click('#tripSumMore'); await page.click('#s-reset');
+    await page.click('#tripMore summary'); await page.click('#s-reset');
     eq([await sum(), await changed()], ['Up to 3 stores · min $5 saving · min $25 basket · $5 a trip', []]);
     await page.click('#tripSumSize');
     eq(await sum(), DEF, 'See more brings the full summary back');
