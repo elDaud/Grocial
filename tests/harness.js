@@ -59,7 +59,7 @@ async function open(data = {}, opts = {}) {
   // opts.fresh: a first visit, nothing saved in this browser
   if (!opts.fresh) await page.addInitScript(s => { if (!localStorage.getItem('__seeded')) { localStorage.setItem('gco-v1', s); localStorage.setItem('__seeded', '1'); } }, JSON.stringify(seed));
   await page.goto(APP + (opts.hash || ''));
-  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('browser only'), null, { timeout: 8000 });
+  await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'), null, { timeout: 8000 });
   return { page, errors, ctx };
 }
 const stored = page => page.evaluate(() => JSON.parse(localStorage.getItem('gco-v1') || '{}'));

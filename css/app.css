@@ -815,8 +815,23 @@ header.band {
 .tradeoff {
   margin: 14px 0 6px;
 }
-.tradeoff h3 {
-  margin-bottom: 2px;
+.tradeoff > summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding: 6px 0;
+}
+.tradeoff th {
+  font-size: 12px;
+  color: var(--mut);
+  font-weight: 600;
+  text-align: start;
+}
+.tradeoff th.num {
+  text-align: end;
+}
+#pbTrip[data-changed="1"]::after {
+  content: " •";
+  color: var(--accent, #ffd54a);
 }
 .tradeoff table {
   margin-top: 6px;
@@ -1053,9 +1068,62 @@ button.info[aria-expanded="true"] {
 .addbody {
   padding: 0 16px 16px;
 }
-/* one store at a time, chosen in the Store dropdown */
+/* one store at a time, picked from big store buttons; the box below is headed with that store's name */
 .storepick {
-  margin-top: 12px;
+  margin-top: 14px;
+}
+.spq {
+  margin: 0 0 6px;
+  font-weight: 700;
+}
+.spick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* small store pills, so 8 or more stores still fit in two or three rows on a phone */
+.spb {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 4px 12px 4px 10px;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+.spb::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--sc);
+}
+.spb .spr {
+  font-size: 13px;
+  color: var(--ok);
+}
+.spb .spr:empty {
+  display: none;
+}
+.spb[aria-selected="true"] {
+  background: var(--sc);
+  border-color: var(--sc);
+  color: #fff;
+}
+.spb[aria-selected="true"]::before {
+  background: #fff;
+}
+.spb[aria-selected="true"] .spr {
+  color: #fff;
+}
+.spb:disabled {
+  opacity: 0.4;
+  text-decoration: line-through;
 }
 .stores {
   display: block;
@@ -1066,6 +1134,13 @@ button.info[aria-expanded="true"] {
 }
 .sbox.cur {
   display: block;
+  border: 2px solid var(--sc);
+  border-top-width: 5px;
+}
+.sbox .sbn {
+  margin: 0 0 6px;
+  font-size: 17px;
+  color: var(--sc);
 }
 .fsum {
   margin: 0 0 10px;
@@ -1158,7 +1233,13 @@ button.info[aria-expanded="true"] {
 .pb.on span {
   color: inherit;
 }
-.pb.on strong::before {
+.pb.use,
+.k-use {
+  border: 2px solid var(--ink);
+}
+.pb.on strong::before,
+.pb.use strong::before,
+.k-use::before {
   content: "✓ ";
 }
 .lpnote {
@@ -1949,4 +2030,118 @@ details.partial summary {
 }
 .ped .regrow + .row {
   margin-top: 8px;
+}
+
+/* Start over: a destructive action, so it reads in red */
+button.danger {
+  color: #b3261e;
+  border-color: #e3a6a1;
+}
+
+/* Trip settings: one rule in view, the rest under "More options" */
+.setcard .more {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+.setcard .more > summary {
+  cursor: pointer;
+  font-weight: 700;
+  padding: 6px 0;
+}
+
+/* Price list: on wide screens the full table; on phones one line per product that opens to every store */
+.rowtog,
+.psum {
+  display: none;
+}
+@media (max-width: 600px) {
+  #ptable tr[data-row] {
+    padding-block: 0;
+  }
+  #ptable tr[data-row] > td:first-child {
+    padding-inline-start: 0;
+  }
+  #ptable tr[data-row] > td:first-child::before {
+    display: none;
+  }
+  #ptable .rowtog {
+    display: flex;
+    width: 100%;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+    padding: 12px 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: 15px;
+    color: var(--ink);
+    text-align: start;
+    min-height: 44px;
+  }
+  #ptable .rowtog .rtn {
+    font-weight: 700;
+  }
+  #ptable .rowtog .psum {
+    display: inline;
+    font-size: 13px;
+    color: var(--mut);
+    white-space: nowrap;
+  }
+  #ptable .rowtog .psum b {
+    color: var(--ink);
+  }
+  #ptable .rowtog::after {
+    content: "›";
+    font-size: 18px;
+    color: var(--mut);
+    transition: transform 0.15s;
+  }
+  #ptable tr.open .rowtog::after {
+    transform: rotate(90deg);
+  }
+  #ptable .pname,
+  #ptable tr[data-row]:not(.open) > td:first-child > :not(.rowtog),
+  #ptable tr[data-row]:not(.open) > td:not(:first-child) {
+    display: none;
+  }
+  #ptable tr.open {
+    padding-bottom: 12px;
+  }
+}
+@media (max-width: 600px) {
+  #ptable tbody tr[data-row] > td:first-child {
+    grid-column: 1 / -1;
+  }
+  #ptable tbody tr[data-row].open > td.acts {
+    grid-row: 2 / span 12;
+  }
+}
+
+/* In store: two separate price edits. The price button is today's counter price; ✎ Regular price updates the list */
+.tick .tp {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.1;
+}
+.tick .tp .tpc {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--mut);
+  text-decoration: none;
+}
+.ped .pedh {
+  margin: 0 0 6px;
+  font-weight: 700;
+}
+.ped.today {
+  border-inline-start: 4px solid var(--ok);
+}
+.ped.reg {
+  border-inline-start: 4px solid var(--ink);
+}
+.tick.done .tp .tpc {
+  display: none;
 }

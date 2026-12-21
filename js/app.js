@@ -166,13 +166,16 @@
       /[&<>"']/g,
       (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
     );
+  // shared names arrive as typed ("milk"); a new product gets a capital first letter ("Milk")
+  const capFirst = (t) => String(t).charAt(0).toUpperCase() + String(t).slice(1);
   const money = (n) =>
     Number.isFinite(+n)
       ? (n < 0 ? "-$" : "$") + (Math.round((Math.abs(n) + 1e-9) * 100) / 100).toFixed(2)
       : "–";
-  // rates: whole cents as $1.33; otherwise up to 3 decimals ($1.333), and more for tiny rates so they never show $0.00
+  // rates: cents ($1.33); only rates under 10 cents get more decimals, so they never show $0.00
   const rmoney = (r) => {
     if (!Number.isFinite(r)) return "–";
+    if (r >= 0.1) return money(r); // shoppers read cents; extra decimals only for rates under 10 cents
     const v = +r.toFixed(r >= 0.01 ? 3 : 4); // round first, so 0.99999 shows as $1.00, not "$1."
     if (Math.abs(v * 100 - Math.round(v * 100)) < 1e-6) return money(v);
     return "$" + String(v);
@@ -342,14 +345,13 @@
     if (meatOnly(p) && !halalAt(sid)) return [];
     const by = {};
     for (const e of [...(Array.isArray(p.shared?.[sid]) ? p.shared[sid] : []), ...communityFor(p, sid)])
-      if (e && e.by && ageDays(whenOf(e)) <= FRESH_DAYS && (!by[e.by] || whenOf(e) > whenOf(by[e.by]))) by[e.by] = e;
+      if (e && e.by && !otherRegion(e.area) && ageDays(whenOf(e)) <= FRESH_DAYS && (!by[e.by] || whenOf(e) > whenOf(by[e.by]))) by[e.by] = e;
     return Object.values(by)
       .map((e) => offerOf(p, e))
       .filter(Boolean)
       .sort((a, b) => a.r - b.r);
   }
   // the friend whose price a store uses for this product, or "" when it's your own price (or none)
-  const friendAt = (p, sid) => offers(p, sid)[0]?.e?.by || "";
   // "today", "yesterday", "5 days ago", "3 weeks ago"
   function ago(t) {
     const d = Math.floor(ageDays(t));
@@ -726,6 +728,34 @@
     }
     db.doc("state/meta").set({ ...seedDb.meta, seeded: today() }).catch(err);
   }
+  // Reset to starter prices only shows when there are starter prices to reset to
+  fetchStarter()
+    .then((items) => $("#starterReset").classList.toggle("hide", !items.length))
+    .catch(() => {});
+  // Start over (data kept on this device only): tap twice, then everything saved here is erased
+  let overArmed = false,
+    overT;
+  $("#startOver").onclick = () => {
+    const b = $("#startOver"),
+      m = $("#starterMsg");
+    if (!overArmed) {
+      overArmed = true;
+      b.textContent = "Tap again to erase";
+      m.textContent = "This deletes all your products, lists, saved lists, budget and settings.";
+      overT = setTimeout(() => {
+        overArmed = false;
+        b.textContent = "Start over";
+        m.textContent = "";
+      }, 4000);
+      return;
+    }
+    clearTimeout(overT);
+    try {
+      localStorage.removeItem(LS);
+    } catch (e) {}
+    location.hash = "#plan";
+    location.reload();
+  };
   let resetArmed = false,
     resetT;
   $("#starterReset").onclick = async () => {
@@ -875,18 +905,13 @@
       for (const s of ids) {
         const { r, mw } = lineRate(p, o, s);
         if (r == null) continue;
-        const ur = (r * o[3]) / (CMP[p.unit] || CMP.each)[1];
-        at[s] = {
-          p,
-          k,
-          qty,
-          u: o[0],
-          ur,
-          s,
-          r,
-          mw: mw != null && (bag || p.unit === "lb") && Math.abs(mw - (bag ? o[3] : 1)) >= 0.005 ? mw : null,
-          cost: Math.round(ur * qty * 100 + 1e-7) / 100,
-        };
+        const base = (CMP[p.unit] || CMP.each)[1],
+          ur = (r * o[3]) / base,
+          w = mw != null && (bag || p.unit === "lb") && Math.abs(mw - (bag ? o[3] : 1)) >= 0.005 ? mw : null;
+        // a store that only sells this in bigger bags: you pay for whole bags, so 3 lb from a 10 lb bag costs the bag
+        const bags = w != null ? Math.max(1, Math.ceil((qty * o[3]) / w - 1e-6)) : 0,
+          cost = bags ? (bags * w * r) / base : ur * qty;
+        at[s] = { p, k, qty, u: o[0], ur, s, r, mw: w, bags, cost: Math.round(cost * 100 + 1e-7) / 100 };
       }
       return at;
     });
@@ -963,41 +988,44 @@
   function tradeoffHtml(res, os) {
     if (!res.chosen) return "";
     const ch = res.chosen;
-    const stop = ch.stores.find((s) => !ch.counted.includes(s));
-    const fixedNote = stop ? " (the " + esc(sName(stop)) + " meat stop adds no trip cost)" : "";
-    let h =
-      '<div class="tradeoff"><h3>Fewer stores or lower price?</h3><p class="sm">Cheaper plans can be skipped if a store isn\'t worth the trip.</p><p class="sm mut">' +
-      res.options
-        .map((o) => kLabel(o.plan) + ": " + money(o.plan.score))
-        .join(" · ") +
-      fixedNote +
-      '</p><div class="scroll"><table><tbody>' +
-      res.options
-        .map((o) => {
-          const p = o.plan;
-          let note;
-          if (o.chosen) note = '<span class="pick">Your plan</span>';
-          else if (!o.ok) note = "Skipped: " + whyNot(p, os);
-          else note = "Costs " + money(p.score - ch.score) + " more";
-          return (
-            '<tr class="' +
-            (o.chosen ? "on" : o.ok ? "" : "off") +
-            '"><td><strong>' +
-            kLabel(o.plan) +
-            '</strong><div class="sm mut">' +
-            planStoresLabel(p) +
-            '</div></td><td class="num">' +
-            money(p.total) +
-            (p.tripCost > 0 ? '<div class="sm mut">+ ' + money(p.tripCost) + " trips</div>" : "") +
-            '</td><td class="num"><strong>' +
-            money(p.score) +
-            '</strong></td><td class="sm">' +
-            note +
-            "</td></tr>"
-          );
-        })
-        .join("") +
-      "</tbody></table></div>";
+    let h = "";
+    if (res.options.length > 1) {
+      // closed unless a cheaper plan was skipped, so the shopper sees why it wasn't used
+      const skipped = res.options.some((o) => !o.chosen && o.plan.total < ch.total - 0.005);
+      h +=
+        '<details class="tradeoff"' +
+        (skipped ? " open" : "") +
+        "><summary>Compare plans with fewer or more stores</summary>" +
+        '<p class="sm">Cheaper plans can be skipped if a store isn\'t worth the trip.</p>' +
+        '<div class="scroll"><table><thead><tr><th>Stores</th><th class="num">Groceries</th><th class="num">With trips</th><th></th></tr></thead><tbody>' +
+        res.options
+          .map((o) => {
+            const p = o.plan;
+            let note;
+            if (o.chosen) note = '<span class="pick">Your plan</span>';
+            else if (!o.ok) note = "Skipped: " + whyNot(p, os);
+            else note = "Costs " + money(p.score - ch.score) + " more";
+            return (
+              '<tr class="' +
+              (o.chosen ? "on" : o.ok ? "" : "off") +
+              '"><td><strong>' +
+              kLabel(o.plan) +
+              '</strong><div class="sm mut">' +
+              planStoresLabel(p) +
+              '</div></td><td class="num">' +
+              money(p.total) +
+              '</td><td class="num"><strong>' +
+              money(p.score) +
+              "</strong>" +
+              (p.tripCost > 0 ? '<div class="sm mut">incl. ' + money(p.tripCost) + " trips</div>" : "") +
+              '</td><td class="sm">' +
+              note +
+              "</td></tr>"
+            );
+          })
+          .join("") +
+        "</tbody></table></div></details>";
+    }
     if (res.relaxed)
       h +=
         '<div class="warn">Your list needs more than ' +
@@ -1005,23 +1033,12 @@
         " store" +
         (os.maxStores === 1 ? "" : "s") +
         " to price every item, so the store limit was raised for this plan.</div>";
-    return h + "</div>";
+    return h;
   }
-  // one line on the plan listing the rules that are on
-  function rulesHtml(os) {
-    const parts = [],
-      halalStop = os.zubaidahFixed && halalStores().length > 0;
-    if (os.on.minBasket) parts.push("an extra store needs " + dollars(os.minBasket) + "+ of items");
-    if (os.on.minSave) parts.push("an extra store must save " + dollars(os.minSave) + "+");
-    if (os.on.trip) parts.push("each extra stop counts as " + dollars(os.trip));
-    if (os.on.maxStores)
-      parts.push("up to " + os.maxStores + " store" + (os.maxStores === 1 ? "" : "s") + (halalStop ? " plus " + esc(halalNames()) + " for meat" : ""));
-    else if (halalStop) parts.push(halalStores().length > 1 ? esc(halalNames()) + " is a free meat stop" : esc(halalNames()) + " is a fixed meat stop");
-    return (
-      '<p class="sm mut rules">Settings: ' +
-      (parts.length ? parts.join("; ") : "no store rules, so every item goes to its cheapest store") +
-      '. <a href="#trips">Change</a></p>'
-    );
+  // Trip settings that differ from the defaults, so the button can say "(changed)" instead of a rules sentence
+  function tripChanged() {
+    const os = optSettings();
+    return RULES.some((k) => !os.on[k] || os[k] !== OPT_DEF[k]) || !os.zubaidahFixed;
   }
   // under each list item: what it costs at every store that has a price. Green is the cheapest, red the priciest,
   // yellow the store the plan uses (the optimal one, or the one you tapped)
@@ -1070,11 +1087,12 @@
           const l = at[s.id];
           if (!l) return "";
           const on = s.id === cur,
+            mine = on && it.s === s.id,
             tag = spread && Math.abs(l.cost - lo) < 0.005 ? "lo" : spread && Math.abs(l.cost - hi) < 0.005 ? "hi" : "";
           return (
             '<button type="button" class="pb ' +
             tag +
-            (on ? " on" : "") +
+            (mine ? " on" : on ? " use" : "") +
             '"' +
             (k >= 0 ? ' style="grid-column:' + (k + 1) + '"' : "") +
             ' data-ps="' +
@@ -1084,7 +1102,7 @@
             '" aria-pressed="' +
             on +
             '" aria-label="' +
-            esc(o.rows[i].p.name + " at " + s.n + ": " + money(l.cost) + (tag === "lo" ? ", cheapest" : tag === "hi" ? ", priciest" : "") + (on ? ", selected" : "")) +
+            esc(o.rows[i].p.name + " at " + s.n + ": " + money(l.cost) + (tag === "lo" ? ", cheapest" : tag === "hi" ? ", priciest" : "") + (mine ? ", your pick" : on ? ", in your plan" : "")) +
             '"><span>' +
             esc(s.n) +
             "</span><strong>" +
@@ -1102,7 +1120,13 @@
             '. <button type="button" class="linkb" data-auto="' +
             esc(lk(it)) +
             '">Use the best plan</button></p>'
-          : "");
+          : spread && cur && at[cur] && at[cur].cost - lo >= 0.005
+            ? '<p class="sm mut lpnote">Bought at ' +
+              esc(sName(cur)) +
+              " to keep to fewer stores (+" +
+              money(at[cur].cost - lo) +
+              ")</p>"
+            : "");
     }
     $("#lpLegend").classList.toggle("hide", !any);
   }
@@ -1303,7 +1327,10 @@
         o.partial.map((x) => esc(x.s.n) + " was compared on " + x.priced + " of " + x.of + " items").join("; ") +
         '. Add their missing prices on the <a href="#prices">Price list</a> to compare them fully.</p></details>';
     if (res.approx) h += '<p class="sm mut">With this many stores, the plan is a close estimate rather than the exact best.</p>';
-    h += tradeoffHtml(res, os) + rulesHtml(os);
+    h += tradeoffHtml(res, os);
+    const tc = tripChanged();
+    $("#tripSettings > summary").textContent = tc ? "Trip settings (changed)" : "Trip settings";
+    $("#pbTrip").dataset.changed = tc ? "1" : "";
     h +=
       '<div class="receipts">' +
       STORES.filter((s) => byStore[s.id])
@@ -1327,17 +1354,13 @@
                   fmtQty(l.qty) +
                   " " +
                   esc(qlabel(l.p.unit, l.u, l.qty)) +
-                  " @ " +
-                  rmoney(l.ur) +
+                  (l.bags ? "" : " @ " + rmoney(l.ur)) +
                   (l.mw != null
-                    ? " (priced from its " +
-                      esc(String(+l.mw.toFixed(2))) +
-                      " lb " +
-                      (Math.abs(l.mw - 1) < 0.005 ? "loose price" : "bag") +
-                      ")"
+                    ? Math.abs(l.mw - 1) < 0.005
+                      ? " (priced from its loose price)"
+                      : " (sold in " + esc(String(+l.mw.toFixed(2))) + " lb bags: buy " + plural(l.bags, "bag") + ")"
                     : "") +
                   "</span>" +
-                  (friendAt(l.p, l.s) ? ' <span class="cat fr">' + esc(friendAt(l.p, l.s)) + "'s price</span>" : "") +
                   "</span><span>" +
                   money(l.cost) +
                   "</span></div>",
@@ -1899,13 +1922,28 @@
   function buildStoreForms() {
     const u = dim($("#funit").value);
     $("#fstore").innerHTML = STORES.map((s) => '<option value="' + s.id + '">' + esc(s.n) + "</option>").join("");
+    // the store being priced, as big buttons in each store's colour, so it's always clear which store a price is for
+    $("#spick").innerHTML = STORES.map(
+      (s) =>
+        '<button type="button" class="spb" role="tab" data-pick="' +
+        s.id +
+        '" style="--sc:' +
+        s.c +
+        '"><span class="spn">' +
+        esc(s.n) +
+        '</span><span class="spr" id="spr-' +
+        s.id +
+        '"></span></button>',
+    ).join("");
     $("#sforms").innerHTML = STORES.map(
       (s) =>
         '<div class="sbox" id="sb-' +
         s.id +
         '" style="--sc:' +
         s.c +
-        '"><div class="row"><div><label for="pr-' +
+        '"><h4 class="sbn">' +
+        esc(s.n) +
+        '</h4><div class="row"><div><label for="pr-' +
         s.id +
         '">Price $</label><input id="pr-' +
         s.id +
@@ -1942,7 +1980,14 @@
     if (!STORES.some((s) => s.id === fStore)) fStore = STORES[0]?.id;
     $("#fstore").value = fStore;
     STORES.forEach((s) => $("#sb-" + s.id)?.classList.toggle("cur", s.id === fStore));
+    for (const b of document.querySelectorAll("#spick .spb")) b.setAttribute("aria-selected", String(b.dataset.pick === fStore));
   }
+  $("#spick").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-pick]");
+    if (!b || b.disabled) return;
+    showStore(b.dataset.pick);
+    $("#pr-" + fStore)?.focus();
+  });
   $("#fstore").onchange = () => showStore($("#fstore").value);
   function addMoreRow(sid, e) {
     const u = dim($("#funit").value);
@@ -2076,6 +2121,13 @@
       o.disabled = off;
       o.textContent =
         s.n + (off ? " (not used: halal)" : rs[i] != null ? " · " + rmoney(rs[i]) + per + (warned.has(s.id) ? " ⚠" : "") : "");
+      const b = document.querySelector('#spick [data-pick="' + s.id + '"]');
+      if (b) {
+        b.disabled = off;
+        b.classList.toggle("has", rs[i] != null);
+        $("#spr-" + s.id).textContent = off ? "" : rs[i] != null ? (warned.has(s.id) ? "⚠" : "✓") : "";
+        b.title = off ? s.n + ": not used for halal meat" : rs[i] != null ? s.n + ": " + rmoney(rs[i]) + per : s.n + ": no price yet";
+      }
     });
     const have = STORES.filter((s, i) => rs[i] != null);
     $("#fsum").innerHTML = have.length
@@ -2097,7 +2149,7 @@
         (meat || have.length === STORES.length ? "" : ". Pick another store above to add its price.")
       : meat
         ? ""
-        : "Enter a price for any store. Pick another store above to add more.";
+        : "Pick a store above, enter its price, then pick the next store.";
   }
   // Also called: other names you type for this product, comma separated; used only while the box is ticked
   function readAka(name) {
@@ -2623,8 +2675,21 @@
   $("#area").onchange = (e) => {
     settings.area = e.target.value.trim();
     saveSettings();
+    indexCommunity(); // a new ZIP changes which shared prices are local
+    renderAll();
   };
   const histOpen = new Set(); // products whose price history is open on the Price list
+  const rowOpen = new Set(); // phones: Price list rows opened to show every store
+  $("#ptable").addEventListener("click", (e) => {
+    const t = e.target.closest(".rowtog");
+    if (!t) return;
+    const tr = t.closest("tr"),
+      id = tr.dataset.row,
+      on = !rowOpen.has(id);
+    on ? rowOpen.add(id) : rowOpen.delete(id);
+    tr.classList.toggle("open", on);
+    t.setAttribute("aria-expanded", String(on));
+  });
   function renderTable() {
     const q = norm($("#q").value);
     const rows = products
@@ -2652,15 +2717,30 @@
             const r = rs[STORES.indexOf(s)];
             if (r != null && (!other || r < other.r)) other = { r, s };
           });
+          // phones: a one-line summary (cheapest price and where) that opens to every store's price and the buttons
+          const bi = rs.findIndex((r) => r != null && r === min),
+            sum =
+              bi >= 0
+                ? '<span class="psum"><b>' + rmoney(min) + "</b> per " + esc(ul(p.unit)) + " at " + esc(STORES[bi].n) + "</span>"
+                : '<span class="psum mut">No price yet</span>';
           return (
-            "<tr><td><strong>" +
+            '<tr data-row="' +
+            esc(p.id) +
+            '"' +
+            (rowOpen.has(p.id) ? ' class="open"' : "") +
+            '><td><button type="button" class="rowtog" aria-expanded="' +
+            rowOpen.has(p.id) +
+            '"><span class="rtn">' +
+            esc(p.name) +
+            "</span>" +
+            sum +
+            '</button><strong class="pname">' +
             esc(p.name) +
             '</strong><span class="cat">' +
             esc(p.category) +
             "</span>" +
             (p.aka?.length ? '<span class="src">also called ' + esc(p.aka.join(", ")) + "</span>" : "") +
             (COMMUNITY && p.fromCommunity && !Object.keys(p.prices || {}).length ? '<span class="src fr">from the community</span>' : "") +
-            (p.updated ? '<span class="src">updated ' + esc(p.updated) + "</span>" : "") +
             "</td><td>per " +
             ul(p.unit) +
             "</td>" +
@@ -2671,7 +2751,7 @@
                 n = offers(p, s.id).length;
               if (r == null)
                 return (
-                  '<td class="num mut">' + (meatOnly(p) && !halalAt(s.id) ? "halal: n/a" : "–") + "</td>"
+                  '<td class="num mut">' + "–" + "</td>"
                 );
               return (
                 '<td class="num"><span class="' +
@@ -2689,14 +2769,14 @@
                 (n > 1 ? " · " + n + " prices" : "") +
                 "</span>" +
                 (e.by
-                  ? '<span class="src fr">' + esc(e.by) + "'s price · " + esc(ago(whenOf(e))) + "</span>"
+                  ? '<span class="src fr" title="' + esc(e.by) + "'s price\">" + esc(ago(whenOf(e))) + "</span>"
                   : (() => {
                       const lo = lowNote(p, s.id, r),
                         fb = settings.useShared === false ? null : friendOffers(p, s.id)[0];
                       return (
                         (lo ? '<span class="src dn">' + lo + "</span>" : "") +
                         (fb && fb.r < r - 0.004
-                          ? '<span class="src fr">' + esc(fb.e.by) + ": " + rmoney(fb.r) + " · " + esc(ago(whenOf(fb.e))) + "</span>"
+                          ? '<span class="src fr">Shared: ' + rmoney(fb.r) + " · " + esc(ago(whenOf(fb.e))) + "</span>"
                           : "")
                       );
                     })()) +
@@ -3023,7 +3103,7 @@
           '">' +
           (sale && Math.abs(now - l.cost) > 0.004 ? "<s>" + money(l.cost) + "</s> " : "") +
           money(now) +
-          "</button>";
+          '<span class="tpc">paid today?</span></button>';
       }
       let h =
         '<div class="tick' +
@@ -3046,13 +3126,13 @@
         sub +
         "</label>" +
         (l
-          ? '<button type="button" class="upd" data-reg="' + esc(k) + '" aria-expanded="' + (editing === "reg:" + k) + '" aria-label="New regular price for ' + esc(p.name) + " at " + esc(sName(l.s)) + '">✎ New price</button>'
+          ? '<button type="button" class="upd" data-reg="' + esc(k) + '" aria-expanded="' + (editing === "reg:" + k) + '" aria-label="New price for ' + esc(p.name) + " at " + esc(sName(l.s)) + '">✎ New price</button>'
           : "") +
         "</div>";
       if (l && editing === "reg:" + k) {
         const e = regEntry(l);
         h +=
-          '<div class="ped"><label for="reg-in">New regular price at ' +
+          '<div class="ped reg"><p class="pedh">New price</p><label for="reg-in">New shelf price at ' +
           esc(sName(l.s)) +
           '</label><div class="row regrow"><span class="pre">$</span><input id="reg-in" type="number" min="0" step="0.01" inputmode="decimal" value="' +
           (e.price ? (+e.price).toFixed(2) : "") +
@@ -3063,11 +3143,11 @@
           (e.label ? " " + esc(e.label) : "") +
           '</span></div><div class="row"><button type="button" class="pri nf" data-rsave="' +
           esc(k) +
-          '">Save</button><button type="button" class="ghost nf" data-pcancel>Cancel</button></div><p class="msg" id="reg-msg" role="status"></p><p class="mut sm">Changes your price list. For a sale today only, tap the price instead.</p></div>';
+          '">Save</button><button type="button" class="ghost nf" data-pcancel>Cancel</button></div><p class="msg" id="reg-msg" role="status"></p><p class="mut sm">Updates your price list, so every future plan uses this price.</p></div>';
       }
       if (l && editing === k)
         h +=
-          '<div class="ped"><label for="ped-in">Total you paid for ' +
+          '<div class="ped today"><p class="pedh">Paid at the counter today</p><label for="ped-in">Total you paid for ' +
           sub +
           (l.p.unit === "box12" || l.p.unit === "box18" ? "" : " (not the per-" + UL[l.p.unit] + " price)") +
           ' $</label><div class="row"><input id="ped-in" type="number" min="0" step="0.01" inputmode="decimal" value="' +
@@ -3080,7 +3160,7 @@
             : "") +
           '<button type="button" class="ghost nf" data-pcancel>Cancel</button></div><p class="mut sm">Regular price ' +
           money(l.cost) +
-          ". Only today's trip changes; your price list stays the same.</p></div>";
+          ". Only this trip and your budget use it; your price list stays the same.</p></div>";
       return h;
     };
     let h = STORES.filter((s) => by[s.id])
@@ -3994,7 +4074,7 @@
         const g = guess(r.it.n);
         q = {
           id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-          name: r.it.n,
+          name: capFirst(r.it.n),
           category: commCat(r.it),
           unit: r.it.u,
           prices: {},
@@ -4222,12 +4302,21 @@
     if (!commLook.has(c)) commLook.set(c, commIdx.has(c) ? [c] : [...commIdx.keys()].filter((k) => closeKeys(c, k)));
     return commLook.get(c);
   }
+  // prices are local: with your ZIP set, shared prices from another region (a different first 3 ZIP digits, such as
+  // 142 for Buffalo) are left out, so a list from New York and one from California never mix
+  const zip3 = (a) => (String(a || "").match(/\b(\d{3})\d{2}\b/) || [])[1] || "";
+  const otherRegion = (area) => {
+    const mine = zip3(settings.area),
+      theirs = zip3(area);
+    return !!(mine && theirs && mine !== theirs);
+  };
   function indexCommunity() {
     commIdx = new Map();
     commLook = new Map();
     const me = nameKey(settings.shareName || "");
     for (const pk of community) {
       if (me && nameKey(pk.by) === me) continue; // your own prices come back as yours already
+      if (otherRegion(pk.area)) continue;
       for (const it of pk.items)
         for (const n of new Set([it.n, ...it.aka].map(canonKey)))
           for (const [sid, es] of Object.entries(it.p)) {
@@ -4276,7 +4365,7 @@
     try {
       const add = rows.map((r) => ({
         id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
-        name: r.it.n,
+        name: capFirst(r.it.n),
         category: commCat(r.it),
         unit: r.it.u,
         prices: {},
@@ -4386,7 +4475,7 @@
     e.target.disabled = true;
     await putProduct({
       id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-      name: r.it.n,
+      name: capFirst(r.it.n),
       category: commCat(r.it),
       unit: r.it.u,
       prices: {},
@@ -4435,14 +4524,18 @@
       await new Promise((r) => setTimeout(r, 100));
     const c = window.claude;
     if (!c || !c.use) {
-      $("#status").textContent = "Saved in this browser only";
+      $("#status").textContent = "Saved on this device";
+      $("#startOver").classList.remove("hide");
+      $("#localNote").classList.remove("hide");
       return;
     }
     sample = await c.use("sample").catch(() => null);
     $("#estimate").classList.toggle("hide", !sample);
     db = await c.use("db").catch(() => null);
     if (!db) {
-      $("#status").textContent = "Saved in this browser only (sign in to sync)";
+      $("#status").textContent = "Saved on this device (sign in to sync)";
+      $("#startOver").classList.remove("hide");
+      $("#localNote").classList.remove("hide");
       return;
     }
     products = [];
