@@ -2605,10 +2605,13 @@ button.tadd {
   content: "▴";
 }
 .fbhelp {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   margin: 14px 0 0;
 }
-.fbhelp .sm {
-  margin-left: 6px;
+.fbhelp button {
+  flex: none;
 }
 .fbfoot {
   margin: 0;
