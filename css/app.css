@@ -1077,42 +1077,53 @@ button.info[aria-expanded="true"] {
   font-weight: 700;
 }
 .spick {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
+/* small store pills, so 8 or more stores still fit in two or three rows on a phone */
 .spb {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  min-height: 52px;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-top: 4px solid var(--sc);
-  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 4px 12px 4px 10px;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
   background: var(--bg);
   color: var(--ink);
   font: inherit;
-  text-align: start;
-}
-.spb .spn {
-  font-weight: 700;
-}
-.spb .spr {
-  font-size: 12.5px;
-  color: var(--mut);
-}
-.spb.has .spr {
-  color: var(--ok);
+  font-size: 14px;
   font-weight: 600;
 }
+.spb::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--sc);
+}
+.spb .spr {
+  font-size: 13px;
+  color: var(--ok);
+}
+.spb .spr:empty {
+  display: none;
+}
 .spb[aria-selected="true"] {
-  border: 2px solid var(--sc);
-  border-top-width: 4px;
-  background: color-mix(in srgb, var(--sc) 12%, var(--bg));
+  background: var(--sc);
+  border-color: var(--sc);
+  color: #fff;
+}
+.spb[aria-selected="true"]::before {
+  background: #fff;
+}
+.spb[aria-selected="true"] .spr {
+  color: #fff;
 }
 .spb:disabled {
-  opacity: 0.45;
+  opacity: 0.4;
+  text-decoration: line-through;
 }
 .stores {
   display: block;

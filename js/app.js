@@ -1933,7 +1933,7 @@
         esc(s.n) +
         '</span><span class="spr" id="spr-' +
         s.id +
-        '">no price</span></button>',
+        '"></span></button>',
     ).join("");
     $("#sforms").innerHTML = STORES.map(
       (s) =>
@@ -2125,7 +2125,8 @@
       if (b) {
         b.disabled = off;
         b.classList.toggle("has", rs[i] != null);
-        $("#spr-" + s.id).textContent = off ? "not halal" : rs[i] != null ? "✓ " + rmoney(rs[i]) + per + (warned.has(s.id) ? " ⚠" : "") : "no price";
+        $("#spr-" + s.id).textContent = off ? "" : rs[i] != null ? (warned.has(s.id) ? "⚠" : "✓") : "";
+        b.title = off ? s.n + ": not used for halal meat" : rs[i] != null ? s.n + ": " + rmoney(rs[i]) + per : s.n + ": no price yet";
       }
     });
     const have = STORES.filter((s, i) => rs[i] != null);
@@ -3125,13 +3126,13 @@
         sub +
         "</label>" +
         (l
-          ? '<button type="button" class="upd" data-reg="' + esc(k) + '" aria-expanded="' + (editing === "reg:" + k) + '" aria-label="Regular price changed for ' + esc(p.name) + " at " + esc(sName(l.s)) + '">✎ Regular price</button>'
+          ? '<button type="button" class="upd" data-reg="' + esc(k) + '" aria-expanded="' + (editing === "reg:" + k) + '" aria-label="New price for ' + esc(p.name) + " at " + esc(sName(l.s)) + '">✎ New price</button>'
           : "") +
         "</div>";
       if (l && editing === "reg:" + k) {
         const e = regEntry(l);
         h +=
-          '<div class="ped reg"><p class="pedh">Regular price changed</p><label for="reg-in">New shelf price at ' +
+          '<div class="ped reg"><p class="pedh">New price</p><label for="reg-in">New shelf price at ' +
           esc(sName(l.s)) +
           '</label><div class="row regrow"><span class="pre">$</span><input id="reg-in" type="number" min="0" step="0.01" inputmode="decimal" value="' +
           (e.price ? (+e.price).toFixed(2) : "") +

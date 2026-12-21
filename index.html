@@ -14,7 +14,7 @@
       href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="css/app.css?v=d8cb2cbb4b" />
+    <link rel="stylesheet" href="css/app.css?v=7c122b041b" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -200,7 +200,7 @@
               The rate per lb is worked out, and you can then buy it by the bag in your shopping list.
             </p>
             <div class="storepick">
-              <p class="spq" id="spq">Which store is this price from?</p>
+              <p class="spq" id="spq">Pick a store, then enter its price</p>
               <div class="spick" id="spick" role="tablist" aria-labelledby="spq"></div>
               <select id="fstore" class="vh" tabindex="-1" aria-hidden="true"></select>
             </div>
@@ -335,7 +335,7 @@
           </div>
           <p class="hint hide" id="shopHint">
             Two ways to change a price: <strong>tap the price</strong> for what you paid at the counter today (a sale or offer, this trip only), or
-            <strong>✎ Regular price</strong> when the shelf price has changed for good (updates your price list).
+            <strong>✎ New price</strong> when the shelf price has changed for good (updates your price list).
           </p>
           <div id="shopOut"></div>
           <div class="card hide" id="finish">
@@ -440,6 +440,6 @@
       <form method="dialog"><button class="pri" id="thanksOk">You're welcome</button></form>
     </dialog>
     <script src="js/optimizer.js?v=5469c3fc31"></script>
-    <script src="js/app.js?v=aa4acfbaf6"></script>
+    <script src="js/app.js?v=dd24206c9d"></script>
   </body>
 </html>
