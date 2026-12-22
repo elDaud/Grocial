@@ -645,7 +645,7 @@ test('[ui] (i) buttons open and close their help text', () => withPage({ product
   const box = await page.locator('[data-info="i-cmp"]').boundingBox();
   ok(box.width >= 44 && box.height >= 44, JSON.stringify(box));
   await page.click('#t-plan'); await page.click('#tripSettings summary'); await page.click('#tripMore summary'); await page.click('[data-info="i-trip"]');
-  ok((await text(page, '#i-trip')).includes('Halal meat only comes from Zubaidah'));
+  ok((await text(page, '#i-trip')).includes('Meat only comes from stores marked as halal'));
 }));
 
 // a Galaxy A34 running Samsung Internet: a 384 px wide touch screen. Taps here are real touch taps, not clicks.
@@ -1904,6 +1904,8 @@ test('[tour] the savings slider switches the practice plan at $4.80, and nothing
     eq(await text(page, '#tSaveHint'), 'The second stop saves $4.80, which clears your bar, so the plan buys the sale oil at Wegmans and the rest at Walmart.');
     await page.click('#tourBody [data-s=peek]');
     ok((await text(page, '#tourBody .tpeek')).includes('$25'), 'shows the real $25 basket, not the practice $10');
+    const peek = await text(page, '#tourBody .tpeek');
+    ok(peek.includes('Your halal meat store is a free stop') && !peek.includes('Zubaidah'), 'the free stop is any halal store, not one by name');
     await page.click('#tourBody [data-s=done]');
     await page.click('#tourBody [data-t=finish]');
     ok(!(await tourOpen(page)), 'closed');
