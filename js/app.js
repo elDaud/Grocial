@@ -12,6 +12,7 @@
 //   estimate with Claude . optional typical-price estimates (only inside Claude)
 //   starter prices ....... data/starter-prices.json, loaded on a first visit; Reset to starter prices
 //   price table .......... search, category filter, edit/delete
+//   new version check .... reloads the page when the site has a newer version, unless you are in the middle of something
 //   home screen tip ...... the Install button beside the ? on phones, its panel, and the same panel from Settings
 //   moving data .......... iPhone: Copy my data in the browser, Paste my data in the home screen app
 //   receipt scan ......... photo to trip and prices: js/receipt-reader.js reads, js/receipt.js parses, this reviews and saves
@@ -5405,6 +5406,39 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && hintAt) endHint();
   });
+
+  // ---------- new version check ----------
+  // GitHub Pages lets a phone reuse its saved copy of the page for 10 minutes, and the home screen app has no reload
+  // button. So on opening, and on coming back to the app, ask the site for the current page; if its ?v= stamps
+  // (tools/stamp.js) differ from this page's, reload. Never while something is open, being typed or was typed since
+  // the page loaded: then the next opening does it. Each new version is tried once, so it can't reload in a loop.
+  if (/^http/.test(location.protocol) && window.top === window) {
+    const TRIED = "grocial-version",
+      stamps = (doc) => [...doc.querySelectorAll('link[href*="?v="], script[src*="?v="]')].map((x) => x.getAttribute("href") || x.getAttribute("src")).join(" ");
+    const mine = stamps(document);
+    let typed = false,
+      tapped = false, // since the check began
+      checking = false;
+    addEventListener("input", (e) => (typed ||= !/^(checkbox|radio|range)$/.test(e.target.type)), true);
+    for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => (tapped = true), true);
+    const busy = () => typed || tapped || document.hidden || window.claude || document.querySelector("dialog[open]") || !$("#planSheet").hidden || editId || editing || tripEdit || /^#import=/.test(location.hash);
+    const checkVersion = async () => {
+      if (checking || document.hidden) return;
+      checking = true;
+      tapped = false;
+      try {
+        const r = await fetch(location.pathname + location.search, { cache: "no-cache" }); // also renews the saved copy
+        const now = r.ok ? stamps(new DOMParser().parseFromString(await r.text(), "text/html")) : "";
+        if (now && now !== mine && !busy() && sessionStorage.getItem(TRIED) !== now) {
+          sessionStorage.setItem(TRIED, now);
+          location.reload();
+        }
+      } catch (e) {} // offline: keep the copy we have
+      checking = false;
+    };
+    checkVersion();
+    document.addEventListener("visibilitychange", checkVersion);
+  }
 
   // ---------- home screen tip ----------
   // A small Install button beside the ?, in phone browsers only. Its panel has the browser's own install prompt when

@@ -93,7 +93,7 @@ python3 -m http.server     # then open http://localhost:8000
 
 Opening `index.html` directly also works, but the starter prices load only over HTTP. Outside Claude, your data is kept in the browser's localStorage. As a Claude artifact, it is saved to your Claude account and syncs across devices.
 
-**GitHub Pages** serves the live app from the root of `main`, so a merge to `main` is a deploy.
+**GitHub Pages** serves the live app from the root of `main`, so a merge to `main` is a deploy. It takes about a minute. The app checks for a new version when it is opened or brought back to the screen, and reloads itself once if there is one, unless a window is open or something was typed.
 
 ## Tests
 

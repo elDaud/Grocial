@@ -2414,4 +2414,37 @@ test('[ui] phone: the tabs stay at the bottom of the screen, cover nothing, and 
   }, { viewport: { width, height: 900 } });
 });
 
+test('[ui] a new version loads by itself on opening or coming back, once, and never over something typed or open', async () => {
+  const real = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8');
+  const ver = v => real.replace(/(css\/app\.css\?v=)\w+/, '$1' + v);
+  const o = await open({ products: BASE });
+  const { page, ctx } = o;
+  try {
+    let site = 'aaa', phone = 'aaa', loads = 0, checks = 0; // what the site has, and the copy the phone would open
+    await ctx.route(/grocial\.test\/index\.html/, r => {
+      const nav = r.request().isNavigationRequest();
+      nav ? loads++ : checks++;
+      r.fulfill({ status: 200, contentType: 'text/html', body: ver(nav ? phone : site) });
+    });
+    const shown = () => page.$eval('link[href^="css/app.css"]', l => l.getAttribute('href').split('=')[1]);
+    const settle = async n => { for (let i = 0; i < 50 && checks < n; i++) await page.waitForTimeout(50); await page.waitForTimeout(300); await page.waitForSelector('#status:not(:empty)'); eq(checks, n, 'checks'); };
+    const back = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await page.reload(); await settle(1);
+    eq([await shown(), loads], ['aaa', 1], 'same version: no reload');
+    // coming back to the app on the Price list tab: the new version, still on that tab
+    await page.click('#t-prices'); site = phone = 'bbb'; await back(); await settle(3);
+    eq([await shown(), loads, page.url().split('#')[1]], ['bbb', 2, 'prices'], 'new version');
+    // an old copy keeps coming back: one try, no loop
+    site = 'ccc'; await back(); await settle(5); await back(); await settle(6);
+    eq([await shown(), loads], ['bbb', 3], 'tried once');
+    // something typed, or a window open: left alone
+    site = phone = 'ddd'; await page.fill('#q', 'milk'); await back(); await settle(7);
+    eq([loads, await page.inputValue('#q')], [3, 'milk'], 'typed');
+    phone = 'bbb'; site = 'bbb'; await page.reload(); await settle(8);
+    await page.click('#t-budget'); await page.click('#v-budget [data-scan]'); site = phone = 'eee'; await back(); await settle(9);
+    eq([loads, await page.isVisible('#scan')], [4, true], 'receipt form open');
+    eq(o.errors, []);
+  } finally { await ctx.close(); }
+});
+
 run();
