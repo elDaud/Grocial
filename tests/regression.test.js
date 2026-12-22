@@ -1205,7 +1205,7 @@ test('[stores] Compare off: the store is left out of plans and the form, and edi
     eq([await page.isChecked(storeRow(page, 'walmart') + ' [data-son]'), await text(page, '#stMsg')], [true, 'Keep at least one store to compare.']);
   }));
 
-test('[stores] rename, reorder, archive and restore a store with prices; delete an empty one; bad search links are refused', () => withPage(
+test('[stores] rename, reorder, archive and restore a store with prices; delete an empty one', () => withPage(
   { products: [P('m', 'Milk', 'Dairy', 'gal', { alaqsa: [3, 1, 'gal'] })], stores: { stores: [...FOUR, ST('empty', 'Corner Shop', '#475569')] } }, async page => {
     await page.goto(page.url().split('#')[0] + '#stores');
     await page.fill(storeRow(page, 'alaqsa') + ' [data-sn]', 'Al Aqsa Market'); await page.press(storeRow(page, 'alaqsa') + ' [data-sn]', 'Enter');
@@ -1228,14 +1228,6 @@ test('[stores] rename, reorder, archive and restore a store with prices; delete 
     ok((await page.textContent('#stArchList')).includes('Al Aqsa Market'), await page.textContent('#stArchList'));
     await page.click('#stArch summary'); await page.click('#stArchList [data-srest]');
     eq((await stored(page)).stores.stores.map(x => x.id + (x.archived ? '*' : '')), ['walmart', 'wegmans', 'zubaidah', 'alaqsa']);
-    await more('alaqsa');
-    // search links: https with {q}, used by "Look it up" in the product form
-    await page.fill(storeRow(page, 'alaqsa') + ' [data-sq]', 'http://example.com/?q=milk'); await page.press(storeRow(page, 'alaqsa') + ' [data-sq]', 'Enter');
-    ok((await text(page, '#stMsg')).startsWith('Use a link that starts with https://'), await text(page, '#stMsg'));
-    await page.fill(storeRow(page, 'alaqsa') + ' [data-sq]', 'https://example.com/find?q={q}'); await page.press(storeRow(page, 'alaqsa') + ' [data-sq]', 'Enter');
-    await form(page); await page.fill('#fname', 'Dates');
-    eq(await page.$$eval('#look a', a => a.map(x => x.textContent + ' ' + x.getAttribute('href'))),
-      ['Al Aqsa Market search https://example.com/find?q=Dates'], 'only stores with a search link (the seeded list has no others)');
   }));
 
 test('[stores] Add store is on top; the title stays on screen while scrolling, and closing from there goes back to the card', () => withPage(
@@ -1264,6 +1256,13 @@ test('[stores] website: + Link takes an address with or without https, Visit ope
     eq([await text(page, '#stMsg'), await visit('alaqsa')], ['Use a web address, such as www.aldi.us.', '+ Link']);
     await page.fill(storeRow(page, 'alaqsa') + ' [data-sw]', 'www.alaqsa.example/buffalo'); await page.keyboard.press('Enter');
     eq(await visit('alaqsa'), 'https://www.alaqsa.example/buffalo');
+    // Look it up: the store's own search when the app has it, otherwise a Google search of its website
+    const look = async () => { await form(page); await page.fill('#fname', ''); await page.fill('#fname', 'Whole milk'); return page.$$eval('#look a', a => a.map(x => x.textContent + ' ' + x.getAttribute('href'))); };
+    const own = 'Lidl search https://www.lidl.com/search?q=Whole%20milk', site = 'Al-Aqsa search https://www.google.com/search?q=site%3Aalaqsa.example%20Whole%20milk';
+    eq(await look(), [site, own]);
+    await page.goto(page.url().split('#')[0] + '#stores');
+    await page.click(storeRow(page, 'lidl') + ' [data-smore]'); await page.fill(storeRow(page, 'lidl') + ' [data-sw]', ''); await page.keyboard.press('Enter');
+    eq([await visit('lidl'), await look()], ['+ Link', [site]], 'removing the website removes its search too');
     await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
     eq([await visit('alaqsa'), (await stored(page)).stores.stores[3].web], Array(2).fill('https://www.alaqsa.example/buffalo'), 'kept after a reload');
     eq(await page.$eval(storeRow(page, 'alaqsa') + ' a.stweb', x => [x.target, x.rel]), ['_blank', 'noopener']);

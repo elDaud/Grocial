@@ -29,7 +29,7 @@ Other things worth knowing:
 
 ## Stores and the halal-meat rule
 
-The store list is saved data, edited under **Stores** on the Price list tab (or **Edit stores** in the header). You can add, rename, recolour and reorder stores, give a store a search link (`https://…{q}…`) for "Look it up", untick **Compare** to leave it out of plans, and archive or delete it.
+The store list is saved data, edited under **Stores** on the Price list tab (or **Edit stores** in the header). You can add, rename, recolour and reorder stores, add a store's website (it gets a Visit button and shows under "Look it up"), untick **Compare** to leave it out of plans, and archive or delete it.
 
 - **Halal meat:** tick **Halal meat** on each store you buy meat from. Products in Meats are only priced at those stores. Zubaidah is ticked by default.
 - **Fish and seafood** are halal from any store, so they are compared everywhere.

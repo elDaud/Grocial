@@ -2397,11 +2397,16 @@
       return;
     }
     const q = encodeURIComponent(n);
-    // each store with a search link in the Stores panel opens its own search page; nothing is scraped
-    const links = STORES.filter((s) => s.search);
+    // each store with a website: its own search page when the app knows it (Walmart, Wegmans), otherwise a Google
+    // search of that website only. Nothing is scraped
+    const links = STORES.filter(storeSite),
+      look = (s) =>
+        s.search
+          ? s.search.replace("{q}", q)
+          : "https://www.google.com/search?q=" + encodeURIComponent("site:" + new URL(storeSite(s)).hostname.replace(/^www\./, "") + " ") + q;
     $("#look").innerHTML = links.length
       ? '<span class="mut">Look it up:</span>' +
-        links.map((s) => '<a href="' + esc(s.search.replace("{q}", q)) + '" target="_blank" rel="noopener">' + esc(s.n) + " search</a>").join("")
+        links.map((s) => '<a href="' + esc(look(s)) + '" target="_blank" rel="noopener">' + esc(s.n) + " search</a>").join("")
       : "";
   }
   let curDim = "lb",
@@ -3906,14 +3911,14 @@
 
 
   // ---------- stores panel ----------
-  // the store list on the Price list tab: add, rename, recolour, reorder, Compare on/off, Halal meat, search link,
+  // the store list on the Price list tab: add, rename, recolour, reorder, Compare on/off, Halal meat, website,
   // archive (a store with prices or budget trips) or delete (an empty one). Every change is saved at once.
   const pricesAt = (id) => products.filter((p) => p.prices?.[id] || p.more?.[id]?.length).length;
   const tripsAt = (id) => budget.trips.filter((t) => t.store === id).length;
   function stMsg(t) {
     $("#stMsg").textContent = t;
   }
-  let stMore = null; // the store whose extra options (search link, archive) are open
+  let stMore = null; // the store whose extra options (website, order, archive) are open
   function renderStores() {
     const live = storeList.filter((s) => !s.archived),
       arch = storeList.filter((s) => s.archived);
@@ -3943,8 +3948,7 @@
             ? '<button type="button" class="x" data-sarch>Archive</button>'
             : '<button type="button" class="x" data-sdel>Delete</button>') +
           "</span></div>" +
-          '<label class="stl1">Website<input class="stq" data-sw inputmode="url" autocapitalize="off" spellcheck="false" value="' + esc(s.web || "") + '" placeholder="e.g. www.aldi.us" aria-label="Website of ' + nm + '"></label>' +
-          '<label class="stl1">Product search link (optional)<input class="stq" data-sq value="' + esc(s.search || "") + '" placeholder="https://www.store.com/search?q={q}" aria-label="Search link for ' + nm + '"></label>' +
+          '<label class="stl1">Website<input class="stq" data-sw inputmode="url" autocapitalize="off" spellcheck="false" value="' + esc(storeSite(s)) + '" placeholder="e.g. www.aldi.us" aria-label="Website of ' + nm + '"></label>' +
           "</div></li>"
         );
       })
@@ -4046,21 +4050,14 @@
       const v = t.value.trim(),
         u = webUrl(v);
       if (v && !u) {
-        t.value = s.web || "";
+        t.value = storeSite(s);
         return stMsg("Use a web address, such as www.aldi.us.");
       }
+      // the built-in search link belongs to the old website: it goes when the website is removed or replaced
+      if (s.search && (!u || new URL(u).host !== new URL(s.search).host)) delete s.search;
       if (u) s.web = u;
       else delete s.web;
-      stMsg(u ? "Saved the website for " + s.n + ". Tap Visit to open it." : "Removed the website for " + s.n + ".");
-    } else if (t.matches("[data-sq]")) {
-      const u = t.value.trim();
-      if (u && !okSearch(u)) {
-        t.value = s.search || "";
-        return stMsg("Use a link that starts with https:// and has {q} where the product name goes.");
-      }
-      if (u) s.search = u;
-      else delete s.search;
-      stMsg(u ? "Saved the search link for " + s.n + "." : "Removed the search link for " + s.n + ".");
+      stMsg(u ? "Saved the website for " + s.n + ". It now shows under Look it up when you add a product." : "Removed the website for " + s.n + ".");
     } else return;
     saveStores();
   });
