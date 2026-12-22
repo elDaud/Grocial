@@ -5477,6 +5477,9 @@
   const R = window.GrocialReceipt;
   let scan = null;
   const scStore = () => (scan.store && scan.store !== "other" ? scan.store : null);
+  // a store being added from a receipt: { id, n, c, s } - s: your own archived or switched-off store, brought back.
+  // It only joins your stores on Save
+  const scName = (id) => (scan.adding?.id === id ? scan.adding.n : storeName(id));
   const scProduct = (r) => (r.pid && r.pid !== "new" ? products.find((p) => p.id === r.pid) : null) || null;
   const scNamed = (p) => ({ id: p.id, names: namesOf(p) });
   function scMatch(r) {
@@ -5531,7 +5534,7 @@
       sid = scStore(),
       k = scPack(r);
     if (!sid || !(k.price > 0) || (+r.paid || 0) < 0) return null;
-    const store = storeName(sid);
+    const store = scName(sid);
     if (!p) return { k, tick: false, text: r.pid === "new" ? "Add it to my Price list: " + money(k.price) + " at " + store : null };
     const a = R.priceAdvice(k.saved, { price: k.price, off: r.off });
     const old = k.cur && dayOf(k.cur) > scan.date;
@@ -5611,7 +5614,7 @@
     scShow("Reading your receipt…", '<progress id="scBar" max="1" value="0" aria-label="Reading"></progress><p class="sm mut">This takes a few seconds, longer the first time or for a creased receipt.</p><p><button type="button" class="ghost" data-sc="stop">Stop</button></p>');
     let got = null;
     try {
-      const parse = (rs) => R.bestOf(rs, { stores: STORES, today: today() });
+      const parse = (rs) => R.bestOf(rs, { stores: [...STORES, ...storeList.filter((s) => !STORES.includes(s))], today: today() });
       const adds = (r) => r.items.length > 0 && !r.guessed && r.diff != null && Math.abs(r.diff) < 0.005;
       const { readings } = await window.GrocialReader.read(file, (v) => scan === me && $("#scBar") && ($("#scBar").value = v), (rs) => adds(parse(rs)));
       got = parse(readings);
@@ -5633,7 +5636,11 @@
   function scReview(got) {
     Object.assign(scan, {
       typed: !got,
-      store: got?.store || "",
+      store: STORES.some((s) => s.id === got?.store) ? got.store : "",
+      adding: null,
+      // "Is this a new store?": open with the name on the receipt when it's none of your stores
+      ask: !!got && !STORES.some((s) => s.id === got.store),
+      askName: (got?.store ? storeName(got.store) : got?.storeName) || "",
       date: got?.date || today(),
       noDate: !!got && !got.date,
       total: got?.total ?? "",
@@ -5652,17 +5659,18 @@
       (got ? '<p class="sm mut">Yellow lines were hard to read. Fix a name or price, or remove a line. Nothing is saved until you tap Save.</p>' : "") +
         (scan.photo ? '<details><summary>Show the photo</summary><img class="scphoto" alt="Your receipt photo" src="' + scan.photo + '" /></details>' : "") +
         '<div class="row"><div' +
-        (got && !got.store ? ' class="unsure"' : "") +
+        (got && !scan.store ? ' class="unsure"' : "") +
         '><label for="scStore">Store</label><select id="scStore">' +
-        '<option value="">Pick the store</option>' +
-        STORES.map((s) => '<option value="' + s.id + '"' + (s.id === scan.store ? " selected" : "") + ">" + esc(s.n) + "</option>").join("") +
-        '<option value="other">Other store</option></select></div><div' +
+        scStoreOptions() +
+        "</select></div><div" +
         (scan.noDate ? ' class="unsure"' : "") +
         '><label for="scDate">Date</label><input id="scDate" type="date" max="' +
         today() +
         '" value="' +
         scan.date +
-        '" /></div></div><h3>Items</h3><ul class="scrows" id="scRows">' +
+        '" /></div></div><div id="scNew">' +
+        scNewStore() +
+        '</div><h3>Items</h3><ul class="scrows" id="scRows">' +
         scan.rows.map(scRow).join("") +
         '</ul><p><button type="button" class="linkb" data-sc="add">+ Add a line</button></p><ul class="sctot"><li><span>Items</span><span class="num" id="scItems"></span></li><li><label for="scTax">Tax $</label><input id="scTax" type="number" min="0" step="0.01" inputmode="decimal" value="' +
         (scan.tax === "" ? "" : (+scan.tax).toFixed(2)) +
@@ -5673,6 +5681,59 @@
         '" /></li></ul><div id="scSums" aria-live="polite"></div><div id="scOpts"></div><p class="msg" id="scMsg" role="status"></p><div class="row scsave"><button type="button" class="pri" data-sc="save">Save</button><button type="button" class="ghost nf" data-sc="close">Cancel</button></div>',
     );
     scSide();
+  }
+  const scStoreOptions = () =>
+    '<option value="">Pick the store</option>' +
+    [...STORES, ...(scan.adding ? [scan.adding] : [])]
+      .map((s) => '<option value="' + s.id + '"' + (s.id === scan.store ? " selected" : "") + ">" + esc(s.n) + (s === scan.adding ? " (new)" : "") + "</option>")
+      .join("") +
+    '<option value="other"' +
+    (scan.store === "other" ? " selected" : "") +
+    '>Other store</option><option value="new">+ Add a new store</option>';
+  // under the store: the question, or what Save will do about it
+  function scNewStore() {
+    const a = scan.adding;
+    if (a && scan.store === a.id)
+      return '<p class="sm">' + (a.s ? esc(a.n) + " will be compared again when you save." : esc(a.n) + " will be added to your stores when you save.") + "</p>";
+    if (!scan.ask) return "";
+    const name = scan.askName,
+      old = storeList.find((s) => storeKey(s.n) === storeKey(name));
+    const q = !name
+      ? "<strong>Is this a new store?</strong> Type its name to add it, or pick one of your stores above."
+      : old
+        ? "<strong>Use " + esc(old.n) + " again?</strong> It's in your stores, but " + (old.archived ? "archived." : "not compared.")
+        : "<strong>Is " + esc(name) + " a new store?</strong> It isn't in your stores. Fix the name if it's wrong.";
+    return (
+      '<div class="scnew"><p>' +
+      q +
+      '</p><label for="scNewName">Store name</label><input id="scNewName" maxlength="40" value="' +
+      esc(name) +
+      '" /><div class="row"><button type="button" data-sc="addstore">' +
+      (old ? "Yes, use it" : "Yes, add it") +
+      '</button><button type="button" class="ghost" data-sc="nostore">No</button></div><p class="msg" id="scNewMsg" role="status"></p></div>'
+    );
+  }
+  // the store changed: the picker, the question and every price line follow
+  function scStoreDraw() {
+    $("#scStore").innerHTML = scStoreOptions();
+    $("#scStore").parentElement.classList.toggle("unsure", !scan.store && !scan.typed);
+    $("#scNew").innerHTML = scNewStore();
+    document.querySelectorAll("#scRows .scrow").forEach((li) => (li.querySelector(".scmore").innerHTML = scMore(scan.rows[+li.dataset.i])));
+    scSide();
+  }
+  function scAddStore() {
+    const n = $("#scNewName").value.trim().replace(/\s+/g, " "),
+      old = n && storeList.find((s) => storeKey(s.n) === storeKey(n)),
+      bad = old ? "" : nameProblem(n);
+    if (bad) return ($("#scNewMsg").textContent = bad), $("#scNewName").focus();
+    if (old && STORES.includes(old)) scan.store = old.id; // it was one of yours all along
+    else {
+      scan.adding = old ? { id: old.id, n: old.n, s: old } : { id: newStoreId(n), n, c: nextColor(storeList) };
+      scan.store = scan.adding.id;
+    }
+    scan.ask = false;
+    scStoreDraw();
+    $("#scStore").focus();
   }
   const scBlank = () => ({ name: "", paid: "", off: 0, qty: 1, unit: "each", unsure: false });
   function scRow(r, i) {
@@ -5705,7 +5766,7 @@
     if (r.off > 0) bits.push(money(r.off) + " off");
     if (on) bits.push("on your list");
     let h =
-      '<select data-f="pid" aria-label="Product in your Price list"><option value="">Not in my Price list</option><option value="new"' +
+      '<span class="mut" aria-hidden="true">In my Price list</span><select data-f="pid" aria-label="Product in your Price list"><option value="">Not in my Price list</option><option value="new"' +
       (r.pid === "new" ? " selected" : "") +
       ">+ Add as a new product</option>" +
       [...products]
@@ -5849,7 +5910,7 @@
       amount = scAmount();
     $("#scRows").innerHTML = me.rows.map(scRow).join("");
     scSide();
-    if (!me.store) return say("Pick the store.", $("#scStore"));
+    if (!me.store) return me.ask ? say("Pick the store, or add it as a new one.", $("#scNewName")) : say("Pick the store.", $("#scStore"));
     if (!/^\d{4}-\d{2}-\d{2}$/.test(me.date) || me.date > today()) return say("Pick the date on the receipt.", $("#scDate"));
     const at = (r, f) => $('#scRows [data-i="' + me.rows.indexOf(r) + '"] [data-f="' + f + '"]');
     const bad = me.rows.find((r) => !isFinite(+r.paid) || r.paid === "");
@@ -5859,16 +5920,27 @@
     if (noSize) return say("Enter the pack size for " + noSize.name + ", or untick its price.", at(noSize, "size"));
     const noName = saves.find((r) => !r.name.trim());
     if (noName) return say("Enter a name for this line.", at(noName, "name"));
-    if (!me.log && !saves.length && !scLines().size) return say("Nothing is ticked to save.");
+    const adding = me.adding?.id === me.store ? me.adding : null;
+    if (!me.log && !saves.length && !scLines().size && !adding) return say("Nothing is ticked to save.");
     const btn = $('[data-sc="save"]');
     if (btn.disabled) return;
     btn.disabled = true;
 
+    const done = [];
     const lines = scLines(),
       take = scTake(),
       drop = take ? scExtraTicks(lines).filter((l) => me.keep[l.k] === false) : [],
-      dup = me.log ? scDup() : null,
-      done = [];
+      dup = me.log ? scDup() : null;
+    // first the store, so its prices and the trip have one to belong to
+    if (adding) {
+      if (adding.s) {
+        const s = storeById(adding.id);
+        delete s.archived;
+        delete s.on;
+      } else storeList.push({ id: adding.id, n: adding.n, c: adding.c });
+      saveStores();
+      done.push(adding.n + (adding.s ? " is compared again." : " added to your stores."));
+    }
     let saved = 0;
     for (const r of saves) {
       try {
@@ -5958,6 +6030,12 @@
       else if (d === "stop" || d === "again") scStart(scan.from);
       else if (d === "close") $("#scan").close();
       else if (d === "save") scSave();
+      else if (d === "addstore") scAddStore();
+      else if (d === "nostore") {
+        scan.ask = false;
+        $("#scNew").innerHTML = "";
+        $("#scStore").focus();
+      }
       else if (d === "add") {
         scan.rows.push(scBlank());
         $("#scRows").insertAdjacentHTML("beforeend", scRow(scan.rows.at(-1), scan.rows.length - 1));
@@ -6003,8 +6081,19 @@
         f = el.dataset.f;
       if (!scan?.rows) return;
       const { li, r } = rowOf(el);
-      if (el.id === "scStore" || el.id === "scDate") {
-        scan[el.id === "scStore" ? "store" : "date"] = el.value;
+      if (el.id === "scStore") {
+        const add = el.value === "new";
+        scan.store = add ? "" : el.value;
+        scan.ask = add;
+        scStoreDraw();
+        if (add) {
+          el.value = "new";
+          $("#scNewName").focus();
+        }
+        return;
+      }
+      if (el.id === "scDate") {
+        scan.date = el.value;
         el.parentElement.classList.remove("unsure");
         allMore();
       } else if (f === "pid") Object.assign(r, { pid: el.value || null, picked: true, maybe: null, save: el.value === "new" ? true : null, size: null });

@@ -3245,6 +3245,22 @@ button.tadd {
   border: 1px solid var(--line);
   border-radius: 9px;
 }
+/* "Is this a new store?" under the store */
+.scnew {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.scnew p {
+  margin: 0 0 8px;
+}
+.scnew .row {
+  margin-top: 8px;
+}
+.scnew .msg:empty {
+  display: none;
+}
 .scrows {
   list-style: none;
   margin: 0;

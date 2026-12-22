@@ -149,6 +149,16 @@ test('[parse] several readings: what one loses another has; two wrong prices tha
   eq(both().items, []);
 });
 
+test('[parse] a store you do not have: its name is offered, never an address, a greeting or a poor reading', () => {
+  const name = (...ls) => parse([...ls, 'MILK 3.00', 'JAM SHOP 2.00', 'TOTAL 5.00'].map((l) => (typeof l === 'string' ? { text: l, conf: 95 } : l))).storeName;
+  eq(name('WELCOME TO', 'Trader Joe\'s', '12 SAMPLE RD', 'BUFFALO, NY 14200'), "Trader Joe's");
+  eq(name('* SAVE A LOT #1234 *', 'BUFFALO NY'), null); // "save" reads like a slogan: left for you to type
+  eq(name('ALDI', 'STORE #12'), 'Aldi');
+  eq(name('AL-NOOR HALAL MEAT & GROCERY INC.'), 'Al-Noor Halal Meat & Grocery');
+  eq([name('BUFFALO, NY 14200', '(716) 555-0100', 'THANK YOU'), name({ text: 'SPRXSH', conf: 40 }), name()], [null, null, null]);
+  eq([name('WEGMANS'), parse(WALMART).storeName], [null, null]);
+});
+
 test('[match] short receipt names find the product; something else is left alone', () => {
   const m = (n) => { const r = matchItem(n, PRODUCTS); return r ? r.id + (r.sure ? '' : '?') : null; };
   eq(['GV WHL MLK', 'BANANAS', 'BNNAS', 'EGGS LG 18CT', 'BASMATI RICE 10LB', 'GRN ONIONS', 'ONIONS 3LB', 'CORIANDER', 'GRND TURKEY', 'GV WHL WHT FLR'].map(m),
@@ -338,6 +348,61 @@ test('[scan] a total worked out from the items, not read, says so', () => withSc
   await scan(page, 'shop', ['A JAM 1.99', 'B JAM 0.99', 'C JAM 0.99', 'BUA OE 3.97'].map((t) => ({ text: t, conf: 95 })));
   eq([await page.locator('#scRows .scrow').count(), await page.inputValue('#scTotal')], [3, '3.97']);
   ok((await text(page, '#scSums')).includes("couldn't be read"), 'the guess is pointed out');
+}));
+
+const lines = (t) => t.split('\n').map((x) => ({ text: x, conf: 95 }));
+const NEW = `THANK YOU FOR SHOPPING\nAL NOOR MARKET LLC\n12 SAMPLE RD\nBUFFALO, NY 14200\nWHOLE MILK GAL 4.10\nBANANAS\n2.00 lb @ 1 lb /0.70 1.40\nTOTAL 5.50\n${us(day(0))} 14:32:11`;
+const names = async (page) => (await stored(page)).stores?.stores?.map((s) => s.name) ?? null;
+
+test('[scan] a new store: asked first, added only on Save, with its prices and the trip', () => withScan(WEEK(), async (page) => {
+  await scan(page, 'budget', lines(NEW));
+  ok((await text(page, '#scNew')).includes('Is Al Noor Market a new store?'));
+  eq([await page.inputValue('#scStore'), await page.inputValue('#scNewName'), await ticks(page)], ['', 'Al Noor Market', [null, null]]);
+  await page.click('[data-sc=save]'); // unanswered: nothing is guessed
+  eq(await text(page, '#scMsg'), 'Pick the store, or add it as a new one.');
+  // the name can be fixed; Cancel after saying yes adds nothing
+  await page.fill('#scNewName', 'Al Noor');
+  await page.click('[data-sc=addstore]');
+  eq([await page.inputValue('#scStore'), await text(page, '#scNew')], ['al-noor', 'Al Noor will be added to your stores when you save.']);
+  await page.locator('#scan [data-sc=close]').last().click();
+  ok(!(await names(page))?.includes('Al Noor'), 'cancel adds no store');
+  await scan(page, 'budget', lines(NEW));
+  await page.click('[data-sc=addstore]');
+  eq(await ticks(page), [true, true]);
+  const done = await save(page);
+  ok(done.includes('Al Noor Market added to your stores.') && done.includes('2 prices saved') && done.includes('$5.50 at Al Noor Market logged'), done);
+  const d = await stored(page);
+  eq((await names(page)).filter((n) => n === 'Al Noor Market').length, 1);
+  eq([d.products.find((p) => p.id === 'm').prices['al-noor-market'].price, d.budget.trips.map((t) => t.store)], [4.1, ['al-noor-market']]);
+  // the next receipt knows it
+  await page.click('[data-sc=close]');
+  await scan(page, 'budget', lines(NEW));
+  eq([await page.inputValue('#scStore'), await text(page, '#scNew')], ['al-noor-market', '']);
+}));
+
+test('[scan] new store: No, one of yours after all, typed in by hand, or one you archived', () => withScan(WEEK(), async (page) => {
+  await scan(page, 'budget', lines(NEW));
+  await page.click('[data-sc=nostore]');
+  eq([await text(page, '#scNew'), await page.inputValue('#scStore')], ['', '']);
+  await page.selectOption('#scStore', 'new');
+  await page.fill('#scNewName', 'wal mart');
+  await page.click('[data-sc=addstore]'); // the name of a store you have picks that one
+  eq([await page.inputValue('#scStore'), await page.locator('#scStore option').count()], ['walmart', 7]);
+  // changing your mind after yes: the store isn't added
+  await page.selectOption('#scStore', 'new');
+  await page.fill('#scNewName', 'Aldi');
+  await page.click('[data-sc=addstore]');
+  await page.selectOption('#scStore', 'walmart');
+  await save(page);
+  ok(!(await names(page))?.includes('Aldi'));
+  await page.click('[data-sc=close]');
+  // archived
+  await page.evaluate(() => { document.querySelector('[data-st=wegmans] [data-sarch]').click(); });
+  await scan(page, 'budget', lines(NEW.replace('AL NOOR MARKET LLC', 'WEGMANS')));
+  ok((await text(page, '#scNew')).includes('Use Wegmans again?'));
+  await page.click('[data-sc=addstore]');
+  ok((await save(page)).includes('Wegmans is compared again.'));
+  eq((await stored(page)).stores.stores.find((s) => s.id === 'wegmans').archived, undefined);
 }));
 
 test('[scan] unreadable photo: shown with Type it in; closing saves nothing and forgets the photo', () => withScan(WEEK(), async (page) => {

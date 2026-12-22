@@ -4,8 +4,9 @@
 // parseReceipt(lines, { stores, today })
 //   lines:  strings, or { text, conf } from js/receipt-reader.js (conf 0-100: how sure the reader was)
 //   stores: [{ id, n }], the user's stores; today: "YYYY-MM-DD", so a date in the future is not believed
-//   returns { store, date, items, tax, subtotal, total, guessed, sum, diff }
+//   returns { store, storeName, date, items, tax, subtotal, total, guessed, sum, diff }
 //     store, date, subtotal, total: null when not found
+//     storeName: the name at the top when it's none of your stores, to ask "Is this a new store?"; else null
 //     guessed: true when no line said "total" and the last price is taken for it, because the items add up to it
 //     items: [{ name, raw, qty, unit, price, off, paid, unsure }]
 //       price: the line's price before its discount, off: the discount (0 or more), paid: price - off
@@ -120,6 +121,27 @@
     const by = (re) => stores.find((s) => re.test(key(s.n)))?.id;
     if (/\bST \d+ OP \d+/.test(all) || /\bTC \d{4} \d{4}/.test(all) || /SAVE MONEY LIVE BETTER/.test(all)) return by(/WALMART|WAL MART/) || null;
     if (/\bSHOPPERS CLUB\b/.test(all)) return by(/WEGMANS?/) || null;
+    return null;
+  }
+  // the name at the top of a receipt from a store you don't have, only ever offered as a question: the first clear line
+  // before the prices that is words, and not an address, a phone number, a greeting or a slogan
+  const NOT_NAME =
+    /\b(THANKS?|WELCOME|RECEIPT|INVOICE|ORDER|CUSTOMER|COPY|CASHIER|MANAGER|MGR|TEL|PHONE|FAX|WWW|HTTPS?|COM|OPEN|HOURS|DATE|TIME|SAVE|SHOPPING|SHOPPED|CALL|VISIT|SALE|REGISTER|REG|LANE|TERMINAL|TRANSACTION|GUEST|HELLO|QTY|ITEMS?|PRICE|DETAILS?|STREET|ROAD|AVENUE|BLVD|HWY|HIGHWAY|PKWY|PLAZA|SUITE)\b/;
+  const CITY =
+    /[\s,](A[LKZR]|C[AOT]|D[EC]|FL|GA|HI|I[DLNA]|K[SY]|LA|M[EDAINSOT]|N[EVHJMYCD]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[TA]|W[AVIY])\.?(\s+\d{5}(-\d+)?)?$/;
+  function guessStore(ls) {
+    const priced = ls.findIndex((l) => endPrice(l.text)),
+      top = ls.slice(0, priced < 0 ? 8 : Math.min(priced, 8));
+    for (const { text, conf } of top) {
+      const t = text
+        .replace(/\b(STORE|NO\.?)?\s*#\s*\d+.*$/i, "")
+        .replace(/[,\s]+(INC|LLC|LTD|CORP)\b\.?\s*$/i, "")
+        .replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9)]+$/g, "")
+        .trim();
+      if (conf < 80 || t.length > 40 || letters(t) < 3 || letters(t) < 0.7 * t.length || !/[A-Za-z]{3}/.test(t)) continue;
+      if (NOT_NAME.test(key(t)) || CITY.test(t.toUpperCase()) || /^\d+\s/.test(t)) continue;
+      return t === t.toUpperCase() ? t.toLowerCase().replace(/(^|[\s\-&.(/])([a-z])/g, (m, a, b) => a + b.toUpperCase()) : t;
+    }
     return null;
   }
   const MONTHS = "JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC".split(" ");
@@ -278,8 +300,9 @@
       }
     }
     total = total ?? card;
+    const store = findStore(texts, stores);
     const sumItems = r2(items.reduce((a, x) => a + x.paid, 0));
-    return { store: findStore(texts, stores), date: findDate(texts, today), items, tax, subtotal, total, guessed, ...check(sumItems, tax, total) };
+    return { store, storeName: store ? null : guessStore(lines), date: findDate(texts, today), items, tax, subtotal, total, guessed, ...check(sumItems, tax, total) };
   }
   // ---------- several readings of one photo ----------
   // A creased or faded receipt reads differently each time: one reading loses a line, another a digit. bestOf takes
@@ -303,6 +326,7 @@
     }
     // what this reading missed and another one has
     for (const f of ["store", "date"]) best[f] = best[f] ?? common(all.map((x) => x.r[f]).filter((v) => v != null));
+    best.storeName = best.store ? null : common(all.map((x) => x.r.storeName).filter(Boolean));
     return best;
   }
   const addsUp = (r) => r.items.length > 0 && r.diff != null && Math.abs(r.diff) < 0.005;
