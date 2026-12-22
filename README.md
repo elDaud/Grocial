@@ -20,7 +20,7 @@ Other things worth knowing:
 
 - **Categories:** Dairy, Vegetables, Fruits, Cereals, Meats, Spices, Condiments, Snacks and Miscellaneous (for anything that fits none of the others). Typing a product name fills in its category and compare-by unit (Milk gives Dairy, per gallon).
 - **Fair comparisons:** each price is turned into a rate per lb, piece, gallon or egg box. A store can have several pack sizes (2 lb and 5 lb bags), and a price can carry a variety label (Gala, Honeycrisp).
-- **Trip settings** decide when an extra store is worth the trip. One rule is in view (an extra store must save at least $5); minimum basket ($25), trip cost ($5), store limit (3) and the halal free stop are under **More options**. Each rule can be turned off.
+- **Trip settings** decide when an extra store is worth the trip. One rule is in view (an extra store must save at least $5); minimum basket ($25), trip cost ($5), store limit (4) and the halal free stop are under **More options**. Each rule can be turned off.
 - **Scan receipt** (In store and Budget tabs) reads a photo of a receipt on the device, shows the items for review, then logs the trip and saves the prices you tick. See [Receipt scan](#receipt-scan).
 - **Whole bags:** a store that only sells something in a bigger bag is charged for the whole bag, and the receipt says how many bags to buy.
 - **Price buttons** under each list item: green is the cheapest, red the priciest, ✓ the store the plan uses, and yellow a store you picked. When the plan skips the cheapest store to save a trip, the item says so.

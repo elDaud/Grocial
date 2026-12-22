@@ -1946,16 +1946,16 @@ async function openHowto(page, name) {
 test('[settings] the how-tos are folded on the Settings tab and open from the ? at the top', () => withPage({ products: [] }, async page => {
   await page.click('#t-settings');
   ok(await page.isHidden('#helpList'), 'folded');
-  eq((await text(page, '#howtos > summary')).replace(/\s+/g, ' '), 'How-tos Tutorial (9)');
+  eq((await text(page, '#howtos > summary')).replace(/\s+/g, ' '), 'How-tos Tutorial (10)');
   await page.click('#howtos > summary');
   const shown = () => page.locator('#helpList button:visible').allInnerTexts();
   const groups = () => page.locator('#helpList .hgrp > summary').allInnerTexts().then(a => a.map(t => t.replace(/\s+/g, ' ').trim()));
   eq(await shown(), ['Replay the welcome tour'], 'the tour is a plain button; the rest is in groups');
-  eq(await groups(), ['Plan my shopping (3)', 'At the store and after (2)', 'Prices (3)']);
+  eq(await groups(), ['Plan my shopping (3)', 'At the store and after (3)', 'Prices (3)']);
   await page.click('.hgrp summary:has-text("Plan my shopping")');
   eq(await shown(), ['Replay the welcome tour', 'Buy by the bag', 'Use trip settings', 'Save and reuse a list']);
   await page.click('.hgrp summary:has-text("At the store")');
-  eq(await shown(), ['Replay the welcome tour', 'Shop in the store', 'Track your budget'], 'one group open at a time');
+  eq(await shown(), ['Replay the welcome tour', 'Shop in the store', 'Scan a receipt', 'Track your budget'], 'one group open at a time');
   await page.click('.hgrp summary:has-text("At the store")');
   eq(await shown(), ['Replay the welcome tour'], 'a second tap folds it');
   await page.click('.hgrp summary:has-text("Prices")');
@@ -2022,6 +2022,7 @@ for (const [size, viewport] of [['phone', { width: 390, height: 844 }], ['wide',
     eq(await ids('Share prices with friends'), ['shName', 'shSend', 'shLink', 'shPick']);
     eq(await ids('Track your budget'), ['bSum', 'bLimit', 'bLimit'], 'no trips yet');
     eq(await ids('Save and reuse a list'), ['slName', 'savedEmpty'], 'no saved lists yet');
+    eq(await ids('Scan a receipt'), ['pri', 'pri', 'pri']);
   }, { viewport, inbox: 'https://inbox.test/' }));
 
   test('[tour] how-tos for Look it up and Also sold as follow what is typed (' + size + ')', () => withPage({ products: [OR()] }, async page => {
@@ -2155,5 +2156,60 @@ test('[settings] store limit: "Visit at most", 1 to 6, default 4; with only 2 st
     await page.uncheck('#u-maxStores');
     eq(await text(page, '#lbl-maxStores'), 'No store limit: visit as many stores as it takes (tick to set a limit)', 'no "at most off stores"');
   }));
+
+// ---------- the check after the store list, how-tos, price list and receipt scan were merged ----------
+test('[settings] "(changed)" follows the settings with an empty list too; a limit above your stores does not add the halal store twice', () => withPage(
+  { settings: {}, products: MIX }, async page => {
+    const sum = () => text(page, '#tripSettings > summary');
+    await page.click('#tripSettings summary'); await page.click('#tripMore summary');
+    await page.fill('#n-maxStores', '6');
+    eq(await sum(), 'Trip settings (changed)');
+    const t = await text(page, '#tripSumText');
+    ok(t.includes('up to 4 stores (all you compare; your limit is 6).'), t);
+    await page.click('#s-reset');
+    eq(await sum(), 'Trip settings');
+  }));
+
+test('[ui] price list search by plural or other name finds every match, not just 6', () => withPage(
+  { products: [...'ABCDEFGH'].map(x => P('a' + x, x + ' apple', 'Fruits', 'lb', { walmart: [1, 1, 'lb'] })) }, async page => {
+    await page.click('#t-prices'); await page.fill('#q', 'apples');
+    eq(await page.locator('#ptable tbody tr').count(), 8);
+  }));
+
+test('[ui] a price saved in the evening gets that day\'s date, and a receipt from the same day is not older', async () => {
+  const o = await open({ products: [P('m', 'Whole milk', 'Dairy', 'gal', { walmart: [2, 1, 'gal'] })] }, { context: { timezoneId: 'America/New_York' } });
+  const { page } = o;
+  try {
+    await page.clock.setFixedTime(new Date('2026-12-23T01:30:00Z')); // 8:30 pm on the 22nd
+    await page.reload();
+    await page.click('#t-prices'); await page.click('#ptable [data-ed=m]'); await page.fill('#pr-walmart', '3'); await page.click('#save');
+    const p = (await stored(page)).products[0];
+    eq([p.prices.walmart.at, p.updated], ['2026-12-22', '2026-12-22']);
+    await page.click('#t-budget'); await page.click('#v-budget [data-scan]'); await page.click('[data-sc=type]');
+    await page.selectOption('#scStore', 'walmart'); await page.fill('[data-f=name]', 'Whole milk 1 gal'); await page.fill('[data-f=paid]', '3.40');
+    eq(await page.inputValue('#scDate'), '2026-12-22');
+    ok((await text(page, '.scmore')).includes('Was $3.00, now $3.40'), await text(page, '.scmore'));
+    eq(o.errors, []);
+  } finally { await o.ctx.close(); }
+});
+
+test('[bar] phone: nothing in the plan bar overlaps at any text size, with and without a manual pick', async () => {
+  for (const width of [320, 360, 390]) for (const [fs, bs] of [['1', '1'], ['1.3', '1.4']]) for (const s of [undefined, 'wegmans'])
+    await withPage({ products: [P('m', 'Chicken noodles', 'Cereals', 'lb', { walmart: [110, 1, 'lb'], wegmans: [120, 1, 'lb'] }), P('w', 'Eggs', 'Dairy', 'each', { walmart: [120, 1, 'each'], wegmans: [100, 1, 'each'] })],
+      list: { items: [{ id: 'm', qty: 1, ...(s ? { s } : {}) }, { id: 'w', qty: 1 }] } }, async page => {
+      await page.evaluate(d => localStorage.setItem('grocial-display', JSON.stringify(d)), { fs, bs });
+      await page.reload(); await page.waitForSelector('#pbTrip');
+      const hits = await page.evaluate(() => {
+        const note = document.createRange(); note.selectNodeContents(document.querySelector('#pbOpen .pbn'));
+        const b = [note, ...['#pbTrip', '#pbCount', '#pbReset', '.pbgo'].map(q => document.querySelector(q))].map(e => e.getBoundingClientRect()).filter(r => r.width);
+        const out = [];
+        b.forEach((x, i) => b.slice(i + 1).forEach((y, j) => { if (x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1) out.push([i, i + 1 + j]); }));
+        if (document.querySelector('#slist li > span').getBoundingClientRect().width < 70) out.push('name squeezed');
+        return out;
+      });
+      eq(hits, [], width + 'px, text ' + fs + (s ? ', manual pick' : ''));
+      if (s) { await page.click('#pbCount', { force: true }); ok(await page.isVisible('#planSheet'), 'a tap on "1 manual" still opens the plan'); }
+    }, { viewport: { width, height: 800 } });
+});
 
 run();

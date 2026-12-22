@@ -478,4 +478,13 @@ test('[scan] phone: the bar stays on top of a long list with the store name unde
   ok(box.x >= 0 && box.x + box.width <= 390, JSON.stringify(box));
 }, { viewport: { width: 390, height: 844 }, context: { isMobile: true, hasTouch: true } }));
 
+test('[scan] the same new product on two lines is one product with one price', () => withScan(WEEK(), async (page) => {
+  await scan(page, 'budget', walmart('AVOCADO 0.98 F\nAVOCADO 0.98 F', '1.96'));
+  for (const i of [0, 1]) { const r = page.locator('#scRows .scrow').nth(i); await r.locator('.scpid').click(); await r.locator('[data-pick=new]').click(); }
+  const done = await save(page);
+  ok(done.includes('1 price saved'), done);
+  const a = (await stored(page)).products.filter((p) => p.name === 'Avocado');
+  eq([a.length, a[0].prices.walmart.price, a[0].more, a[0].hist.walmart.length], [1, 0.98, undefined, 1]);
+}));
+
 run();
