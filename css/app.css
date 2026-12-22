@@ -278,6 +278,20 @@ textarea {
   border-radius: 9px;
   background: var(--bg);
 }
+/* an iPhone gives a date box a width of its own, wider than its column: it pushed the receipt form off the side */
+input[type="date"] {
+  min-width: 0;
+  max-width: 100%;
+}
+@supports (-webkit-touch-callout: none) {
+  input[type="date"] {
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  input[type="date"]::-webkit-date-and-time-value {
+    text-align: left;
+  }
+}
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible,
@@ -3254,10 +3268,16 @@ button.tadd {
   padding: 20px 18px;
   width: min(640px, calc(100vw - 16px));
   max-height: calc(100dvh - 16px);
-  overflow-y: auto;
+  /* up and down only: a swipe never moves the form sideways */
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y pinch-zoom;
   background: var(--bg);
   color: var(--ink);
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+}
+#scan .row > * {
+  min-width: 0;
 }
 #scan::backdrop {
   background: rgba(0, 0, 0, 0.45);
@@ -3311,14 +3331,29 @@ button.tadd {
 .scnew .msg:empty {
   display: none;
 }
+/* each item is its own numbered card */
 .scrows {
   list-style: none;
-  margin: 0;
+  margin: 8px 0 0;
   padding: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  counter-reset: item;
 }
 .scrow {
-  padding: 10px 8px;
-  border-top: 1px solid var(--line);
+  counter-increment: item;
+  padding: 10px 12px 12px;
+  border: 1.5px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+.scrow::before {
+  content: "Item " counter(item);
+  display: block;
+  margin-bottom: 6px;
+  font-size: calc(13px * var(--fs));
+  font-weight: 700;
 }
 /* a line the reader wasn't sure about, or a field it couldn't find */
 .scrow.unsure,

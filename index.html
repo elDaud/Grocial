@@ -25,7 +25,7 @@
         if (d.theme === "light" || d.theme === "dark") r.dataset.theme = d.theme;
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="css/app.css?v=a47675404f" />
+    <link rel="stylesheet" href="css/app.css?v=51acb3d423" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -150,8 +150,8 @@
                   <p class="sm mut">The plan starts from the store with most of your list and adds another only when it passes every ticked rule. <button type="button" class="info" data-info="i-trip" aria-expanded="false" aria-controls="i-trip" aria-label="About Trip settings">i</button></p>
                   <p class="sm infotext" id="i-trip" hidden>
                     Rules don't apply to a store that is the only one with a price for an item. Defaults: all on, $5 savings,
-                    $25 basket, $5 trip, 4 stores. Halal meat only comes from <span class="hN">Zubaidah</span>, so with meat on
-                    your list it's a free stop: no trip cost, no minimums, not counted in the store limit.
+                    $25 basket, $5 trip, 4 stores. Meat only comes from stores marked as halal, so with meat on
+                    your list, your halal store is a free stop: no trip cost, no minimums, not counted in the store limit.
                   </p>
                   <label class="chk rule"><input type="checkbox" id="u-minBasket" checked /> <span>Buy at least <span id="s-minBasketV">$25</span> at an extra store</span></label>
                   <div class="sliderow">
@@ -574,8 +574,8 @@
       <form method="dialog"><button class="pri" id="thanksOk">You're welcome</button></form>
     </dialog>
     <script src="js/optimizer.js?v=f1bb4d1e62"></script>
-    <script src="js/receipt.js?v=68450e9858"></script>
+    <script src="js/receipt.js?v=4e72dbf245"></script>
     <script src="js/receipt-reader.js?v=2ee14b7055"></script>
-    <script src="js/app.js?v=2a4ffaecde"></script>
+    <script src="js/app.js?v=5841badef4"></script>
   </body>
 </html>

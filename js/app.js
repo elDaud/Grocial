@@ -5028,7 +5028,7 @@
           : '<button type="button" class="tpill tadd" id="tAddBtn">+ Add a store</button>') +
         '</div><p class="tmsg" id="tStMsg" role="status"></p></div>',
       h: "Your stores and the halal rule",
-      p: "Add any store you shop at, now or later in Price list. Meat comes only from " + esc(halalNames()) + ". Fish can come from any store.",
+      p: "Add any store you shop at, now or later in Price list. Meat comes only from stores marked as halal" + (halalStores().length ? " (now " + esc(halalStores().map((s) => s.n).join(", ")) + ")" : "") + ". Fish can come from any store.",
       zip: true,
     },
   ];
@@ -5107,7 +5107,7 @@
           ["Buy at least this much at an extra store", v("minBasket") == null ? "Off" : dollars(v("minBasket"))],
           ["Each extra trip costs (gas and time)", v("trip") == null ? "Off" : dollars(v("trip"))],
           ["Visit at most this many stores per trip, not counting the halal meat stop", v("maxStores") == null ? "No limit" : String(v("maxStores"))],
-          [esc(halalNames()) + " is a free stop for meat", settings.zubaidahFixed !== false ? "On" : "Off"],
+          ["Your halal meat store is a free stop when your list has meat", settings.zubaidahFixed !== false ? "On" : "Off"],
         ];
         coach =
           '<h2 id="tourT">Your own trip settings</h2><p>The practice used a $' + practice.settings.minBasket + " minimum basket and a $" + practice.settings.trip +
