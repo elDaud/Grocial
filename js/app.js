@@ -486,6 +486,19 @@
   let storesSaved = false;
   const okColor = (c) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c);
   const okSearch = (u) => typeof u === "string" && /^https:\/\/[^\s]+$/.test(u) && u.includes("{q}");
+  // a store's website as typed ("aldi.us", "https://www.aldi.us/"), as an https address; "" when it isn't one
+  function webUrl(v) {
+    const t = String(v || "").trim();
+    if (!t || t.length > 300 || /\s/.test(t)) return "";
+    try {
+      const u = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? t.replace(/^http:/i, "https:") : "https://" + t);
+      return u.protocol === "https:" && /\.[a-z]{2,}$/i.test(u.hostname) && !u.username ? u.href : "";
+    } catch (e) {
+      return "";
+    }
+  }
+  // where Visit goes: the website, or the home page of the search link
+  const storeSite = (s) => s.web || (s.search ? webUrl(s.search.split("{q}")[0].replace(/^(https:\/\/[^/?#]+).*$/, "$1")) : "");
   const storeKey = (n) => String(n || "").toLowerCase().replace(/[^a-z0-9]/g, "");
   function cleanStores(d) {
     const out = [];
@@ -499,6 +512,7 @@
       const tags = Array.isArray(r.tags) ? [...new Set(r.tags.filter((t) => typeof t === "string" && /^[a-z0-9-]{1,30}$/.test(t)))] : [];
       if (tags.length) s.tags = tags;
       if (okSearch(r.search)) s.search = r.search;
+      if (typeof r.web === "string" && webUrl(r.web)) s.web = webUrl(r.web);
       if (r.estimate === true || r.est === true) s.est = true;
       out.push(s);
     }
@@ -519,6 +533,7 @@
         ...(s.archived ? { archived: s.archived } : {}),
         ...(s.tags?.length ? { tags: s.tags } : {}),
         ...(s.search ? { search: s.search } : {}),
+        ...(s.web ? { web: s.web } : {}),
         ...(s.est ? { estimate: true } : {}),
       })),
     };
@@ -3644,9 +3659,9 @@
       : "<b>" + mid.dataset.t + '</b><span class="sm mut">spent</span>';
   }
   const donutAt = (e) => e.target.closest?.("#bDonut circle")?.dataset.c || e.target.closest?.("#bCats .br")?.firstElementChild.textContent;
-  $("#bSum").addEventListener("click", (e) => donutPick(donutAt(e)));
-  $("#bSum").addEventListener("pointerover", (e) => e.pointerType === "mouse" && donutPick(donutAt(e)));
-  $("#bSum").addEventListener("pointerleave", (e) => e.pointerType === "mouse" && donutPick());
+  $("#bBy").addEventListener("click", (e) => donutPick(donutAt(e)));
+  $("#bBy").addEventListener("pointerover", (e) => e.pointerType === "mouse" && donutPick(donutAt(e)));
+  $("#bBy").addEventListener("pointerleave", (e) => e.pointerType === "mouse" && donutPick());
   const barRows = (rows, max) =>
     rows
       .map(
@@ -3698,6 +3713,8 @@
         h += ".</p>";
       }
     } else h += '<p class="mut sm">Set a monthly budget below to track how much is left.</p>';
+    $("#bSum").innerHTML = h;
+    h = "";
     if (trips.length) {
       const byStore = {},
         byCat = {};
@@ -3712,13 +3729,14 @@
       const ct = Object.entries(byCat)
         .map(([k, v]) => [k, v, catColor(k)])
         .sort((a, b) => b[1] - a[1]);
-      h += '<h3 style="margin-top:18px">By store</h3><div class="bars">' + barRows(st, st[0][1]) + "</div>";
+      h += '<div class="bsec"><h3>By store</h3><div class="bars">' + barRows(st, st[0][1]) + "</div></div>";
       h +=
-        '<h3 style="margin-top:14px">By category</h3><div class="catsum">' + donut(ct) + '<div class="bars" id="bCats">' + barRows(ct, ct[0][1]) + "</div></div>";
+        '<div class="bsec"><h3>By category</h3><div class="catsum">' + donut(ct) + '<div class="bars" id="bCats">' + barRows(ct, ct[0][1]) + "</div></div>";
       if (ct.length === 1 && ct[0][0] === "Not split")
         h += '<p class="mut sm">To see categories here, log your trip under Done shopping on the In store tab, or tap ✎ on a trip and add what you bought.</p>';
+      h += "</div>";
     }
-    $("#bSum").innerHTML = h;
+    $("#bBy").innerHTML = h;
     const hist = [];
     for (let i = 5; i >= 0; i--) {
       const mm = shiftMonth(now, -i);
@@ -3911,17 +3929,22 @@
           '<li data-st="' + s.id + '" style="--sc:' + s.c + '"' + (s.on === false ? ' class="off"' : "") + '><div class="strow">' +
           '<input type="color" value="' + s.c + '" data-sc aria-label="Colour for ' + nm + '">' +
           '<input class="stn" value="' + nm + '" maxlength="40" data-sn aria-label="Name of ' + nm + '">' +
-          '<span class="stb"><button type="button" class="x" data-sup aria-label="Move ' + nm + ' up"' + (i ? "" : " disabled") + ">↑</button>" +
-          '<button type="button" class="x" data-sdn aria-label="Move ' + nm + ' down"' + (i < live.length - 1 ? "" : " disabled") + ">↓</button>" +
+          '<span class="stb">' +
+          (storeSite(s)
+            ? '<a class="x stweb" href="' + esc(storeSite(s)) + '" target="_blank" rel="noopener" aria-label="Visit the ' + nm + ' website">Visit ↗</a>'
+            : '<button type="button" class="x stweb add" data-sweb aria-label="Add the ' + nm + ' website">+ Link</button>') +
           '<button type="button" class="x" data-smore aria-expanded="' + (stMore === s.id) + '" aria-label="More for ' + nm + '">⋯</button></span></div>' +
           '<div class="stopt"><label class="chk"><input type="checkbox" data-son' + (s.on !== false ? " checked" : "") + "> Compare</label>" +
           '<label class="chk"><input type="checkbox" data-sh' + (s.tags?.includes(HALAL) ? " checked" : "") + "> Zabiha Halal Meat</label></div>" +
           '<div class="stmore' + (stMore === s.id ? "" : " hide") + '"><div class="strow"><span class="sm mut">' + n + " price" + (n === 1 ? "" : "s") + " saved</span>" +
+          '<span class="stb"><button type="button" class="x" data-sup aria-label="Move ' + nm + ' up"' + (i ? "" : " disabled") + ">↑</button>" +
+          '<button type="button" class="x" data-sdn aria-label="Move ' + nm + ' down"' + (i < live.length - 1 ? "" : " disabled") + ">↓</button>" +
           (n || tripsAt(s.id)
             ? '<button type="button" class="x" data-sarch>Archive</button>'
             : '<button type="button" class="x" data-sdel>Delete</button>') +
-          "</div>" +
-          '<input class="stq" data-sq value="' + esc(s.search || "") + '" placeholder="Search link (optional), e.g. https://www.store.com/search?q={q}" aria-label="Search link for ' + nm + '">' +
+          "</span></div>" +
+          '<label class="stl1">Website<input class="stq" data-sw inputmode="url" autocapitalize="off" spellcheck="false" value="' + esc(s.web || "") + '" placeholder="e.g. www.aldi.us" aria-label="Website of ' + nm + '"></label>' +
+          '<label class="stl1">Product search link (optional)<input class="stq" data-sq value="' + esc(s.search || "") + '" placeholder="https://www.store.com/search?q={q}" aria-label="Search link for ' + nm + '"></label>' +
           "</div></li>"
         );
       })
@@ -4019,6 +4042,16 @@
       if (tags.length) s.tags = tags;
       else delete s.tags;
       stMsg(t.checked ? "Meat can now come from " + s.n + "." : s.n + " is no longer a halal meat store.");
+    } else if (t.matches("[data-sw]")) {
+      const v = t.value.trim(),
+        u = webUrl(v);
+      if (v && !u) {
+        t.value = s.web || "";
+        return stMsg("Use a web address, such as www.aldi.us.");
+      }
+      if (u) s.web = u;
+      else delete s.web;
+      stMsg(u ? "Saved the website for " + s.n + ". Tap Visit to open it." : "Removed the website for " + s.n + ".");
     } else if (t.matches("[data-sq]")) {
       const u = t.value.trim();
       if (u && !okSearch(u)) {
@@ -4038,6 +4071,12 @@
     const b = e.target.closest("button"),
       s = b && storeOf(b);
     if (!s) return;
+    if (b.matches("[data-sweb]")) {
+      stMore = s.id;
+      renderStores();
+      $('#stList [data-st="' + s.id + '"] [data-sw]')?.focus();
+      return;
+    }
     if (b.matches("[data-smore]")) {
       stMore = stMore === s.id ? null : s.id;
       renderStores();
@@ -5119,7 +5158,7 @@
       t: "Track your budget",
       steps: [
         ["budget", "#bLimit", "Set a monthly budget here."],
-        ["budget", "#bSum", "Spending this month, by store and by category, from the trips you logged."],
+        ["budget", "#bSum", "What you spent this month, from the trips you logged. Below it, the same by store and by category."],
       ],
     },
     {

@@ -464,6 +464,14 @@ test('[shop] the checklist follows the plan, one card per store, with qty, unit 
     await page.click('#shopReset'); eq((await stored(page)).shop.checked, {});
   }, { hash: '#shop' }));
 
+test('[shop] the store name and total stay at the top while going down its list', () => withPage(
+  { products: Array.from({ length: 14 }, (_, i) => P('p' + i, 'Item ' + i, 'Dairy', 'lb', { walmart: [1, 1, 'lb'] })), list: { items: Array.from({ length: 14 }, (_, i) => ({ id: 'p' + i, qty: 1 })) } }, async page => {
+    await page.click('#t-shop'); await page.waitForSelector('#shopOut .tick');
+    await page.evaluate(() => document.querySelectorAll('#shopOut .tick')[8].scrollIntoView({ block: 'start' }));
+    eq(await page.$eval('#shopOut .shop h2', h => [Math.round(h.getBoundingClientRect().top), h.innerText.replace(/\s+/g, ' ')]), [0, 'Walmart $14.00']);
+    ok(await tapTarget(page, '#shopOut .shop h2'), 'nothing covers it');
+  }, { viewport: { width: 390, height: 700 } }));
+
 test('[shop] Paid at starts on the ticked items at each store; a store with nothing ticked starts empty', () => withPage(
   { products: TRIP, list: TRIP_LIST }, async page => {
     const paid = () => page.$$eval('#paidRow input', e => e.map(i => [i.dataset.paid, i.value, i.placeholder]));
@@ -570,7 +578,7 @@ test('[budget] a logged trip can be edited: remove a wrong item, add tax, change
     await page.click(`[data-esave="${t.id}"]`);
     t = (await stored(page)).budget.trips[0];
     eq([t.amount, t.cats, t.items.map(x => x.n)], [3.78, { Dairy: 3.5, Tax: 0.28 }, ['Whole milk', 'Tax']]);
-    ok((await text(page, '#bSum')).includes('Tax'), await text(page, '#bSum'));
+    ok((await text(page, '#bBy')).includes('Tax'), await text(page, '#bBy'));
     // a trip typed by hand: one "Not split" entry; change its amount and store
     await page.fill('#tAmt', '20'); await page.click('#tAdd');
     const m = (await stored(page)).budget.trips[1];
@@ -659,7 +667,9 @@ test('[budget] spent, left and the meter for this month; by store and by categor
     const t = await text(page, '#bSum');
     ok(t.includes('$70.00') && t.includes('of $100.00 budget') && t.includes('$30.00 left'), t);
     eq(await page.$eval('#bSum .meter i', i => i.style.width), '70%');
-    eq(await page.$$eval('#bSum .bars', bs => bs.map(b => b.innerText.replace(/\s+/g, ' ').trim())), ['Zubaidah $40.00 Walmart $30.00', 'Not split $40.00 Dairy $20.00 Fruits $10.00']);
+    eq(await page.$$eval('#bBy .bars', bs => bs.map(b => b.innerText.replace(/\s+/g, ' ').trim())), ['Zubaidah $40.00 Walmart $30.00', 'Not split $40.00 Dairy $20.00 Fruits $10.00']);
+    const y = sel => page.$eval(sel, e => e.getBoundingClientRect().top);
+    ok(await y('#bSum .meter') < await y('#bLimit') && await y('#bLimit') < await y('#bBy .bars'), 'the monthly budget is above By store');
     // the donut: one part per category; tapping a part or its row names it in the middle
     const parts = await page.$$eval('#bDonut circle', c => c.map(x => [x.dataset.c, x.dataset.p, x.dataset.v]));
     eq(parts, [['Dairy', '29%', '$20.00'], ['Fruits', '14%', '$10.00'], ['Not split', '57%', '$40.00']]);
@@ -768,8 +778,8 @@ test('[settings] defaults ($25 basket, $5 savings, $5 trip) keep a small saving 
     ok(t.includes('Skipped: Wegmans gets only $12.00 of items (minimum $25)'), t);
     ok(!(await plan(page)).includes('Settings:'), 'no rules sentence on the plan');
     eq(await page.$eval('.tradeoff', d => d.open), true, 'a skipped cheaper plan opens the comparison');
-    eq([await page.$$eval('nav a', as => as.map(a => a.textContent)), await page.$eval('#tripSettings', d => d.open), await text(page, '#tripSettings > summary')],
-      [['Plan my shopping', 'In store', 'Price list', 'Budget', '⚙ Settings'], false, 'Trip settings'], 'Trip settings live on the plan (the Settings tab is only text size, buttons and colours) and start closed');
+    eq([await page.$$eval('nav a', as => as.map(a => a.textContent.trim())), await page.$eval('#tripSettings', d => d.open), await text(page, '#tripSettings > summary')],
+      [['Plan my shopping', 'In store', 'Price list', 'Budget', 'Settings'], false, 'Trip settings'], 'Trip settings live on the plan (the Settings tab is only text size, buttons and colours) and start closed');
     await settingsPage(page);
     eq(await page.$$eval('.setcard input[type=range]', is => is.map(i => i.value)), ['5', '25', '5', '3']);
     eq(await page.isChecked('#s-zubaidahFixed'), true);
@@ -1199,7 +1209,9 @@ test('[stores] rename, reorder, archive and restore a store with prices; delete 
   { products: [P('m', 'Milk', 'Dairy', 'gal', { alaqsa: [3, 1, 'gal'] })], stores: { stores: [...FOUR, ST('empty', 'Corner Shop', '#475569')] } }, async page => {
     await page.goto(page.url().split('#')[0] + '#stores');
     await page.fill(storeRow(page, 'alaqsa') + ' [data-sn]', 'Al Aqsa Market'); await page.press(storeRow(page, 'alaqsa') + ' [data-sn]', 'Enter');
+    await page.click(storeRow(page, 'alaqsa') + ' [data-smore]'); // the order is behind ⋯
     await page.click(storeRow(page, 'alaqsa') + ' [data-sup]');
+    await page.click(storeRow(page, 'alaqsa') + ' [data-smore]');
     let s = (await stored(page)).stores.stores;
     eq(s.map(x => x.id + ':' + x.name), ['walmart:Walmart', 'wegmans:Wegmans', 'alaqsa:Al Aqsa Market', 'zubaidah:Zubaidah', 'empty:Corner Shop']);
     // a store with prices is archived (prices kept); an empty one is deleted
@@ -1240,6 +1252,22 @@ test('[stores] Add store is on top; the title stays on screen while scrolling, a
     await page.click('#storesBox > summary');
     await page.waitForFunction(() => { const d = document.querySelector('#storesBox'), t = d.getBoundingClientRect().top; return !d.open && t >= 0 && t < 300; }, null, { timeout: 2000 });
   }, { viewport: { width: 390, height: 800 } }));
+
+test('[stores] website: + Link takes an address with or without https, Visit opens it; a search link gives its home page', () => withPage(
+  { products: [], stores: { stores: [...FOUR, ST('lidl', 'Lidl', '#475569', { search: 'https://www.lidl.com/search?q={q}' })] } }, async page => {
+    await page.goto(page.url().split('#')[0] + '#stores');
+    const visit = id => page.$eval(storeRow(page, id), l => l.querySelector('a.stweb')?.getAttribute('href') || l.querySelector('.stweb').textContent);
+    eq([await visit('lidl'), await visit('alaqsa')], ['https://www.lidl.com/', '+ Link']);
+    await page.click(storeRow(page, 'alaqsa') + ' [data-sweb]');
+    eq(await page.evaluate(() => document.activeElement.matches('[data-st="alaqsa"] [data-sw]')), true, 'ready to type');
+    await page.keyboard.type('javascript:alert(1)'); await page.keyboard.press('Enter');
+    eq([await text(page, '#stMsg'), await visit('alaqsa')], ['Use a web address, such as www.aldi.us.', '+ Link']);
+    await page.fill(storeRow(page, 'alaqsa') + ' [data-sw]', 'www.alaqsa.example/buffalo'); await page.keyboard.press('Enter');
+    eq(await visit('alaqsa'), 'https://www.alaqsa.example/buffalo');
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
+    eq([await visit('alaqsa'), (await stored(page)).stores.stores[3].web], Array(2).fill('https://www.alaqsa.example/buffalo'), 'kept after a reload');
+    eq(await page.$eval(storeRow(page, 'alaqsa') + ' a.stweb', x => [x.target, x.rel]), ['_blank', 'noopener']);
+  }));
 
 test('[stores] eight stores: 5 table columns plus Other stores, 4 price buttons plus +N, a store limit up to 6, and partly priced stores are named', () => {
   const extra = ['Aldi', 'Lidl', 'Tops', 'Costco'].map((n, i) => ST(n.toLowerCase(), n, ['#0b6e8a', '#7a3e9d', '#c2410c', '#4d7c0f'][i]));
