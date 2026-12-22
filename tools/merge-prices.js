@@ -29,7 +29,7 @@ const SIZE = {
   gal: { gal: 1, "half gal": 0.5, qt: 0.25, "fl oz": 1 / 128, L: 0.264172, ml: 0.000264172 },
 };
 const CMP = { lb: ["lb", 1], each: ["each", 1], box12: ["each", 12], box18: ["each", 18], gal: ["gal", 1] };
-const CATS = ["Dairy", "Vegetables", "Fruits", "Cereals", "Meats", "Spices", "Condiments"];
+const CATS = ["Dairy", "Vegetables", "Fruits", "Cereals", "Meats", "Spices", "Condiments", "Snacks", "Miscellaneous"];
 
 const key = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").map((w) => (w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w)).join(" ");
 const day = (x) => (/^\d{4}-\d{2}-\d{2}$/.test(x || "") ? x : "");
