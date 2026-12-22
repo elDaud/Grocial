@@ -3073,3 +3073,58 @@ button.tadd {
     scroll-behavior: auto;
   }
 }
+
+/* Trip settings: ✕ Close at the top, a number box beside each slider, Done beside "Default trip settings" */
+.setcard {
+  position: relative;
+}
+.setcard .tsclose {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-height: calc(36px * var(--bs));
+  padding: 0 calc(12px * var(--bs));
+  border-radius: 18px;
+  font-weight: 700;
+}
+.tripdrop .setcard .tsclose {
+  position: static;
+  display: block;
+  margin: 4px 0 0 auto;
+}
+.setcard .tsum {
+  cursor: pointer;
+}
+.setcard .tsum:focus-visible {
+  outline: 3px solid var(--ok);
+  outline-offset: 2px;
+}
+.sliderow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sliderow input[type="range"] {
+  flex: 1 1 auto;
+}
+.numbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.numbox input {
+  width: 5.5em;
+  text-align: end;
+}
+.setcard .tsfoot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+.setcard .halalnote {
+  margin: 4px 0 0;
+}

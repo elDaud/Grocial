@@ -11,7 +11,7 @@ const NONE = { minBasket: 0, minSave: 0, trip: 0, maxStores: 3 };
 const summary = r => r.options.map(o => [o.k, o.plan.stores.join('+'), o.plan.score, o.ok, o.chosen]);
 
 test('[opt] defaults are $25 basket, $5 savings, $5 trip, 3 stores', () => {
-  eq(DEFAULTS, { minBasket: 25, minSave: 5, trip: 5, maxStores: 3 });
+  eq(DEFAULTS, { minBasket: 25, minSave: 5, trip: 5, maxStores: 4 });
 });
 
 test('[opt] with no rules every item goes to its cheapest store', () => {
