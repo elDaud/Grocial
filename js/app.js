@@ -1979,8 +1979,6 @@
   const showRule = (k, v) => (k === "maxStores" ? String(v) : k === "minSave" ? money(v) : dollars(v));
   function renderSettings() {
     // the store limit goes up to one less than the stores compared (at least 3, at most 6)
-    $("#s-maxStores").max = Math.min(6, Math.max(3, STORES.length - 1));
-    $("#n-maxStores").max = $("#s-maxStores").max;
     for (const k of SLIDERS) {
       const v = ruleValue(k),
         on = ruleOn(k);
@@ -1988,11 +1986,32 @@
       $("#s-" + k).disabled = !on;
       if (document.activeElement !== $("#n-" + k)) $("#n-" + k).value = String(v);
       $("#n-" + k).disabled = !on;
-      $("#s-" + k + "V").textContent = on ? showRule(k, v) : "off";
+      if (k !== "maxStores") $("#s-" + k + "V").textContent = on ? showRule(k, v) : "off";
       $("#u-" + k).checked = on;
     }
     $("#s-zubaidahFixed").checked = settings.zubaidahFixed !== false;
+    renderMaxStores();
+    const hs = halalStores().length;
+    $(".halalnote").innerHTML =
+      (hs ? "Your halal store" + (hs > 1 ? "s" : "") + ': <span class="hN">' + esc(halalNames()) + "</span>." : "You have no halal store yet.") +
+      ' Mark ' + (hs ? "another" : "one") + ' store as halal in <a href="#stores">Stores</a>.';
     renderTripSum();
+  }
+  // the store limit (1 to 6) can be more than the stores you compare: then the plan simply uses every store you have,
+  // and the settings say so instead of promising more stores than there are
+  const storeCap = () => Math.min(ruleValue("maxStores"), STORES.length);
+  function renderMaxStores() {
+    const on = ruleOn("maxStores"),
+      v = ruleValue("maxStores");
+    $("#lbl-maxStores").innerHTML = on
+      ? 'Visit at most <span id="s-maxStoresV">' + v + "</span> store" + (v === 1 ? "" : "s") + " per trip, not counting the halal meat stop"
+      : "No store limit: visit as many stores as it takes (tick to set a limit)";
+    const few = on && STORES.length < v;
+    $("#maxNote").hidden = !few;
+    $("#maxNote").textContent = few
+      ? "You compare " + STORES.length + " store" + (STORES.length === 1 ? "" : "s") + " now, so a plan can use at most " + STORES.length +
+        ". The limit of " + v + " applies as you add more stores."
+      : "";
   }
   // a summary at the top of Trip settings that says what the rules do, so the rules under "More options" are visible too.
   // "See less" shrinks it to one short line (remembered on this device); a value changed from the default is highlighted
@@ -2013,7 +2032,13 @@
     let h;
     if (sumShort) {
       // one line: "Up to 3 stores · min $5 saving · min $25 basket · $5 a trip"
-      const parts = [on.maxStores ? val("maxStores", "Up to " + v.maxStores + " store" + (v.maxStores === 1 ? "" : "s")) : val("maxStores", "Any number of stores")];
+      const cap = storeCap(),
+        few = cap < v.maxStores;
+      const parts = [
+        on.maxStores
+          ? val("maxStores", "Up to " + v.maxStores + " store" + (v.maxStores === 1 ? "" : "s")) + (few ? " (you have " + cap + ")" : "")
+          : val("maxStores", "Any number of stores"),
+      ];
       if (on.minSave) parts.push("min " + val("minSave", dollars(v.minSave)) + " saving");
       if (on.minBasket) parts.push("min " + val("minBasket", dollars(v.minBasket)) + " basket");
       if (on.trip) parts.push(val("trip", dollars(v.trip)) + " a trip");
@@ -2022,7 +2047,11 @@
       const head = on.minSave || on.minBasket || on.trip ? "Fewer stores, small savings skipped." : "Lowest prices, even if it takes more stores.";
       let t =
         "You'll shop at " +
-        (on.maxStores ? "up to " + val("maxStores", v.maxStores + " store" + (v.maxStores === 1 ? "" : "s")) : val("maxStores", "as many stores as it takes")) +
+        (on.maxStores
+          ? storeCap() < v.maxStores
+            ? "up to " + val("maxStores", storeCap() + " store" + (storeCap() === 1 ? "" : "s")) + " (all you compare; your limit is " + v.maxStores + ")"
+            : "up to " + val("maxStores", v.maxStores + " store" + (v.maxStores === 1 ? "" : "s"))
+          : val("maxStores", "as many stores as it takes")) +
         (meat ? ", plus " + esc(halalNames()) + " for meat" : "") +
         ".";
       const skip = [];
@@ -2066,7 +2095,8 @@
       v = k === "maxStores" ? Math.round(v) : Math.round(v * 100) / 100;
       settings[k] = v;
       $("#s-" + k).value = v;
-      $("#s-" + k + "V").textContent = showRule(k, v);
+      if (k === "maxStores") renderMaxStores();
+      else $("#s-" + k + "V").textContent = showRule(k, v);
       renderTripSum();
       renderPlan();
       renderShop();
@@ -2078,7 +2108,8 @@
     $("#s-" + k).addEventListener("input", (e) => {
       settings[k] = +e.target.value;
       $("#n-" + k).value = e.target.value;
-      $("#s-" + k + "V").textContent = showRule(k, settings[k]);
+      if (k === "maxStores") renderMaxStores();
+      else $("#s-" + k + "V").textContent = showRule(k, settings[k]);
       renderTripSum();
       renderPlan();
       renderShop();
@@ -4872,7 +4903,7 @@
           ["An extra store is worth it if it saves at least", v("minSave") == null ? "Off" : money(v("minSave"))],
           ["Buy at least this much at an extra store", v("minBasket") == null ? "Off" : dollars(v("minBasket"))],
           ["Each extra trip costs (gas and time)", v("trip") == null ? "Off" : dollars(v("trip"))],
-          ["Most stores in one trip, not counting the meat stop", v("maxStores") == null ? "Off" : String(v("maxStores"))],
+          ["Visit at most this many stores per trip, not counting the halal meat stop", v("maxStores") == null ? "No limit" : String(v("maxStores"))],
           [esc(halalNames()) + " is a free stop for meat", settings.zubaidahFixed !== false ? "On" : "Off"],
         ];
         coach =

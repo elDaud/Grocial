@@ -28,7 +28,7 @@
 // counted stores plus one (so the trade-off can show one store more), capped at MAX_SETS. If none of those
 // can price the list, a greedy pick is used and the result is flagged `approx`.
 (function (root) {
-  const DEFAULTS = { minBasket: 25, minSave: 5, trip: 5, maxStores: 3 };
+  const DEFAULTS = { minBasket: 25, minSave: 5, trip: 5, maxStores: 4 };
   const cents = (x) => Math.round(x * 100 + 1e-7) / 100;
   const has = (v) => v != null && isFinite(v);
 

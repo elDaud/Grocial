@@ -148,7 +148,7 @@
                   <p class="sm mut">The plan starts from the store with most of your list and adds another only when it passes every ticked rule. <button type="button" class="info" data-info="i-trip" aria-expanded="false" aria-controls="i-trip" aria-label="About Trip settings">i</button></p>
                   <p class="sm infotext" id="i-trip" hidden>
                     Rules don't apply to a store that is the only one with a price for an item. Defaults: all on, $5 savings,
-                    $25 basket, $5 trip, 3 stores. Halal meat only comes from <span class="hN">Zubaidah</span>, so with meat on
+                    $25 basket, $5 trip, 4 stores. Halal meat only comes from <span class="hN">Zubaidah</span>, so with meat on
                     your list it's a free stop: no trip cost, no minimums, not counted in the store limit.
                   </p>
                   <label class="chk rule"><input type="checkbox" id="u-minBasket" checked /> <span>Buy at least <span id="s-minBasketV">$25</span> at an extra store</span></label>
@@ -161,11 +161,12 @@
                     <input id="s-trip" type="range" min="0" max="15" step="1" value="5" aria-label="Cost of each extra trip" />
                     <span class="numbox"><span class="cur">$</span><input id="n-trip" type="number" min="0" max="15" step="0.01" inputmode="decimal" value="5" aria-label="Cost of each extra trip, typed" /></span>
                   </div>
-                  <label class="chk rule"><input type="checkbox" id="u-maxStores" checked /> <span>At most <span id="s-maxStoresV">3</span> stores, not counting the meat stop</span></label>
+                  <label class="chk rule"><input type="checkbox" id="u-maxStores" checked /> <span id="lbl-maxStores">Visit at most <span id="s-maxStoresV">4</span> stores per trip, not counting the halal meat stop</span></label>
                   <div class="sliderow">
-                    <input id="s-maxStores" type="range" min="1" max="3" step="1" value="3" aria-label="Most stores in one trip" />
-                    <span class="numbox"><input id="n-maxStores" type="number" min="1" max="3" step="1" inputmode="numeric" value="3" aria-label="Most stores in one trip, typed" /></span>
+                    <input id="s-maxStores" type="range" min="1" max="6" step="1" value="4" aria-label="Most stores in one trip" />
+                    <span class="numbox"><input id="n-maxStores" type="number" min="1" max="6" step="1" inputmode="numeric" value="4" aria-label="Most stores in one trip, typed" /></span>
                   </div>
+                  <p class="sm mut" id="maxNote" hidden></p>
                   <label class="chk"
                     ><input type="checkbox" id="s-zubaidahFixed" checked /> <span>My halal meat store is a free stop when my list has meat</span></label
                   >
@@ -552,7 +553,7 @@
       <p class="sm mut" id="thanksCount"></p>
       <form method="dialog"><button class="pri" id="thanksOk">You're welcome</button></form>
     </dialog>
-    <script src="js/optimizer.js?v=5469c3fc31"></script>
-    <script src="js/app.js?v=5a2ced1089"></script>
+    <script src="js/optimizer.js?v=f1bb4d1e62"></script>
+    <script src="js/app.js?v=de944b440a"></script>
   </body>
 </html>

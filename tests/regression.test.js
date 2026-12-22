@@ -753,7 +753,7 @@ test('[settings] defaults ($25 basket, $5 savings, $5 trip) keep a small saving 
     eq([await page.$$eval('nav a', as => as.map(a => a.textContent)), await page.$eval('#tripSettings', d => d.open), await text(page, '#tripSettings > summary')],
       [['Plan my shopping', 'In store', 'Price list', 'Budget', '⚙ Settings'], false, 'Trip settings'], 'Trip settings live on the plan (the Settings tab is only text size, buttons and colours) and start closed');
     await settingsPage(page);
-    eq(await page.$$eval('.setcard input[type=range]', is => is.map(i => i.value)), ['5', '25', '5', '3']);
+    eq(await page.$$eval('.setcard input[type=range]', is => is.map(i => i.value)), ['5', '25', '5', '4']);
     eq(await page.isChecked('#s-zubaidahFixed'), true);
     // drop the rules and the split wins, live
     await page.fill('#s-minBasket', '10'); await page.fill('#s-minSave', '4'); await page.fill('#s-trip', '0');
@@ -765,7 +765,7 @@ test('[settings] defaults ($25 basket, $5 savings, $5 trip) keep a small saving 
     await settingsPage(page); await page.fill('#s-minSave', '5');
     eq(Object.keys((await receipts(page)).stores), ['Walmart'], '$4 saving is under a $5 minimum');
     await page.click('#s-reset');
-    eq(await page.$$eval('.setcard input[type=range]', is => is.map(i => i.value)), ['5', '25', '5', '3']);
+    eq(await page.$$eval('.setcard input[type=range]', is => is.map(i => i.value)), ['5', '25', '5', '4']);
     eq((await stored(page)).settings, {});
   }));
 
@@ -800,7 +800,7 @@ test('[settings] the summary at the top of Trip settings says what the rules do,
     await page.click('#tripSettings summary');
     const sum = () => page.$eval('#tripSumText', e => { const c = e.cloneNode(true); c.querySelector('#tripSumSize')?.remove(); return c.textContent.replace(/\s+/g, ' ').trim(); });
     const changed = () => page.$$eval('#tripSumText strong.ch', bs => bs.map(b => b.textContent));
-    const DEF = "Fewer stores, small savings skipped.You'll shop at up to 3 stores, plus Zubaidah for meat. A store is skipped if it saves you less than $5 or you'd buy under $25 there. Each extra trip counts as $5.";
+    const DEF = "Fewer stores, small savings skipped.You'll shop at up to 4 stores, plus Zubaidah for meat. A store is skipped if it saves you less than $5 or you'd buy under $25 there. Each extra trip counts as $5.";
     eq(await sum(), DEF);
     eq([await changed(), await page.$eval('#tripMore', d => d.open), await page.isVisible('#s-minSave'), await page.textContent('#tripSumSize')],
       [[], false, true, 'See less'], 'defaults: nothing highlighted, the savings slider stays in view, More options closed');
@@ -816,7 +816,7 @@ test('[settings] the summary at the top of Trip settings says what the rules do,
     await page.click('#tripSettings summary');
     eq(await sum(), 'Up to 2 stores · min $4.50 saving · $5 a trip', 'the short summary and the settings survive a reload');
     await page.click('#tripMore summary'); await page.click('#s-reset');
-    eq([await sum(), await changed()], ['Up to 3 stores · min $5 saving · min $25 basket · $5 a trip', []]);
+    eq([await sum(), await changed()], ['Up to 4 stores · min $5 saving · min $25 basket · $5 a trip', []]);
     await page.click('#tripSumSize');
     eq(await sum(), DEF, 'See more brings the full summary back');
     for (const k of ['minSave', 'minBasket', 'trip', 'maxStores']) await page.uncheck('#u-' + k);
@@ -854,7 +854,7 @@ test('[settings] Trip settings: Close and Done close it (wide and phone), number
     eq(await text(page, '#tripSumSize'), 'See less', 'a tap on the box shows more');
     await page.focus('#tripSum'); await page.keyboard.press('Enter');
     eq(await text(page, '#tripSumSize'), 'See more', 'Enter works too');
-    eq(await text(page, '.halalnote'), 'Your halal stores: Zubaidah. Mark another store as halal in Stores.');
+    eq(await text(page, '.halalnote'), 'Your halal store: Zubaidah. Mark another store as halal in Stores.');
     await page.click('#tripDone');
     eq(await page.$eval('#tripSettings', d => d.open), false, 'Done closes it');
     // phones: Close and Done close the drop-down under the plan bar
@@ -1938,5 +1938,22 @@ test('[feedback] no address, no link', async () => {
       ok(await page.isHidden('#fbFoot') && await page.locator('#fbHelp').evaluate(e => e.classList.contains('hide')), 'hidden for "' + feedback + '"');
     }, { feedback });
 });
+
+test('[settings] store limit: "Visit at most", 1 to 6, default 4; with only 2 stores a limit of 6 says it uses both', () => withPage(
+  { settings: {}, products: [P('m', 'Milk', 'Dairy', 'gal', { walmart: [4, 1, 'gal'], wegmans: [3, 1, 'gal'] })],
+    stores: { stores: FOUR.slice(0, 2) }, list: { items: [{ id: 'm', qty: 1 }] } }, async page => {
+    await page.click('#tripSettings summary'); await page.click('#tripMore summary');
+    eq([await text(page, '#lbl-maxStores'), await page.$eval('#s-maxStores', e => [e.min, e.max, e.value]), await page.inputValue('#n-maxStores')],
+      ['Visit at most 4 stores per trip, not counting the halal meat stop', ['1', '6', '4'], '4']);
+    await page.fill('#s-maxStores', '6');
+    eq(await text(page, '#lbl-maxStores'), 'Visit at most 6 stores per trip, not counting the halal meat stop');
+    eq([await page.isVisible('#maxNote'), await text(page, '#maxNote')], [true, 'You compare 2 stores now, so a plan can use at most 2. The limit of 6 applies as you add more stores.']);
+    ok((await text(page, '#tripSumText')).includes('up to 2 stores (all you compare; your limit is 6)'), await text(page, '#tripSumText'));
+    eq((await receipts(page)).total, '$3.00', 'the plan still works');
+    await page.fill('#s-maxStores', '1');
+    eq(await page.isVisible('#maxNote'), false, 'no note when the limit is within your stores');
+    await page.uncheck('#u-maxStores');
+    eq([await text(page, '#lbl-maxStores'), await page.isVisible('#maxNote')], ['No store limit: visit as many stores as it takes (tick to set a limit)', false], 'no "at most off stores"');
+  }));
 
 run();
