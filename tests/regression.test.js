@@ -44,7 +44,7 @@ test('[math] every size unit converts to the compare-by rate', () => {
     ['box12', 'box of 14', 7, 1, '$6.00'], ['box18', 'dozen', 2, 1, '$3.00'], ['box12', 'each', 0.25, 1, '$3.00']];
   const prods = C.map((c, i) => P('r' + i, 'Item' + i, 'Dairy', c[0], { walmart: [c[2], c[3], c[1]] }));
   return withPage({ products: prods }, async page => {
-    await prices(page);
+    await prices(page); await page.click('#pNext'); // 13 products: the last 3 are behind the button
     const got = await page.$$eval('#ptable tbody tr', trs => Object.fromEntries(trs.map(t => [t.cells[0].querySelector('strong').textContent, t.cells[2].querySelector('span').textContent])));
     eq(C.map((c, i) => got['Item' + i]), C.map(c => c[4]));
   });
@@ -463,6 +463,46 @@ test('[shop] the checklist follows the plan, one card per store, with qty, unit 
     eq(await page.$$eval('#shopOut .tick.done .tn', e => e.map(x => x.textContent)), ['Eggs', 'Saffron']);
     await page.click('#shopReset'); eq((await stored(page)).shop.checked, {});
   }, { hash: '#shop' }));
+
+const MANY = [...Array.from({ length: 23 }, (_, i) => P('v' + i, 'Veg ' + String(i + 1).padStart(2, '0'), 'Vegetables', 'lb', { walmart: [1, 1, 'lb'] })), P('mk', 'Whole milk', 'Dairy', 'gal', { walmart: [3, 1, 'gal'] })];
+test('[prices] the price list shows 10 products, then the next 10 each time, until all are shown', () => withPage({ products: MANY }, async page => {
+  await prices(page);
+  const n = () => page.locator('#ptable tr[data-row]').count();
+  const btn = () => text(page, '#pNext');
+  eq([await n(), await btn()], [10, 'See next 10 products']);
+  ok((await text(page, '#pCount')).startsWith('Showing 10 of 24.'));
+  // the next products open where the button was: the page doesn't jump
+  await page.locator('#pNext').scrollIntoViewIfNeeded();
+  const y = await page.evaluate(() => scrollY);
+  await page.tap('#pNext'); eq([await n(), await btn()], [20, 'See next 4 products']);
+  ok(Math.abs((await page.evaluate(() => scrollY)) - y) < 3, 'no jump');
+  await page.tap('#pNext'); eq(await n(), 24); ok(await page.isHidden('#pMore'), 'all shown: no button');
+  // a category or a search starts at 10 again, and finds products that weren't on screen
+  await page.tap('#cats [data-c="Vegetables"]'); eq([await n(), await btn()], [10, 'See next 10 products']);
+  await page.fill('#q', 'veg 23'); eq(await n(), 1); ok(await page.isHidden('#pMore'), 'few matches: no button');
+  await page.fill('#q', ''); await page.tap('#cats [data-c="All"]'); eq(await n(), 10);
+  // a product you just added shows even when its place is past the first 10
+  await page.evaluate(() => (document.querySelector('#addBox').open = true));
+  await page.fill('#fname', 'Zucchini'); await page.selectOption('#fcat', 'Vegetables'); await page.fill('#pr-walmart', '2'); await page.click('#save');
+  await page.waitForFunction(() => document.querySelector('#fmsg').textContent.includes('Saved Zucchini'));
+  ok(await page.isVisible('#ptable tr:has-text("Zucchini")'), 'just saved: shown');
+  eq([await n(), await btn()], [11, 'See next 10 products']);
+  await page.tap('#pNext'); await page.tap('#pNext'); eq(await n(), 25); ok(await page.isHidden('#pMore'));
+}, { viewport: { width: 393, height: 660 }, context: { isMobile: true, hasTouch: true } }));
+
+test('[shop] the "Two ways to change a price" text has See less / See more, remembered on this device', () => withPage(
+  { products: TRIP, list: TRIP_LIST }, async page => {
+    const hint = async () => (await text(page, '#shopHint')).replace(/\s+/g, ' ').trim();
+    const full = await hint();
+    ok(full.startsWith('Two ways to change a price: tap the price') && full.endsWith('(updates your price list). See less'), full);
+    await page.tap('#shopHintSize');
+    eq(await hint(), 'Two ways to change a price. See more');
+    eq(await page.getAttribute('#shopHint', 'aria-expanded'), 'false');
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
+    eq(await hint(), 'Two ways to change a price. See more', 'stays short after a reload');
+    await page.focus('#shopHint'); await page.keyboard.press('Enter');
+    eq(await hint(), full, 'See more brings it all back');
+  }, { hash: '#shop', viewport: { width: 393, height: 660 }, context: { isMobile: true, hasTouch: true } }));
 
 test('[shop] the store name and total stay at the top while going down its list', () => withPage(
   { products: Array.from({ length: 14 }, (_, i) => P('p' + i, 'Item ' + i, 'Dairy', 'lb', { walmart: [1, 1, 'lb'] })), list: { items: Array.from({ length: 14 }, (_, i) => ({ id: 'p' + i, qty: 1 })) } }, async page => {
@@ -1426,6 +1466,28 @@ test('[fix] names: built-in other names and Also called find the same product; c
     ok(await page.isChecked('#akaOn')); await page.uncheck('#akaOn'); await page.click('#save');
     eq((await stored(page)).products.find(p => p.id === 'lb').aka, undefined);
   }));
+
+test('[fix] names: typing dhaniya or coriander on a phone suggests Cilantro, from the first letters to the whole word', () => withPage(
+  { products: [P('cil', 'Cilantro', 'Vegetables', 'each', { walmart: [0.97, 1, 'each'] }), P('cp', 'Coriander powder', 'Spices', 'lb', { walmart: [6, 1, 'lb'] }),
+    P('gf', 'Gram flour', 'Cereals', 'lb', { walmart: [2, 1, 'lb'] }), P('ok', 'Okra', 'Vegetables', 'lb', { walmart: [3, 1, 'lb'] })] }, async page => {
+    const names = () => page.$$eval('#sugg li:not(.new) strong', l => l.map(x => x.textContent));
+    const type = async w => { await page.fill('#pick', ''); await page.tap('#pick'); await page.keyboard.type(w); };
+    for (const w of ['dha', 'dhani', 'Dhania', 'dhaniya', 'Dhaniya ', 'hara dhan']) { await type(w); eq(await names(), ['Cilantro'], w); }
+    for (const w of ['cor', 'coriande']) { await type(w); eq(await names(), ['Coriander powder', 'Cilantro'], w); }
+    await type('coriander'); eq(await names(), ['Cilantro', 'Coriander powder'], 'the product it means comes first');
+    eq(await page.locator('#sugg li.new').count(), 0, 'already in the price list: no + Add');
+    await type('bhin'); eq(await names(), ['Okra']);
+    // no false matches: powder is not the leaves, and chickpeas are not chickpea flour
+    await type('cilan'); eq(await names(), ['Cilantro']);
+    await type('coriander pow'); eq(await names(), ['Coriander powder']);
+    await type('chickpeas'); eq(await names(), []);
+    // the product's own name still closes the list; tapping the suggestion puts it on the list
+    await type('Cilantro'); ok(await page.isHidden('#sugg'), 'own name: no list');
+    await type('dhaniya'); await page.tap('#sugg li[data-i="0"]');
+    eq(await page.inputValue('#pick'), 'Cilantro'); ok(await page.isHidden('#sugg'), 'closed after the tap');
+    await page.tap('#addItem');
+    eq((await stored(page)).list.items.map(i => i.id), ['cil']);
+  }, { viewport: { width: 393, height: 660 }, context: { isMobile: true, hasTouch: true } }));
 
 test('[fix] a loose amount is priced at the loose price, not a bag rate', () => withPage(
   { products: [withMore(P('or', 'Oranges', 'Fruits', 'lb', { walmart: [1.99, 1, 'lb'], wegmans: [1.49, 1, 'lb'] }), { walmart: [[4.99, 4, 'lb']] })], list: { items: [{ id: 'or', qty: 1 }] } }, async page => {
