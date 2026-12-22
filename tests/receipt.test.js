@@ -4,7 +4,7 @@
 // and for the Scan receipt dialog in js/app.js, with the reader's answer given by the test
 //   node tests/receipt.test.js            # everything
 //   node tests/receipt.test.js "[parse]"  # one area: [parse] [match] [dup] [price] [read] [scan]
-const { parseReceipt, bestOf, check, matchItem, sizeOf, findDuplicate, priceAdvice } = require('../js/receipt');
+const { parseReceipt, bestOf, check, matchItem, closest, sizeOf, findDuplicate, priceAdvice } = require('../js/receipt');
 const { open, P, stored, text, test, run, eq, ok } = require('./harness');
 
 const stores = [{ id: 'walmart', n: 'Walmart' }, { id: 'wegmans', n: 'Wegmans' }, { id: 'zubaidah', n: 'Zubaidah' }, { id: 'alaqsa', n: 'Al-Aqsa' }];
@@ -168,6 +168,11 @@ test('[match] short receipt names find the product; something else is left alone
   eq(m('CHOBANI YOG'), 'yog?');
 });
 
+test('[match] the closest products for picking by hand, even from a garbled name', () => {
+  const ps = [['g', 'Garlic'], ['gg', 'Ginger garlic paste'], ['w', 'Whole wheat flour'], ['m', 'Whole milk'], ['r', 'Roma tomatoes']].map(([id, n]) => ({ id, names: [n] }));
+  eq([closest('GARLIC wi O', ps), closest('WHL MLK', ps), closest('TOMATO RQ', ps), closest('5 LB BAG', ps), closest('', ps)], [['g', 'gg'], ['m', 'w'], ['r'], [], []]);
+});
+
 test('[match] pack sizes in a receipt name', () => {
   eq(['BASMATI RICE 10LB', 'EGGS LG 18CT', 'WHOLE MILK GAL', 'MILK HALF GAL', 'BANANAS', '7UP'].map(sizeOf),
     [{ size: 10, unit: 'lb' }, { size: 18, unit: 'each' }, { size: 1, unit: 'gal' }, { size: 1, unit: 'half gal' }, null, null]);
@@ -328,13 +333,14 @@ test('[scan] fixing lines: yellow goes, a gap warns, the logged trip still equal
   eq(await page.$$eval('#scRows .scrow', (l) => l.map((x) => x.classList.contains('unsure'))), [true, false]);
   ok((await text(page, '#scSums')).includes('A line may be missing ($1.24)'));
   await page.fill('#scRows li:nth-child(1) [data-f=name]', 'Whole milk');
-  eq([await page.inputValue('#scRows li:nth-child(1) [data-f=pid]'), await page.$$eval('#scRows .unsure', (l) => l.length)], ['m', 0]);
+  eq([await page.getAttribute('#scRows li:nth-child(1) [data-f=pid]', 'value'), await page.$$eval('#scRows .unsure', (l) => l.length)], ['m', 0]);
   await page.click('#scRows li:nth-child(2) [data-sc=del]');
   await page.click('[data-sc=add]');
   await page.locator('#scRows li:last-child [data-f=name]').fill('Honey');
   await page.locator('#scRows li:last-child [data-f=paid]').fill('6');
   // a new product: added only when asked, and only with a size
-  await page.locator('#scRows li:last-child [data-f=pid]').selectOption('new');
+  await page.locator('#scRows > li:last-child [data-f=pid]').click();
+  await page.click('[data-pick=new]');
   await page.click('[data-sc=save]');
   eq(await text(page, '#scMsg'), 'Enter the pack size for Honey, or untick its price.');
   await page.locator('#scRows li:last-child [data-f=size]').fill('2');
@@ -403,6 +409,37 @@ test('[scan] new store: No, one of yours after all, typed in by hand, or one you
   await page.click('[data-sc=addstore]');
   ok((await save(page)).includes('Wegmans is compared again.'));
   eq((await stored(page)).stores.stores.find((s) => s.id === 'wegmans').archived, undefined);
+}));
+
+test('[scan] picking a product: closest matches first, a search box, and the two other choices always there', () => withScan(WEEK(), async (page) => {
+  await scan(page, 'budget', walmart('MILK SOY 3.48\nQQ THING 2.00', '5.48'));
+  const row = '#scRows > li:nth-child(1) ', pid = () => page.getAttribute(row + '[data-f=pid]', 'value');
+  const shown = () => page.$$eval('#scFindL li', (l) => l.map((x) => x.textContent));
+  eq([await pid(), await text(page, row + '[data-f=pid]')], ['', 'Not in my Price list']);
+  await page.click(row + '[data-f=pid]');
+  eq(await shown(), ['Not in my Price list', '+ Add as a new product', 'Closest matches', 'Whole milk', 'Everything else, A to Z', 'Bananas', 'Basmati rice', 'Carrots', 'Eggs']);
+  await page.fill('#scFind', 'ric');
+  eq(await shown(), ['Not in my Price list', '+ Add as a new product', 'Found', 'Basmati rice']);
+  await page.fill('#scFind', 'zzzz');
+  eq(await shown(), ['Not in my Price list', '+ Add as a new product', 'No product by that name in your Price list']);
+  // Escape closes the picker and not the receipt; a second tap and a tap elsewhere close it too
+  await page.press('#scFind', 'Escape');
+  eq([await page.locator('.scfind').count(), await page.locator('#scan').evaluate((d) => d.open)], [0, true]);
+  await page.click(row + '[data-f=pid]');
+  await page.click(row + '[data-f=pid]');
+  eq(await page.locator('.scfind').count(), 0);
+  await page.click(row + '[data-f=pid]');
+  await page.click('#scRows > li:nth-child(2) [data-f=pid]');
+  eq([await page.locator('.scfind').count(), (await shown())[2]], [1, 'Your products, A to Z']);
+  // by keyboard, then by tap
+  await page.click(row + '[data-f=pid]');
+  await page.fill('#scFind', 'milk');
+  for (const k of ['ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter']) await page.press('#scFind', k);
+  eq([await pid(), await page.locator('.scfind').count(), await page.evaluate(() => document.activeElement.dataset.f)], ['m', 0, 'pid']);
+  await page.click(row + '[data-f=pid]');
+  eq(await page.locator('[data-pick=m]').getAttribute('aria-selected'), 'true');
+  await page.click('.scfix [data-pick=""]');
+  eq(await pid(), '');
 }));
 
 test('[scan] unreadable photo: shown with Type it in; closing saves nothing and forgets the photo', () => withScan(WEEK(), async (page) => {

@@ -1378,6 +1378,7 @@ button.info[aria-expanded="true"] {
   font-size: calc(17px * var(--fs));
   overflow-wrap: anywhere;
 }
+.scfind mark,
 .sgn mark {
   background: var(--tag);
   color: var(--tagink);
@@ -3303,6 +3304,82 @@ button.tadd {
 .scmore .chk {
   margin-top: 6px;
   font-size: calc(14px * var(--fs));
+}
+/* the product picker: a button that opens a search box and the products under it */
+.scpid {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border-color: var(--line);
+  font-weight: 400;
+  text-align: left;
+}
+.scpid::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: -4px 4px 0 0;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.scpid[aria-expanded="true"]::after {
+  margin-top: 4px;
+  transform: rotate(225deg);
+}
+.scfind {
+  margin-top: 4px;
+  padding: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  border-radius: 10px;
+}
+.scfind ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.scfind .scfix {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+.scfind .scall {
+  max-height: min(300px, 40vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.scfind li[data-pick] {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: calc(44px * var(--bs));
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-size: max(16px, calc(16px * var(--fs)));
+  cursor: pointer;
+}
+.scfind li[data-pick]:hover,
+.scfind li.on {
+  background: var(--card);
+}
+.scfind li[aria-selected="true"] {
+  font-weight: 700;
+}
+.scfind li[aria-selected="true"]::after {
+  content: "✓";
+  color: var(--ok);
+}
+.scfind .sch {
+  padding: 8px 10px 2px;
+  color: var(--mut);
+  font-size: calc(13px * var(--fs));
+  font-weight: 700;
 }
 .scmore .scsize {
   display: flex;

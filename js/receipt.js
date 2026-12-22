@@ -16,6 +16,7 @@
 //
 // bestOf(readings, options)    the same, from several readings of one photo
 // matchItem(name, products)    which of [{ id, names }] a receipt name such as "GV WHL MLK" means
+// closest(name, products)      the ids of the few products most like it, for picking one by hand
 // plain(name), sizeOf(name)    the name in full words; the pack size in it, if any
 // findDuplicate(trip, trips)   the logged trip that this receipt probably already is
 // priceAdvice(saved, item)     whether "Save this price to my Price list" starts ticked
@@ -463,6 +464,26 @@
     return best && best.score >= 0.35 ? { id: best.id, sure: best.sure } : null;
   }
 
+  // the ids of the products closest to a receipt name, best first, for picking one by hand: anything with a word in common
+  function closest(name, products, max = 5) {
+    const got = wordsOf(name).filter((g) => !NOISE.test(g));
+    return products
+      .map((p) => ({
+        id: p.id,
+        score: Math.max(
+          0,
+          ...p.names.map((n) => {
+            const want = wordsOf(n).filter((w) => !NOISE.test(w));
+            return want.reduce((a, w) => a + Math.max(0, ...got.map((g) => wordScore(g, w))), 0) / Math.max(1, want.length);
+          }),
+        ),
+      }))
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, max)
+      .map((x) => x.id);
+  }
+
   // the name in full words, for guessing its category: "GRND BF" -> "ground beef"
   const plain = (name) => wordsOf(name).join(" ");
   // the pack size in a receipt name: "BASMATI RICE 10LB" -> { size: 10, unit: "lb" }; units as the app writes them
@@ -507,7 +528,7 @@
     return d < 0 ? { why: "lower", tick: false, price: p } : { why: "higher", tick: true, price: p };
   }
 
-  const api = { parseReceipt, bestOf, check, matchItem, plain, sizeOf, findDuplicate, priceAdvice };
+  const api = { parseReceipt, bestOf, check, matchItem, closest, plain, sizeOf, findDuplicate, priceAdvice };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.GrocialReceipt = api;
 })(typeof window !== "undefined" ? window : this);

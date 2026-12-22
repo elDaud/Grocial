@@ -1808,7 +1808,7 @@
   // matches from the price list: names that start with what you typed first, then a word that starts with it, then anywhere
   let sugg = [],
     suggAt = -1;
-  function matchProducts(q) {
+  function matchProducts(q, max = 6) {
     const raw = norm(q);
     if (!raw) return [];
     // what you typed, its plural-free key, and each other name for it; names you're still typing rank last
@@ -1837,7 +1837,7 @@
       })
       .filter(Boolean)
       .sort((a, b) => a.score - b.score || a.p.name.localeCompare(b.p.name))
-      .slice(0, 6)
+      .slice(0, max)
       .map((x) => x.p);
   }
   function cheapest(p) {
@@ -5757,6 +5757,28 @@
       "</div></li>"
     );
   }
+  const SC_NONE = "Not in my Price list",
+    SC_NEW = "+ Add as a new product";
+  // the product picker under a row: a search box, the two choices that aren't products, then the closest matches and
+  // the whole Price list, or what the typed words find
+  function scFindList(r, q) {
+    const opt = (id, name, cls = "") =>
+      '<li role="option" id="scf-' + esc(id || "none") + '" data-pick="' + esc(id) + '" aria-selected="' + ((r.pid || "") === id) + '"' + (cls && ' class="' + cls + '"') + "><span>" + name + "</span></li>";
+    const head = (t) => '<li role="presentation" class="sch">' + t + "</li>";
+    const byId = (id) => products.find((p) => p.id === id);
+    const row = (p) => opt(p.id, q ? markWords(p.name, q) : esc(p.name));
+    let list;
+    if (q) {
+      const hits = matchProducts(q, 30);
+      list = hits.length ? hits : R.closest(q, products.map(scNamed)).map(byId);
+      list = list.length ? head(hits.length ? "Found" : "Closest to what you typed") + list.map(row).join("") : head("No product by that name in your Price list");
+    } else {
+      const near = [...new Set([r.pid, r.maybe, ...R.closest(r.name, products.map(scNamed))])].map(byId).filter(Boolean).slice(0, 5),
+        rest = products.filter((p) => !near.includes(p)).sort((x, y) => x.name.localeCompare(y.name));
+      list = (near.length ? head("Closest matches") + near.map(row).join("") : "") + (rest.length ? head(near.length ? "Everything else, A to Z" : "Your products, A to Z") + rest.map(row).join("") : "");
+    }
+    return '<ul role="presentation" class="scfix">' + opt("", SC_NONE) + opt("new", SC_NEW) + '</ul><ul role="presentation" class="scall">' + list + "</ul>";
+  }
   function scMore(r) {
     const p = scProduct(r),
       a = scAdvice(r),
@@ -5766,14 +5788,13 @@
     if (r.off > 0) bits.push(money(r.off) + " off");
     if (on) bits.push("on your list");
     let h =
-      '<span class="mut" aria-hidden="true">In my Price list</span><select data-f="pid" aria-label="Product in your Price list"><option value="">Not in my Price list</option><option value="new"' +
-      (r.pid === "new" ? " selected" : "") +
-      ">+ Add as a new product</option>" +
-      [...products]
-        .sort((x, y) => x.name.localeCompare(y.name))
-        .map((x) => '<option value="' + esc(x.id) + '"' + (x.id === r.pid ? " selected" : "") + ">" + esc(x.name) + "</option>")
-        .join("") +
-      "</select>";
+      '<span class="mut" aria-hidden="true">In my Price list</span><button type="button" class="scpid" data-sc="find" data-f="pid" aria-expanded="false" aria-label="Product in your Price list: ' +
+      esc(p ? p.name : r.pid === "new" ? SC_NEW : SC_NONE) +
+      '" value="' +
+      esc(r.pid || "") +
+      '"><span>' +
+      esc(p ? p.name : r.pid === "new" ? SC_NEW : SC_NONE) +
+      '</span></button>';
     const maybe = !r.pid && r.maybe && products.find((x) => x.id === r.maybe);
     if (maybe) h += '<p>Is this ' + esc(maybe.name) + '? <button type="button" class="linkb" data-sc="yes">Yes</button></p>';
     if (bits.length) h += '<p class="mut">' + esc(bits.join(" · ")) + "</p>";
@@ -6020,11 +6041,20 @@
     const more = (li, r) => (li.querySelector(".scmore").innerHTML = scMore(r));
     const allMore = () => document.querySelectorAll("#scRows .scrow").forEach((li) => more(li, scan.rows[+li.dataset.i]));
     $("#scBody").addEventListener("click", (e) => {
-      const b = e.target.closest("[data-sc]");
-      if (!b || !scan) return;
+      const b = e.target.closest("[data-sc]"),
+        hit = e.target.closest("[data-pick]");
+      if (!scan) return;
+      if (hit) return scPick(hit);
+      if (!e.target.closest(".scfind")) {
+        const was = $("#scBody .scfind")?.previousElementSibling;
+        scFindClose();
+        if (was && was === b) return; // the second tap closes it
+      }
+      if (!b) return;
       const { li, r } = rowOf(b),
         d = b.dataset.sc;
-      if (d === "cam") $("#scCam").click();
+      if (d === "find") scFindOpen(b, r);
+      else if (d === "cam") $("#scCam").click();
       else if (d === "gal") $("#scGal").click();
       else if (d === "type") scReview(null);
       else if (d === "stop" || d === "again") scStart(scan.from);
@@ -6053,11 +6083,66 @@
         li.querySelector('[data-f="pid"]').focus();
       }
     });
+    // ---- the product picker ----
+    function scFindOpen(b, r) {
+      b.setAttribute("aria-expanded", "true");
+      b.insertAdjacentHTML(
+        "afterend",
+        '<div class="scfind"><input id="scFind" type="search" placeholder="Search your products" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="true" aria-controls="scFindL" aria-label="Search your products" /><div id="scFindL" role="listbox" aria-label="Products">' +
+          scFindList(r, "") +
+          "</div></div>",
+      );
+      // on a phone the keyboard would cover the matches: it opens when you tap the box
+      if (matchMedia("(pointer: fine)").matches) $("#scFind").focus({ preventScroll: true });
+      b.nextElementSibling.scrollIntoView({ block: "nearest" });
+    }
+    function scFindClose() {
+      const f = $("#scBody .scfind");
+      if (!f) return;
+      f.previousElementSibling.setAttribute("aria-expanded", "false");
+      f.remove();
+    }
+    function scPick(opt) {
+      const { li, r } = rowOf(opt),
+        id = opt.dataset.pick;
+      Object.assign(r, { pid: id || null, picked: true, maybe: null, save: id === "new" ? true : null, size: null });
+      more(li, r);
+      scSide();
+      li.querySelector('[data-f="pid"]').focus();
+    }
+    $("#scBody").addEventListener("keydown", (e) => {
+      const box = $("#scFind");
+      if (!box || !e.target.closest(".scmore")?.contains(box)) return;
+      const opts = [...$("#scFindL").querySelectorAll("[data-pick]")],
+        at = opts.findIndex((o) => o.classList.contains("on"));
+      if (e.key === "Escape") {
+        // closes the picker, not the receipt
+        e.preventDefault();
+        const b = box.closest(".scfind").previousElementSibling;
+        scFindClose();
+        b.focus();
+      } else if (e.target !== box) return;
+      else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const to = e.key === "ArrowDown" ? (at + 1) % opts.length : (at <= 0 ? opts.length : at) - 1;
+        opts.forEach((o, i) => o.classList.toggle("on", i === to));
+        opts[to].scrollIntoView({ block: "nearest" });
+        box.setAttribute("aria-activedescendant", opts[to].id);
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        if (at >= 0) scPick(opts[at]);
+      }
+    });
     // typed fields: what depends on them is redrawn, the field itself never is
     $("#scBody").addEventListener("input", (e) => {
       const el = e.target,
         f = el.dataset.f;
       if (!scan?.rows) return;
+      if (el.id === "scFind") {
+        $("#scFindL").innerHTML = scFindList(rowOf(el).r, el.value.trim());
+        el.removeAttribute("aria-activedescendant");
+        return;
+      }
       if (el.id === "scTax") scan.tax = el.value;
       else if (el.id === "scTotal") scan.total = el.value;
       else if (f === "name" || f === "paid") {
@@ -6096,8 +6181,7 @@
         scan.date = el.value;
         el.parentElement.classList.remove("unsure");
         allMore();
-      } else if (f === "pid") Object.assign(r, { pid: el.value || null, picked: true, maybe: null, save: el.value === "new" ? true : null, size: null });
-      else if (f === "save") r.save = el.checked;
+      } else if (f === "save") r.save = el.checked;
       else if (f === "su") {
         if (r.size == null) r.size = scPack(r).size;
         r.su = el.value;
