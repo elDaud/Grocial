@@ -1,10 +1,11 @@
 // Tests for the receipt scan's two building blocks:
 //   js/receipt.js ......... text to store, date, items and total; product matching; duplicate check; price advice (pure Node)
 //   js/receipt-reader.js .. photo to text, on the device (one drawn receipt read in a browser, a few seconds)
+// and for the Scan receipt dialog in js/app.js, with the reader's answer given by the test
 //   node tests/receipt.test.js            # everything
-//   node tests/receipt.test.js "[parse]"  # one area: [parse] [match] [dup] [price] [read]
-const { parseReceipt, check, matchItem, findDuplicate, priceAdvice } = require('../js/receipt');
-const { open, test, run, eq, ok } = require('./harness');
+//   node tests/receipt.test.js "[parse]"  # one area: [parse] [match] [dup] [price] [read] [scan]
+const { parseReceipt, check, matchItem, sizeOf, findDuplicate, priceAdvice } = require('../js/receipt');
+const { open, P, stored, text, test, run, eq, ok } = require('./harness');
 
 const stores = [{ id: 'walmart', n: 'Walmart' }, { id: 'wegmans', n: 'Wegmans' }, { id: 'zubaidah', n: 'Zubaidah' }, { id: 'alaqsa', n: 'Al-Aqsa' }];
 const parse = (t) => parseReceipt(typeof t === 'string' ? t.split('\n') : t, { stores, today: '2026-12-22' });
@@ -71,6 +72,24 @@ test('[parse] a small shop: quantity and price on the same line, a hyphen in the
   eq(short(r), [['ONIONS 10LB', 1, 'each', 6.99, 0, ''], ['GINGER', 1.2, 'lb', 2.99, 0, ''], ['CHICKPEAS CAN', 3, 'each', 3.87, 0, '']]);
 });
 
+test("[parse] Walmart's own app: a receipt opened as a screenshot, with 1.0 lb, health items (H) and two tax lines", () => {
+  const r = parse(`WAL*MART
+ST# 1234 OP# 1111 TE# 22 TR# 3333
+PLAIN SALT   007874200001 F     0.94
+EQ LIC SHMP 019434600002 H     9.47
+TOMATO ROMA 000000004087 F
+1.35 lb @ 1.0 1b /1.27       1.71
+VITAMIN D 007874200003 H     5.00
+SUBTOTAL     17.12
+TAX 1 8.75 %        0.87
+TAX 12    0 %        0.00
+TOTAL     17.99
+WMP MASTERCARD CREDIT TEND     17.99
+09/02/26 11:22:33`);
+  eq([r.store, r.date, r.tax, r.total, r.diff], ['walmart', '2026-09-02', 0.87, 17.99, 0]);
+  eq(short(r), [['PLAIN SALT', 1, 'each', 0.94, 0, ''], ['EQ LIC SHMP', 1, 'each', 9.47, 0, ''], ['TOMATO ROMA', 1.35, 'lb', 1.71, 0, ''], ['VITAMIN D', 1, 'each', 5, 0, '']]);
+});
+
 test('[parse] unsure lines: a poor reading, letters in a price, no name; a missed line shows as a difference', () => {
   const r = parse([{ text: 'MILK 3.48', conf: 40 }, { text: 'BREAD I.97', conf: 95 }, { text: 'RICE 9.98', conf: 95 }, { text: '4.00', conf: 95 }, { text: 'TOTAL 21.43', conf: 95 }]);
   eq(short(r).map((x) => [x[0], x[3], x[5]]), [['MILK', 3.48, '?'], ['BREAD', 1.97, '?'], ['RICE', 9.98, ''], ['Item', 4, '?']]);
@@ -106,6 +125,11 @@ test('[match] short receipt names find the product; something else is left alone
   eq(['PAPER TOWEL', 'DOG FOOD', 'BATTERIES AA', ''].map(m), [null, null, null, null]);
   // the right kind of thing with other words on it: offered, but not sure
   eq(m('CHOBANI YOG'), 'yog?');
+});
+
+test('[match] pack sizes in a receipt name', () => {
+  eq(['BASMATI RICE 10LB', 'EGGS LG 18CT', 'WHOLE MILK GAL', 'MILK HALF GAL', 'BANANAS', '7UP'].map(sizeOf),
+    [{ size: 10, unit: 'lb' }, { size: 18, unit: 'each' }, { size: 1, unit: 'gal' }, { size: 1, unit: 'half gal' }, null, null]);
 });
 
 test('[dup] same store, day and nearly the same total is the same trip', () => {
@@ -165,5 +189,153 @@ test('[read] a tilted, shadowed photo is read on the device and adds up; nothing
     eq(errors, [], 'page errors');
   } finally { await ctx.close(); }
 });
+
+// ---------- [scan] the dialog ----------
+// opens a tab, answers the reader with these lines, picks a "photo" and waits for the review
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const day = (n) => { const d = new Date(Date.now() + n * 864e5); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const us = (iso) => iso.slice(5, 7) + '/' + iso.slice(8) + '/' + iso.slice(2, 4);
+const walmart = (body, total, date = day(0)) => ('Walmart\n' + body + '\nTOTAL ' + total + '\n' + us(date) + ' 14:32:11').split('\n').map((t) => ({ text: t, conf: 95 }));
+async function scan(page, tab, lines) {
+  await page.evaluate((l) => { window.GrocialReader.read = async () => { if (!l) throw new Error('unreadable'); return { lines: l }; }; }, lines);
+  await page.click('#t-' + tab);
+  await page.locator('#v-' + tab + ' [data-scan]').first().click();
+  await page.setInputFiles('#scGal', { name: 'r.png', mimeType: 'image/png', buffer: PNG });
+  await page.waitForFunction(() => !/^(Scan|Reading)/.test(document.querySelector('#scT').textContent));
+}
+const withScan = async (data, fn, opts) => {
+  const o = await open(data, opts);
+  try { await fn(o.page); eq(o.errors, [], 'page errors'); } finally { await o.ctx.close(); }
+};
+const save = async (page) => { await page.click('[data-sc=save]'); await page.waitForFunction(() => document.querySelector('#scT').textContent === 'Saved', null, { timeout: 4000 }); return text(page, '#scBody ul'); };
+const ticks = (page) => page.$$eval('#scRows .scrow', (ls) => ls.map((l) => l.querySelector('[data-f=save]')?.checked ?? null));
+const WEEK = () => ({
+  products: [P('m', 'Whole milk', 'Dairy', 'gal', { walmart: [3.48, 1, 'gal'], wegmans: [3.99, 1, 'gal'] }), P('b', 'Bananas', 'Fruits', 'lb', { walmart: [0.6, 1, 'lb'] }),
+    P('r', 'Basmati rice', 'Cereals', 'lb', { wegmans: [9.98, 10, 'lb'] }), P('e', 'Eggs', 'Dairy', 'box12', { walmart: [3, 1, 'dozen'] }), P('c', 'Carrots', 'Vegetables', 'lb', { walmart: [1.84, 2, 'lb'] })],
+  list: { items: [{ id: 'm', qty: 1 }, { id: 'b', qty: 3 }, { id: 'r', qty: 10 }, { id: 'e', qty: 1 }, { id: 'c', qty: 2 }] },
+});
+const TRIP = 'GV WHL MLK GAL 2.98 N\nBANANAS\n2.00 lb @ 1 lb /0.70 1.40 N\nBASMATI RICE 10LB 11.50 N\nEGGS 18CT 5.00 O\nMARKDOWN 1.00-\nPAPER TOWEL 9.97 X\nTAX 1 0.87';
+
+test('[scan] In store: prices ticked by the rules, bought items leave the list, the trip is logged and adds up', () => withScan(WEEK(), async (page) => {
+  await page.click('#t-shop');
+  await page.check('[data-tick=c]'); // ticked, but not on the receipt
+  await scan(page, 'shop', walmart(TRIP, '30.72'));
+  eq(await text(page, '#scT'), 'Check your receipt');
+  eq([await page.inputValue('#scStore'), await page.inputValue('#scDate'), await page.inputValue('#scTotal'), await text(page, '#scSums')], ['walmart', day(0), '30.72', '✓ The items add up to the total.']);
+  // milk is cheaper than saved (maybe a sale), bananas went up, rice is new at Walmart, eggs are a new pack, the towels are no product
+  eq(await ticks(page), [false, true, true, true, null]);
+  ok((await text(page, '#scRows li:nth-child(1)')).includes('Was $3.48, now $2.98'));
+  ok((await text(page, '#scOpts')).includes("You ticked this, but it isn't on the receipt"));
+  await page.uncheck('[data-keep=c]');
+  const done = await save(page);
+  ok(done.includes('3 prices saved') && done.includes('$30.72 at Walmart logged') && done.includes('4 items taken off'), done);
+  const d = await stored(page), pr = Object.fromEntries(d.products.map((p) => [p.id, p]));
+  eq([pr.m.prices.walmart.price, pr.b.prices.walmart.price, pr.r.prices.walmart.price, pr.r.prices.walmart.size], [3.48, 0.7, 11.5, 10]);
+  // the price before the discount, for the 18 pack, next to the dozen
+  eq([pr.e.prices.walmart.price, pr.e.more.walmart.map((e) => [e.price, e.size, e.unit])], [3, [[5, 18, 'each']]]);
+  eq([d.list.items.map((i) => i.id), d.shop.checked], [['c'], {}]);
+  const t = d.budget.trips[0];
+  eq([d.budget.trips.length, t.store, t.date, t.amount, t.cats], [1, 'walmart', day(0), 30.72, { Dairy: 6.98, Fruits: 1.4, Cereals: 11.5, Other: 9.97, Tax: 0.87 }]);
+  eq(d.products.length, 5); // nothing added for the paper towels
+}));
+
+test('[scan] without logging: items are ticked at what you paid, one planned for another store counts here', () => withScan(WEEK(), async (page) => {
+  await scan(page, 'shop', walmart(TRIP, '30.72'));
+  await page.uncheck('[data-o=log]');
+  const done = await save(page);
+  ok(done.includes('4 items ticked'), done);
+  const d = await stored(page);
+  eq([Object.keys(d.shop.checked).sort(), d.shop.paid.m, d.shop.paid.r, d.list.items.find((i) => i.id === 'r').s, d.budget.trips.length], [['b', 'e', 'm', 'r'], 2.98, 11.5, 'walmart', 0]);
+}));
+
+test('[scan] Budget: an older receipt leaves the list alone and never beats a newer price', () => withScan(WEEK(), async (page) => {
+  await page.evaluate((at) => { const d = JSON.parse(localStorage.getItem('gco-v1')); d.products[1].prices.walmart.at = at; localStorage.setItem('gco-v1', JSON.stringify(d)); }, day(-1));
+  await page.reload();
+  await scan(page, 'budget', walmart('BANANAS\n2.00 lb @ 1 lb /0.70 1.40 N\nBASMATI RICE 10LB 11.50', '12.90', day(-5)));
+  eq([await page.isChecked('[data-o=take]'), await ticks(page)], [false, [false, true]]);
+  await page.click('#scClose'); // the same from In store: old receipts don't tick today's list, yesterday's does
+  await scan(page, 'shop', walmart('BANANAS 1.40\nBASMATI RICE 10LB 11.50', '12.90', day(-5)));
+  eq(await page.isChecked('[data-o=take]'), false);
+  await page.fill('#scDate', day(-1));
+  eq(await page.isChecked('[data-o=take]'), true);
+  await page.fill('#scDate', day(-5));
+  await save(page);
+  const d = await stored(page), rice = d.products.find((p) => p.id === 'r');
+  eq([d.list.items.length, d.budget.trips[0].date, rice.prices.walmart.at, rice.hist.walmart[0].ts.slice(0, 10)], [5, day(-5), day(-5), day(-5)]);
+}));
+
+test('[scan] a trip already logged: skipped by default, or replaced, or logged anyway', () => withScan({ ...WEEK(), settings: undefined }, async (page) => {
+  const seed = () => page.evaluate((date) => { const d = JSON.parse(localStorage.getItem('gco-v1')); d.budget = { monthly: 600, trips: [{ id: 'old', date, store: 'walmart', amount: 10, note: 'by hand' }] }; localStorage.setItem('gco-v1', JSON.stringify(d)); }, day(0));
+  for (const [pick, want] of [['skip', [['old', 10, false]]], ['replace', [['old', 9.97, true]]], ['both', [['old', 10, false], ['new', 9.97, true]]]]) {
+    await seed();
+    await page.reload();
+    await scan(page, 'budget', walmart('PAPER TOWEL 9.97 X', '9.97'));
+    ok((await text(page, '#scOpts')).includes('This looks like a trip you already logged: Walmart'));
+    eq(await page.isChecked('[name=scdup][value=skip]'), true);
+    await page.check(`[name=scdup][value=${pick}]`);
+    ok((await text(page, '#scOpts')).includes('$10.00 → ' + { skip: '$10.00', replace: '$9.97', both: '$19.97' }[pick] + ' of $600.00'), pick);
+    await save(page);
+    eq((await stored(page)).budget.trips.map((t) => [t.id === 'old' ? 'old' : 'new', t.amount, !!t.items]), want, pick);
+  }
+}));
+
+test('[scan] fixing lines: yellow goes, a gap warns, the logged trip still equals the total', () => withScan(WEEK(), async (page) => {
+  const ls = walmart('MLIK 3.48\nCHOBANI YOG 5.28', '10.00');
+  ls[1].conf = 30;
+  await scan(page, 'budget', ls);
+  eq(await page.$$eval('#scRows .scrow', (l) => l.map((x) => x.classList.contains('unsure'))), [true, false]);
+  ok((await text(page, '#scSums')).includes('A line may be missing ($1.24)'));
+  await page.fill('#scRows li:nth-child(1) [data-f=name]', 'Whole milk');
+  eq([await page.inputValue('#scRows li:nth-child(1) [data-f=pid]'), await page.$$eval('#scRows .unsure', (l) => l.length)], ['m', 0]);
+  await page.click('#scRows li:nth-child(2) [data-sc=del]');
+  await page.click('[data-sc=add]');
+  await page.locator('#scRows li:last-child [data-f=name]').fill('Honey');
+  await page.locator('#scRows li:last-child [data-f=paid]').fill('6');
+  // a new product: added only when asked, and only with a size
+  await page.locator('#scRows li:last-child [data-f=pid]').selectOption('new');
+  await page.click('[data-sc=save]');
+  eq(await text(page, '#scMsg'), 'Enter the pack size for Honey, or untick its price.');
+  await page.locator('#scRows li:last-child [data-f=size]').fill('2');
+  await save(page);
+  const d = await stored(page), h = d.products.find((p) => p.name === 'Honey');
+  eq([h.category, h.unit, h.prices.walmart.price, h.prices.walmart.size, h.prices.walmart.unit], ['Condiments', 'lb', 6, 2, 'lb']);
+  eq([d.budget.trips[0].amount, d.budget.trips[0].items.map((x) => [x.n, x.a])], [10, [['Whole milk', 3.48], ['Honey', 6], ['Not read from the receipt', 0.52]]]);
+}));
+
+test('[scan] unreadable photo: shown with Type it in; closing saves nothing and forgets the photo', () => withScan(WEEK(), async (page) => {
+  const before = JSON.stringify(await stored(page));
+  await scan(page, 'budget', null);
+  eq([await text(page, '#scT'), await page.locator('#scBody img.scphoto').count()], ["Couldn't read this receipt", 1]);
+  const src = await page.getAttribute('#scBody img.scphoto', 'src');
+  await page.click('[data-sc=type]');
+  eq([await text(page, '#scT'), await page.inputValue('#scStore'), await page.locator('#scRows li').count()], ['Type in your receipt', '', 1]);
+  await page.fill('#scRows [data-f=paid]', '4');
+  await page.click('[data-sc=save]');
+  eq(await text(page, '#scMsg'), 'Pick the store.');
+  await page.evaluate(() => { const f = URL.revokeObjectURL; window.gone = []; URL.revokeObjectURL = (u) => (window.gone.push(u), f.call(URL, u)); });
+  await page.click('#scClose');
+  await page.waitForFunction(() => window.gone.length);
+  eq([JSON.stringify(await stored(page)), await page.evaluate(() => window.gone)], [before, [src]]);
+}));
+
+test('[scan] phone: the bar stays on top of a long list with the store name under it, at every text size', () => withScan({
+  products: Array.from({ length: 30 }, (_, i) => P('p' + i, 'Item ' + i, 'Dairy', 'each', { [i % 2 ? 'walmart' : 'wegmans']: [2, 1, 'each'] })),
+  list: { items: Array.from({ length: 30 }, (_, i) => ({ id: 'p' + i, qty: 1 })) },
+}, async (page) => {
+  for (const fs of ['1', '1.3']) {
+    await page.evaluate((v) => localStorage.setItem('grocial-display', JSON.stringify({ fs: v, bs: v === '1' ? '1' : '1.4' })), fs);
+    await page.reload();
+    await page.click('#t-shop');
+    await page.evaluate(() => window.scrollTo(0, document.querySelector('.shop').getBoundingClientRect().top + scrollY + 500));
+    await page.waitForTimeout(150);
+    const b = await page.evaluate(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); return { top: r('#shopBar').top, end: r('#shopBar').bottom, h: r('.shop h2').top, over: document.documentElement.scrollWidth - innerWidth, btn: r('#shopBar button').right }; });
+    ok(Math.abs(b.top) < 1 && Math.abs(b.end - b.h) < 1.5 && b.over <= 0 && b.btn <= 390, fs + ' ' + JSON.stringify(b));
+  }
+  await page.locator('[data-tick]').nth(5).check();
+  eq(await text(page, '#shopProg'), '1 of 30 items in your cart.');
+  await page.click('#shopBar [data-scan]');
+  const box = await page.locator('#scan').boundingBox();
+  ok(box.x >= 0 && box.x + box.width <= 390, JSON.stringify(box));
+}, { viewport: { width: 390, height: 844 }, context: { isMobile: true, hasTouch: true } }));
 
 run();

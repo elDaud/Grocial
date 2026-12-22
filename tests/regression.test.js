@@ -504,11 +504,12 @@ test('[shop] the "Two ways to change a price" text has See less / See more, reme
     eq(await hint(), full, 'See more brings it all back');
   }, { hash: '#shop', viewport: { width: 393, height: 660 }, context: { isMobile: true, hasTouch: true } }));
 
-test('[shop] the store name and total stay at the top while going down its list', () => withPage(
+test('[shop] the store name and total stay at the top, right under the Scan receipt bar, while going down its list', () => withPage(
   { products: Array.from({ length: 14 }, (_, i) => P('p' + i, 'Item ' + i, 'Dairy', 'lb', { walmart: [1, 1, 'lb'] })), list: { items: Array.from({ length: 14 }, (_, i) => ({ id: 'p' + i, qty: 1 })) } }, async page => {
     await page.click('#t-shop'); await page.waitForSelector('#shopOut .tick');
     await page.evaluate(() => document.querySelectorAll('#shopOut .tick')[8].scrollIntoView({ block: 'start' }));
-    eq(await page.$eval('#shopOut .shop h2', h => [Math.round(h.getBoundingClientRect().top), h.innerText.replace(/\s+/g, ' ')]), [0, 'Walmart $14.00']);
+    eq(await page.$eval('#shopOut .shop h2', h => [Math.round(h.getBoundingClientRect().top - document.querySelector('#shopBar').getBoundingClientRect().bottom), h.innerText.replace(/\s+/g, ' ')]), [0, 'Walmart $14.00']);
+    eq(await page.$eval('#shopBar', b => b.getBoundingClientRect().top), 0);
     ok(await tapTarget(page, '#shopOut .shop h2'), 'nothing covers it');
   }, { viewport: { width: 390, height: 700 } }));
 

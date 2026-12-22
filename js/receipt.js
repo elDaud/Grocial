@@ -13,6 +13,7 @@
 //     sum: items + tax; diff: total - sum (null without a total). 0 means everything adds up.
 //
 // matchItem(name, products)    which of [{ id, names }] a receipt name such as "GV WHL MLK" means
+// plain(name), sizeOf(name)    the name in full words; the pack size in it, if any
 // findDuplicate(trip, trips)   the logged trip that this receipt probably already is
 // priceAdvice(saved, item)     whether "Save this price to my Price list" starts ticked
 (function (root) {
@@ -38,7 +39,7 @@
   // "2.66 lb @ 1 lb /0.54", "1.25 lb @ $0.59/lb", "2 @ 1.49", "2 AT 1 FOR 1.98", "3 @ 2/5.00"
   const NUM = "(\\d*[.,]?\\d+)";
   const LB = "(?:[lI1|i][bB][sS]?|LBS?|1b|Ib)";
-  const WEIGHT = new RegExp(NUM + "\\s*(" + LB + "|kg|oz)\\.?\\s*(?:@|©|®|&|a|at|x)[\\s\'`.:-]*\\$?\\s*(?:[1lI|]\\s*" + LB + "\\s*/?\\s*)?\\$?\\s*" + NUM + "\\s*(?:/?\\s*" + LB + ")?", "i");
+  const WEIGHT = new RegExp(NUM + "\\s*(" + LB + "|kg|oz)\\.?\\s*(?:@|©|®|&|a|at|x)[\\s\'`.:-]*\\$?\\s*(?:[1lI|](?:[.,][0O]+)?\\s*" + LB + "\\s*/?\\s*)?\\$?\\s*" + NUM + "\\s*(?:/?\\s*" + LB + ")?", "i");
   const COUNT = new RegExp("(?:^|\\s)(\\d{1,2})\\s*(?:EA\\.?\\s*)?(?:@|©|®|AT|X)\\s*(?:(\\d{1,2})\\s*(?:/|FOR)\\s*)?\\$?\\s*" + "(\\d{0,3}[.,]\\d{2})(?:\\s*(?:/\\s*)?(?:EA|EACH))?", "i");
   const num = (s) => +String(s).replace(",", ".");
   function detail(text) {
@@ -74,7 +75,7 @@
       .replace(/[$|_~*=“”"«»{}\[\]<>\\]+/g, " ")
       .replace(/\b[\dOoIlSB]*\d{5}[\dOoIlSB]*[A-Z]{0,2}\b/g, " ") // barcodes and item numbers
       .replace(/^\s*(?:\d{1,2}\s+(?=\D))?/, (m) => (/^\s*\d+\s+$/.test(m) && !/^\s*\d+\s+(?:LB|OZ|CT|PK|GAL|PC)\b/i.test(s) ? "" : m))
-      .replace(/(?:\s+(?:[FNTXOBAPRE]|TF|KF|NF|FS))+\s*$/, "") // tax flags left at the end
+      .replace(/(?<!\bVIT(?:AMIN)?)(?:\s+(?:[FNTXOBAPREH]|TF|KF|NF|FS))+\s*$/i, "") // tax flags left at the end
       .replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9%)]+$/g, "")
       .replace(/\s+/g, " ")
       .trim();
@@ -320,6 +321,20 @@
     return best && best.score >= 0.35 ? { id: best.id, sure: best.sure } : null;
   }
 
+  // the name in full words, for guessing its category: "GRND BF" -> "ground beef"
+  const plain = (name) => wordsOf(name).join(" ");
+  // the pack size in a receipt name: "BASMATI RICE 10LB" -> { size: 10, unit: "lb" }; units as the app writes them
+  const UNITS = { LB: "lb", LBS: "lb", OZ: "oz", CT: "each", CNT: "each", PK: "each", GAL: "gal", QT: "qt", L: "L", ML: "ml", KG: "kg", G: "g", DOZ: "dozen", DZ: "dozen" };
+  function sizeOf(name) {
+    const k = String(name || "").toUpperCase();
+    const m = /(\d+(?:\.\d+)?)\s?-?(LBS?|OZ|CT|CNT|PK|GAL|QT|ML|L|KG|G|DOZ|DZ)\b/.exec(k);
+    if (m && +m[1] > 0) return { size: +m[1], unit: UNITS[m[2]] };
+    if (/\b(HALF|1\/2|HF) ?GAL(LON)?\b|\bHG\b/.test(k)) return { size: 1, unit: "half gal" };
+    if (/\bGAL(LON)?\b/.test(k)) return { size: 1, unit: "gal" };
+    if (/\bDO?Z(EN)?\b/.test(k)) return { size: 1, unit: "dozen" };
+    return null;
+  }
+
   // ---------- already logged? ----------
   // same store, same day and nearly the same total ($1 or 2%, since typed totals get rounded), or the exact total a
   // day apart (logged after midnight, or the next morning)
@@ -350,7 +365,7 @@
     return d < 0 ? { why: "lower", tick: false, price: p } : { why: "higher", tick: true, price: p };
   }
 
-  const api = { parseReceipt, check, matchItem, findDuplicate, priceAdvice };
+  const api = { parseReceipt, check, matchItem, plain, sizeOf, findDuplicate, priceAdvice };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.GrocialReceipt = api;
 })(typeof window !== "undefined" ? window : this);

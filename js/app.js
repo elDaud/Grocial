@@ -12,6 +12,7 @@
 //   estimate with Claude . optional typical-price estimates (only inside Claude)
 //   starter prices ....... data/starter-prices.json, loaded on a first visit; Reset to starter prices
 //   price table .......... search, category filter, edit/delete
+//   receipt scan ......... photo to trip and prices: js/receipt-reader.js reads, js/receipt.js parses, this reviews and saves
 //   boot ................. load data and connect to Claude when available
 {
   // ---------- feature switches ----------
@@ -5466,6 +5467,569 @@
       b.disabled = false;
     }
   };
+
+  // ---------- receipt scan ----------
+  // Scan receipt (In store and Budget tabs): a photo is read on this device (js/receipt-reader.js), made into items
+  // and a total (js/receipt.js) and shown for review. Nothing is saved before Save, and the photo is never kept.
+  //   scan: { from: "shop" | "budget", photo: blob address, store, date, total, tax, rows, ... } while the dialog is open
+  //   row:  { name, paid, off, qty, unit, unsure, pid, picked, save, size, su } - pid: the product it was matched to;
+  //         picked: chosen by hand; save: "Save this price" (null = not touched yet); size, su: the pack the price is for
+  const R = window.GrocialReceipt;
+  let scan = null;
+  const scStore = () => (scan.store && scan.store !== "other" ? scan.store : null);
+  const scProduct = (r) => (r.pid && r.pid !== "new" ? products.find((p) => p.id === r.pid) : null) || null;
+  const scNamed = (p) => ({ id: p.id, names: namesOf(p) });
+  function scMatch(r) {
+    if (r.picked) return;
+    const name = r.name.trim(),
+      exact = findProduct(name),
+      on = new Set(list.items.map((i) => i.id));
+    // something on today's list wins over the same words elsewhere in the price list
+    const l = R.matchItem(name, products.filter((p) => on.has(p.id)).map(scNamed)),
+      a = R.matchItem(name, products.map(scNamed)),
+      m = exact ? { id: exact.id, sure: true } : l && (l.sure || !a?.sure) ? l : a;
+    r.pid = m?.sure ? m.id : null;
+    r.maybe = m && !m.sure ? m.id : null; // offered as "Is this ...?", never used on its own
+    r.save = null;
+    r.size = null;
+  }
+  // the pack a row's price is for, and your saved price for the same pack: { price, size, unit, cur, saved }
+  // size is "" when the receipt doesn't say and your own prices don't tell
+  function scPack(r) {
+    const p = scProduct(r),
+      sid = scStore(),
+      cmp = p ? p.unit : scGuess(r).u,
+      each = r2(((+r.paid || 0) + (r.off || 0)) / (r.qty || 1)),
+      own = p && sid ? [p.prices?.[sid], ...(Array.isArray(p.more?.[sid]) ? p.more[sid] : [])].filter((e) => offerOf(p, e)) : [];
+    const w = (size, unit) => +size * (factor(cmp, unit) ?? NaN);
+    const same = (size, unit) =>
+      own.filter((e) => Math.abs(w(e.size, e.unit) / w(size, unit) - 1) < 0.01).sort((a, b) => Math.abs(a.price - each) - Math.abs(b.price - each))[0] || null;
+    let size, unit;
+    if (r.size != null) [size, unit] = [r.size, r.su]; // typed on the review screen
+    else if (r.unit === "lb" && dim(cmp) === "lb") [size, unit] = [1, "lb"];
+    else {
+      const s = r.unit === "lb" ? null : R.sizeOf(r.name);
+      if (s && factor(cmp, s.unit) != null) [size, unit] = [s.size, s.unit];
+      else {
+        // no size on the receipt: the pack you already have a price for, if the two prices are close enough to be it
+        const near = own.filter((e) => r.unit !== "lb" && each / e.price > 0.6 && each / e.price < 1.6).sort((a, b) => Math.abs(a.price - each) - Math.abs(b.price - each))[0];
+        if (near) [size, unit] = [near.size, near.unit];
+        else if (dim(cmp) === "each" && r.unit !== "lb") [size, unit] = [1, natU(cmp)];
+        else [size, unit] = ["", natU(cmp)];
+      }
+    }
+    const cur = +size > 0 ? same(size, unit) : null;
+    return { price: each, size, unit, cmp, cur, saved: cur && cur.src !== "estimate" ? +cur.price : null };
+  }
+  function scGuess(r) {
+    const g = guess(r.name) || guess(R.plain(r.name));
+    return g || { c: null, u: "each" };
+  }
+  // what to say and tick for "Save this price to my Price list"
+  function scAdvice(r) {
+    const p = scProduct(r),
+      sid = scStore(),
+      k = scPack(r);
+    if (!sid || !(k.price > 0) || (+r.paid || 0) < 0) return null;
+    const store = storeName(sid);
+    if (!p) return { k, tick: false, text: r.pid === "new" ? "Add it to my Price list: " + money(k.price) + " at " + store : null };
+    const a = R.priceAdvice(k.saved, { price: k.price, off: r.off });
+    const old = k.cur && dayOf(k.cur) > scan.date;
+    const per = " at " + store;
+    if (a.why === "same") return { k, tick: false, same: true, text: "Same as your Price list: " + money(k.saved) + per };
+    let text = k.cur && k.saved == null ? money(k.price) + per + " (you only have an estimate)" : money(k.price) + per + " (no price there yet)";
+    if (a.why === "sale") text = money(k.price) + " before the discount (your Price list says " + money(k.saved) + ")";
+    if (a.why === "lower") text = "Was " + money(k.saved) + ", now " + money(k.price) + ". Tick if it isn't just a sale";
+    if (a.why === "higher") text = "Was " + money(k.saved) + ", now " + money(k.price);
+    if (old) text = money(k.price) + ", but your Price list has a newer one: " + money(k.cur.price);
+    const noHalal = meatOnly(p) && !halalAt(sid);
+    if (noHalal) text = money(k.price) + ". Meat is only compared at " + halalNames();
+    return { k, tick: a.tick && !old && !noHalal && +k.size > 0, text };
+  }
+  const scSaves = (r) => {
+    const a = scAdvice(r);
+    return a?.text && !a.same ? (r.save ?? a.tick) : false;
+  };
+  // the list line a row ticks: the one planned at this store when a product is on the list twice
+  function scLines() {
+    const plan = optimize().best?.lines || [],
+      out = new Map();
+    for (const r of scan.rows) {
+      const p = scProduct(r);
+      if (!p || (+r.paid || 0) < 0) continue;
+      const its = list.items.filter((i) => i.id === p.id);
+      if (!its.length) continue;
+      const at = (i) => plan.find((l) => l && l.k === lk(i))?.s;
+      const it = its.find((i) => at(i) === scan.store) || its[0],
+        k = lk(it);
+      out.set(k, { it, p, paid: r2((out.get(k)?.paid || 0) + (+r.paid || 0)) });
+    }
+    return out;
+  }
+  // ticked at this store, but not on the receipt
+  function scExtraTicks(lines) {
+    return (optimize().best?.lines || []).filter((l) => l && l.s === scan.store && shop.checked[l.k] && !lines.has(l.k));
+  }
+  // an older receipt leaves today's list alone unless you say so: last week's milk isn't the milk you need now.
+  // In store, yesterday's still counts (you scan it the morning after)
+  const scTake = () => scan.take ?? (!!scan.date && ageDays(scan.date + "T23:59:59") < (scan.from === "shop" ? 1 : 0));
+  const scSum = () => R.check(scan.rows.reduce((a, r) => a + (+r.paid || 0), 0), +scan.tax || 0, scan.total === "" || scan.total == null ? null : +scan.total);
+  const scAmount = () => (+scan.total > 0 ? r2(+scan.total) : scSum().sum);
+  const scDup = () => (scan.date && scAmount() > 0 && scan.store ? R.findDuplicate({ store: scan.store, date: scan.date, total: scAmount() }, budget.trips) : null);
+
+  // ---- screens ----
+  function scShow(title, html) {
+    $("#scT").textContent = title;
+    $("#scBody").innerHTML = html;
+    $("#scan").scrollTop = 0;
+    $("#scT").focus({ preventScroll: true });
+  }
+  const SC_PICK =
+    '<div class="row"><button type="button" class="pri" data-sc="cam">Take a photo</button><button type="button" data-sc="gal">Pick a photo</button></div>';
+  function scStart(from) {
+    scDrop();
+    scan = { from, photo: null };
+    scShow(
+      "Scan receipt",
+      '<p class="sm mut">Lay the receipt flat, fill the picture with it and keep the print sharp. For a long one, hold the phone higher so all of it fits.</p>' +
+        SC_PICK +
+        '<p class="sm mut">The photo is read on this device. It isn\'t sent anywhere or saved. The first scan downloads the reader (about 7 MB).</p><p><button type="button" class="linkb" data-sc="type">Type it in instead</button></p>',
+    );
+    if (!$("#scan").open) $("#scan").showModal();
+  }
+  // forget the photo and everything read from it
+  function scDrop() {
+    window.GrocialReader?.stop();
+    if (scan?.photo) URL.revokeObjectURL(scan.photo);
+    scan = null;
+  }
+  async function scRead(file) {
+    if (!scan) return;
+    const me = scan;
+    if (me.photo) URL.revokeObjectURL(me.photo);
+    me.photo = URL.createObjectURL(file);
+    scShow("Reading your receipt…", '<progress id="scBar" max="1" value="0" aria-label="Reading"></progress><p class="sm mut">This takes a few seconds, and longer the first time.</p><p><button type="button" class="ghost" data-sc="stop">Stop</button></p>');
+    let got = null;
+    try {
+      const { lines } = await window.GrocialReader.read(file, (v) => scan === me && $("#scBar") && ($("#scBar").value = v));
+      got = R.parseReceipt(lines, { stores: STORES, today: today() });
+    } catch (e) {
+      if (scan !== me || e?.name === "AbortError") return;
+    }
+    if (scan !== me) return;
+    if (!got?.items.length)
+      return scShow(
+        "Couldn't read this receipt",
+        '<p>No prices could be read from this photo. Try again with more light and the receipt flat, or type it in with the photo beside you. Nothing has been saved.</p><img class="scphoto" alt="Your receipt photo" src="' +
+          me.photo +
+          '" />' +
+          SC_PICK +
+          '<p><button type="button" data-sc="type">Type it in</button></p>',
+      );
+    scReview(got);
+  }
+  function scReview(got) {
+    Object.assign(scan, {
+      typed: !got,
+      store: got?.store || "",
+      date: got?.date || today(),
+      noDate: !!got && !got.date,
+      total: got?.total ?? "",
+      tax: got?.tax || "",
+      rows: (got?.items || []).map((x) => ({ name: x.name, paid: x.paid, off: x.off, qty: x.qty, unit: x.unit, unsure: x.unsure })),
+      log: true,
+      dup: "skip",
+      take: null, // take the bought items off the list (or tick them): null = not touched
+      keep: {}, // ticked but not on the receipt: false = untick
+    });
+    if (!got) scan.rows.push(scBlank());
+    scan.rows.forEach(scMatch);
+    scShow(
+      got ? "Check your receipt" : "Type in your receipt",
+      (got ? '<p class="sm mut">Yellow lines were hard to read. Fix a name or price, or remove a line. Nothing is saved until you tap Save.</p>' : "") +
+        (scan.photo ? '<details><summary>Show the photo</summary><img class="scphoto" alt="Your receipt photo" src="' + scan.photo + '" /></details>' : "") +
+        '<div class="row"><div' +
+        (got && !got.store ? ' class="unsure"' : "") +
+        '><label for="scStore">Store</label><select id="scStore">' +
+        '<option value="">Pick the store</option>' +
+        STORES.map((s) => '<option value="' + s.id + '"' + (s.id === scan.store ? " selected" : "") + ">" + esc(s.n) + "</option>").join("") +
+        '<option value="other">Other store</option></select></div><div' +
+        (scan.noDate ? ' class="unsure"' : "") +
+        '><label for="scDate">Date</label><input id="scDate" type="date" max="' +
+        today() +
+        '" value="' +
+        scan.date +
+        '" /></div></div><h3>Items</h3><ul class="scrows" id="scRows">' +
+        scan.rows.map(scRow).join("") +
+        '</ul><p><button type="button" class="linkb" data-sc="add">+ Add a line</button></p><ul class="sctot"><li><span>Items</span><span class="num" id="scItems"></span></li><li><label for="scTax">Tax $</label><input id="scTax" type="number" min="0" step="0.01" inputmode="decimal" value="' +
+        (scan.tax === "" ? "" : (+scan.tax).toFixed(2)) +
+        '" /></li><li' +
+        (got && got.total == null ? ' class="unsure"' : "") +
+        '><label for="scTotal"><strong>Total on the receipt $</strong></label><input id="scTotal" type="number" min="0" step="0.01" inputmode="decimal" value="' +
+        (scan.total === "" ? "" : (+scan.total).toFixed(2)) +
+        '" /></li></ul><div id="scSums" aria-live="polite"></div><div id="scOpts"></div><p class="msg" id="scMsg" role="status"></p><div class="row scsave"><button type="button" class="pri" data-sc="save">Save</button><button type="button" class="ghost nf" data-sc="close">Cancel</button></div>',
+    );
+    scSide();
+  }
+  const scBlank = () => ({ name: "", paid: "", off: 0, qty: 1, unit: "each", unsure: false });
+  function scRow(r, i) {
+    return (
+      '<li class="scrow' +
+      (r.unsure ? " unsure" : "") +
+      '" data-i="' +
+      i +
+      '"><div class="scmain"><input data-f="name" aria-label="Item ' +
+      (i + 1) +
+      '" value="' +
+      esc(r.name) +
+      '" maxlength="80" /><input data-f="paid" aria-label="Price paid for item ' +
+      (i + 1) +
+      '" type="number" step="0.01" inputmode="decimal" value="' +
+      (r.paid === "" ? "" : (+r.paid).toFixed(2)) +
+      '" /><button type="button" class="x" data-sc="del" aria-label="Remove item ' +
+      (i + 1) +
+      '">✕</button></div><div class="scmore">' +
+      scMore(r) +
+      "</div></li>"
+    );
+  }
+  function scMore(r) {
+    const p = scProduct(r),
+      a = scAdvice(r),
+      on = p && list.items.some((x) => x.id === p.id);
+    const bits = [];
+    if (r.qty !== 1) bits.push(fmtQty(r.qty) + (r.unit === "lb" ? " lb" : " ×"));
+    if (r.off > 0) bits.push(money(r.off) + " off");
+    if (on) bits.push("on your list");
+    let h =
+      '<select data-f="pid" aria-label="Product in your Price list"><option value="">Not in my Price list</option><option value="new"' +
+      (r.pid === "new" ? " selected" : "") +
+      ">+ Add as a new product</option>" +
+      [...products]
+        .sort((x, y) => x.name.localeCompare(y.name))
+        .map((x) => '<option value="' + esc(x.id) + '"' + (x.id === r.pid ? " selected" : "") + ">" + esc(x.name) + "</option>")
+        .join("") +
+      "</select>";
+    const maybe = !r.pid && r.maybe && products.find((x) => x.id === r.maybe);
+    if (maybe) h += '<p>Is this ' + esc(maybe.name) + '? <button type="button" class="linkb" data-sc="yes">Yes</button></p>';
+    if (bits.length) h += '<p class="mut">' + esc(bits.join(" · ")) + "</p>";
+    if (a?.same) h += '<p class="mut">' + esc(a.text) + "</p>";
+    else if (a?.text) {
+      const yes = scSaves(r);
+      h += '<label class="chk"><input type="checkbox" data-f="save"' + (yes ? " checked" : "") + " /> <span>Save this price to my Price list. <span class=\"mut\">" + esc(a.text) + "</span></span></label>";
+      if (yes || !(+a.k.size > 0))
+        h +=
+          '<div class="scsize"><span>' +
+          money(a.k.price) +
+          ' for</span><input data-f="size" type="number" min="0" step="any" inputmode="decimal" aria-label="Pack size" placeholder="size" value="' +
+          esc(a.k.size) +
+          '" /><select data-f="su" aria-label="Pack unit">' +
+          SIZE[dim(a.k.cmp)].map((u) => "<option" + (u[0] === a.k.unit ? " selected" : "") + ">" + esc(u[0]) + "</option>").join("") +
+          "</select></div>";
+    }
+    return h;
+  }
+  // everything that follows from the rows: the sum check, the budget, the list. Never holds a field being typed in.
+  function scSide() {
+    const s = scSum(),
+      amount = scAmount();
+    $("#scItems").textContent = money(r2(s.sum - (+scan.tax || 0)));
+    $("#scSums").innerHTML =
+      s.diff == null
+        ? '<p class="warn">The total wasn\'t found, so the sum of the items is used: ' + money(s.sum) + ".</p>"
+        : Math.abs(s.diff) < 0.005
+          ? '<p class="scok">✓ The items add up to the total.</p>'
+          : '<p class="warn">The items add up to ' +
+            money(s.sum) +
+            ", but the receipt says " +
+            money(+scan.total) +
+            ". " +
+            (s.diff > 0 ? "A line may be missing" : "A price may be too high, or a discount is missing") +
+            " (" +
+            money(Math.abs(s.diff)) +
+            "). You can still save: the budget uses the receipt's total.</p>";
+    const lines = scLines(),
+      dup = scan.log ? scDup() : null,
+      m = scan.date.slice(0, 7),
+      n = lines.size,
+      take = scTake(),
+      ticks = scan.store ? scExtraTicks(lines) : [];
+    let h = '<label class="chk"><input type="checkbox" data-o="log"' + (scan.log ? " checked" : "") + " /> <span>Also log to budget";
+    if (scan.log && amount > 0 && scan.date) {
+      const before = spentIn(m),
+        after = r2(before + (dup ? (scan.dup === "skip" ? 0 : scan.dup === "replace" ? amount - dup.amount : amount) : amount));
+      h += ' <span class="mut">' + monthName(m) + ": " + money(before) + " → " + money(after) + (budget.monthly ? " of " + money(budget.monthly) : "") + "</span>";
+    }
+    h += "</span></label>";
+    if (dup) {
+      const opt = (v, t) => '<label class="chk"><input type="radio" name="scdup" value="' + v + '"' + (scan.dup === v ? " checked" : "") + " /> <span>" + t + "</span></label>";
+      h +=
+        '<div class="warn"><strong>This looks like a trip you already logged:</strong> ' +
+        esc(storeName(dup.store)) +
+        ", " +
+        esc(fmtWhen(dup.date)) +
+        ", " +
+        money(dup.amount) +
+        "." +
+        opt("skip", "Don't log it again") +
+        opt("replace", "Replace the old one with this receipt") +
+        opt("both", "Log it anyway: it's another trip") +
+        "</div>";
+    }
+    if (n)
+      h +=
+        '<label class="chk"><input type="checkbox" data-o="take"' +
+        (take ? " checked" : "") +
+        " /> <span>" +
+        (scan.log ? "Take " + (n === 1 ? "the item" : "the " + n + " items") + " I bought off my shopping list" : "Tick the " + plural(n, "item") + " I bought on my shopping list") +
+        ' <span class="mut">' +
+        esc([...lines.values()].map((x) => x.p.name).join(", ")) +
+        "</span></span></label>";
+    if (ticks.length && take)
+      h +=
+        '<div class="warn"><strong>You ticked ' +
+        (ticks.length === 1 ? "this, but it isn't" : "these, but they aren't") +
+        " on the receipt.</strong> Untick what you didn't buy." +
+        ticks
+          .map((l) => '<label class="chk"><input type="checkbox" data-keep="' + esc(l.k) + '"' + (scan.keep[l.k] === false ? "" : " checked") + " /> <span>" + esc(l.p.name) + "</span></label>")
+          .join("") +
+        "</div>";
+    $("#scOpts").innerHTML = h;
+  }
+
+  // ---- saving ----
+  // a row's price in its product: replaces your price for the same pack, else becomes another pack size
+  async function scSavePrice(r) {
+    const k = scPack(r),
+      sid = scStore();
+    let p = scProduct(r);
+    if (!p) {
+      p = findProduct(r.name);
+      if (!p) {
+        const g = scGuess(r);
+        p = { id: uid("p"), name: capFirst(r.name.trim().toLowerCase()), category: g.c || "Miscellaneous", unit: k.cmp, prices: {}, updated: today() };
+        r.pid = p.id;
+      }
+    }
+    const old = products.find((x) => x.id === p.id) || null,
+      f = JSON.parse(JSON.stringify(p)),
+      nu = { price: k.price, size: +k.size, unit: k.unit, src: "manual", at: scan.date, fresh: true, ...(k.cur?.label ? { label: k.cur.label } : {}) };
+    f.prices = f.prices || {};
+    const own = [p.prices?.[sid], ...(Array.isArray(p.more?.[sid]) ? p.more[sid] : [])],
+      i = k.cur ? own.indexOf(k.cur) : -1;
+    if (i === 0 || !f.prices[sid]) f.prices[sid] = nu;
+    else if (i > 0) f.more[sid][i - 1] = nu;
+    else (f.more = f.more || {})[sid] = [...(Array.isArray(f.more[sid]) ? f.more[sid] : []), nu];
+    f.hist = logPrices(old, f);
+    // an older receipt's price is from that day, not from now
+    if (scan.date < today()) {
+      nu.ts = scan.date + "T12:00:00.000Z";
+      if (f.hist[sid]?.length) {
+        f.hist[sid].at(-1).ts = nu.ts;
+        f.hist[sid].sort((a, b) => String(a.ts).localeCompare(String(b.ts)));
+      }
+    }
+    f.updated = today();
+    delete f.fromCommunity;
+    pSaved.add(f.id);
+    await putProduct(f);
+    // Claude's db answers a moment later: the next row of the same product must build on this one
+    if (db) products = [...products.filter((x) => x.id !== f.id), f];
+  }
+  async function scSave() {
+    const say = (t, el) => (($("#scMsg").textContent = t), el?.focus());
+    scan.rows = scan.rows.filter((r) => r.name.trim() || +r.paid);
+    const me = scan,
+      saves = me.rows.filter(scSaves),
+      amount = scAmount();
+    $("#scRows").innerHTML = me.rows.map(scRow).join("");
+    scSide();
+    if (!me.store) return say("Pick the store.", $("#scStore"));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(me.date) || me.date > today()) return say("Pick the date on the receipt.", $("#scDate"));
+    const at = (r, f) => $('#scRows [data-i="' + me.rows.indexOf(r) + '"] [data-f="' + f + '"]');
+    const bad = me.rows.find((r) => !isFinite(+r.paid) || r.paid === "");
+    if (bad) return say("Enter a price for " + (bad.name || "this line") + ", or remove the line.", at(bad, "paid"));
+    if (me.log && !(amount > 0)) return say("Enter the total.", $("#scTotal"));
+    const noSize = saves.find((r) => !(+scPack(r).size > 0));
+    if (noSize) return say("Enter the pack size for " + noSize.name + ", or untick its price.", at(noSize, "size"));
+    const noName = saves.find((r) => !r.name.trim());
+    if (noName) return say("Enter a name for this line.", at(noName, "name"));
+    if (!me.log && !saves.length && !scLines().size) return say("Nothing is ticked to save.");
+    const btn = $('[data-sc="save"]');
+    if (btn.disabled) return;
+    btn.disabled = true;
+
+    const lines = scLines(),
+      take = scTake(),
+      drop = take ? scExtraTicks(lines).filter((l) => me.keep[l.k] === false) : [],
+      dup = me.log ? scDup() : null,
+      done = [];
+    let saved = 0;
+    for (const r of saves) {
+      try {
+        await scSavePrice(r);
+        saved++;
+      } catch (e) {
+        err(e);
+      }
+    }
+    if (saved) done.push(plural(saved, "price") + " saved to your Price list.");
+    if (me.log && dup && me.dup === "skip") done.push("The trip was already in your budget, so it wasn't logged again.");
+    else if (me.log) {
+      const items = me.rows.map((r) => {
+        const p = scProduct(r);
+        return { n: p?.name || r.name.trim() || "Item", c: p?.category || scGuess(r).c || "Other", a: r2(+r.paid) };
+      });
+      if (+me.tax) items.push({ n: "Tax", c: "Tax", a: r2(+me.tax) });
+      // the entries of a trip always add up to its amount
+      const gap = r2(amount - items.reduce((a, x) => a + x.a, 0));
+      if (gap) items.push({ n: "Not read from the receipt", c: "Other", a: gap });
+      const cats = {};
+      for (const x of items) if (x.a) cats[x.c] = r2((cats[x.c] || 0) + x.a);
+      const old = dup && me.dup === "replace" ? dup : null,
+        trip = { id: old?.id || uid("t"), date: me.date, store: me.store, amount, note: old?.note || "From a receipt", cats, items: items.filter((x) => x.a) };
+      budget.trips = old ? budget.trips.map((t) => (t === old || t.id === old.id ? trip : t)) : [...budget.trips, trip];
+      bMonth = me.date.slice(0, 7);
+      saveState("budget");
+      done.push(money(amount) + " at " + storeName(me.store) + (old ? " replaced the old trip in" : " logged to") + " your " + monthName(bMonth) + " budget.");
+    }
+    if (take && (lines.size || drop.length)) {
+      for (const l of drop) (delete shop.checked[l.k], delete shop.paid[l.k]);
+      if (me.log) {
+        // bought and logged: off the list, so Done shopping can't log them again
+        list.items = list.items.filter((i) => !lines.has(lk(i)));
+        delete shop.off[me.store];
+        if (lines.size) done.push(plural(lines.size, "item") + " taken off your shopping list.");
+      } else {
+        for (const [k, x] of lines) {
+          shop.checked[k] = true;
+          shop.paid[k] = x.paid;
+          // planned for another store: it was bought here, so it's counted here
+          if (offers(products.find((p) => p.id === x.p.id) || x.p, me.store).length) x.it.s = me.store;
+        }
+        if (lines.size) done.push(plural(lines.size, "item") + " ticked on your shopping list.");
+      }
+      const typed = $("#paid-" + me.store);
+      if (typed) delete typed.dataset.typed;
+      saveState("shop");
+      renderList();
+      saveList();
+    }
+    renderAll();
+    if (scan !== me) return;
+    scShow("Saved", "<ul>" + done.map((t) => "<li>" + esc(t) + "</li>").join("") + '</ul><div class="row"><button type="button" class="pri" data-sc="close">Done</button><button type="button" class="ghost" data-sc="again">Scan another</button></div>');
+    const from = me.from;
+    scDrop(); // the photo is gone
+    scan = { from };
+  }
+
+  // ---- buttons and fields ----
+  if (R && window.GrocialReader && $("#scan").showModal) {
+    document.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-scan]");
+      if (b) scStart(b.dataset.scan);
+    });
+    $("#scCam").onchange = $("#scGal").onchange = (e) => {
+      const f = e.target.files[0];
+      e.target.value = "";
+      if (f) scRead(f);
+    };
+    $("#scan").addEventListener("close", scDrop);
+    $("#scClose").onclick = () => $("#scan").close();
+    const rowOf = (el) => {
+      const li = el.closest(".scrow");
+      return li ? { li, r: scan.rows[+li.dataset.i] } : {};
+    };
+    const more = (li, r) => (li.querySelector(".scmore").innerHTML = scMore(r));
+    const allMore = () => document.querySelectorAll("#scRows .scrow").forEach((li) => more(li, scan.rows[+li.dataset.i]));
+    $("#scBody").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-sc]");
+      if (!b || !scan) return;
+      const { li, r } = rowOf(b),
+        d = b.dataset.sc;
+      if (d === "cam") $("#scCam").click();
+      else if (d === "gal") $("#scGal").click();
+      else if (d === "type") scReview(null);
+      else if (d === "stop" || d === "again") scStart(scan.from);
+      else if (d === "close") $("#scan").close();
+      else if (d === "save") scSave();
+      else if (d === "add") {
+        scan.rows.push(scBlank());
+        $("#scRows").insertAdjacentHTML("beforeend", scRow(scan.rows.at(-1), scan.rows.length - 1));
+        $("#scRows li:last-child [data-f=name]").focus();
+      } else if (d === "del") {
+        scan.rows.splice(scan.rows.indexOf(r), 1);
+        $("#scRows").innerHTML = scan.rows.map(scRow).join("");
+        scSide();
+      } else if (d === "yes") {
+        // the same line twice on a receipt is the same product
+        const { maybe, name } = r;
+        for (const x of scan.rows) if (x.maybe === maybe && x.name === name) Object.assign(x, { pid: maybe, maybe: null, picked: true, save: null, size: null });
+        allMore();
+        scSide();
+        li.querySelector('[data-f="pid"]').focus();
+      }
+    });
+    // typed fields: what depends on them is redrawn, the field itself never is
+    $("#scBody").addEventListener("input", (e) => {
+      const el = e.target,
+        f = el.dataset.f;
+      if (!scan?.rows) return;
+      if (el.id === "scTax") scan.tax = el.value;
+      else if (el.id === "scTotal") scan.total = el.value;
+      else if (f === "name" || f === "paid") {
+        const { li, r } = rowOf(el);
+        r[f] = el.value;
+        r.unsure = false;
+        li.classList.remove("unsure");
+        if (f === "name") scMatch(r);
+        more(li, r);
+      } else if (f === "size") {
+        const { r } = rowOf(el);
+        if (r.su == null || r.size == null) r.su = scPack(r).unit;
+        r.size = el.value;
+        return;
+      } else return;
+      el.parentElement.classList.remove("unsure");
+      scSide();
+    });
+    $("#scBody").addEventListener("change", (e) => {
+      const el = e.target,
+        f = el.dataset.f;
+      if (!scan?.rows) return;
+      const { li, r } = rowOf(el);
+      if (el.id === "scStore" || el.id === "scDate") {
+        scan[el.id === "scStore" ? "store" : "date"] = el.value;
+        el.parentElement.classList.remove("unsure");
+        allMore();
+      } else if (f === "pid") Object.assign(r, { pid: el.value || null, picked: true, maybe: null, save: el.value === "new" ? true : null, size: null });
+      else if (f === "save") r.save = el.checked;
+      else if (f === "su") {
+        if (r.size == null) r.size = scPack(r).size;
+        r.su = el.value;
+      } else if (f === "size") {
+        // the size is typed: what it's compared with may change, and so may the tick
+      } else if (el.dataset.o === "log") scan.log = el.checked;
+      else if (el.dataset.o === "take") scan.take = el.checked;
+      else if (el.dataset.keep) scan.keep[el.dataset.keep] = el.checked;
+      else if (el.name === "scdup") scan.dup = el.value;
+      else return;
+      if (li && f) {
+        // redraw the part below the row's own fields, and stay on the field that was changed. The size box is left
+        // alone while it's being used; its text is redrawn once you're done with it
+        if (f === "size") r.save = r.save ?? (+r.size > 0 ? null : false);
+        const next = document.activeElement?.closest?.(".scmore") === li.querySelector(".scmore") ? document.activeElement.dataset.f : null;
+        more(li, r);
+        if (next || f !== "size") li.querySelector('[data-f="' + (f === "size" ? next : f) + '"]')?.focus();
+      }
+      const key = el.dataset.o ? '[data-o="' + el.dataset.o + '"]' : el.dataset.keep ? '[data-keep="' + CSS.escape(el.dataset.keep) + '"]' : el.name === "scdup" ? '[name="scdup"][value="' + el.value + '"]' : null;
+      scSide();
+      if (key) $("#scOpts " + key)?.focus();
+    });
+  } else for (const b of document.querySelectorAll("[data-scan]")) b.classList.add("hide");
+  // the store names on the In store tab stick right under the frozen bar, whatever its height (text size, two lines)
+  const shopBarFit = () => $("#shopBar").offsetHeight && $("#v-shop").style.setProperty("--shopbar", $("#shopBar").offsetHeight + "px");
+  if (window.ResizeObserver) new ResizeObserver(shopBarFit).observe($("#shopBar"));
 
   // ---------- boot ----------
   const fromLink = /^#import=/.test(location.hash); // a friend's share link: show what was sent, not the tour
