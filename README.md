@@ -18,7 +18,7 @@ It starts with four stores (Walmart, Wegmans, Zubaidah Grocery Store and Al-Aqsa
 
 Other things worth knowing:
 
-- **Categories:** Dairy, Vegetables, Fruits, Cereals, Meats, Spices and Condiments. Typing a product name fills in its category and compare-by unit (Milk gives Dairy, per gallon).
+- **Categories:** Dairy, Vegetables, Fruits, Cereals, Meats, Spices, Condiments, Snacks and Miscellaneous (for anything that fits none of the others). Typing a product name fills in its category and compare-by unit (Milk gives Dairy, per gallon).
 - **Fair comparisons:** each price is turned into a rate per lb, piece, gallon or egg box. A store can have several pack sizes (2 lb and 5 lb bags), and a price can carry a variety label (Gala, Honeycrisp).
 - **Trip settings** decide when an extra store is worth the trip. One rule is in view (an extra store must save at least $5); minimum basket ($25), trip cost ($5), store limit (3) and the halal free stop are under **More options**. Each rule can be turned off.
 - **Whole bags:** a store that only sells something in a bigger bag is charged for the whole bag, and the receipt says how many bags to buy.

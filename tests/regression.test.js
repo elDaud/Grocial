@@ -126,7 +126,11 @@ test('[detect] tricky names get the right category and unit', () => withPage({},
     ['Turmeric powder', 'Spices', 'lb'], ['Black pepper', 'Spices', 'lb'], ['Garlic powder', 'Spices', 'lb'], ['Red chili powder', 'Spices', 'lb'], ['Garam masala', 'Spices', 'lb'],
     ['Cumin seeds', 'Spices', 'lb'], ['Salt', 'Spices', 'lb'], ['Coriander powder', 'Spices', 'lb'], ['Ketchup', 'Condiments', 'lb'], ['Mango pickle', 'Condiments', 'lb'],
     ['Tomato paste', 'Condiments', 'lb'], ['Olive oil', 'Condiments', 'gal'], ['Corn oil', 'Condiments', 'gal'], ['Soy sauce', 'Condiments', 'gal'], ['Apple cider vinegar', 'Condiments', 'gal'],
-    ['Bell peppers', 'Vegetables', 'lb'], ['Garlic', 'Vegetables', 'lb'], ['Coriander', 'Vegetables', 'each'], ['Salted butter', 'Dairy', 'lb']];
+    ['Bell peppers', 'Vegetables', 'lb'], ['Garlic', 'Vegetables', 'lb'], ['Coriander', 'Vegetables', 'each'], ['Salted butter', 'Dairy', 'lb'],
+    // snacks, and names with a snack word that are something else
+    ['Potato chips', 'Snacks', 'lb'], ['Salt and vinegar chips', 'Snacks', 'lb'], ['Tortilla chips', 'Snacks', 'lb'], ['Chocolate chip cookies', 'Snacks', 'lb'], ['Granola bars', 'Snacks', 'lb'],
+    ['Cheese crackers', 'Snacks', 'lb'], ['Almonds', 'Snacks', 'lb'], ['Dark chocolate', 'Snacks', 'lb'], ['Nimko', 'Snacks', 'lb'], ['Popcorn chicken', 'Meats', 'lb'], ['Chocolate milk', 'Dairy', 'gal'],
+    ['Cookies and cream ice cream', 'Dairy', 'gal'], ['Almond milk', 'Dairy', 'gal'], ['Almond flour', 'Cereals', 'lb'], ['Peanut oil', 'Condiments', 'gal']];
   const bad = [];
   for (const [n, c, u] of C) {
     await page.fill('#fname', ''); await page.fill('#fname', n);
@@ -134,6 +138,14 @@ test('[detect] tricky names get the right category and unit', () => withPage({},
     if (got[0] !== c || got[1] !== u) bad.push(`${n}: ${got} (want ${c},${u})`);
   }
   eq(bad, []);
+}));
+
+test('[detect] a name the app does not know points to Miscellaneous, and saves there', () => withPage({}, async page => {
+  await form(page);
+  await page.fill('#fname', 'Dish soap');
+  eq([await page.inputValue('#fcat'), await text(page, '#guessNote')], ['', 'Pick a category. If none fits, choose Miscellaneous.']);
+  await page.selectOption('#fcat', 'Miscellaneous'); await page.fill('#pr-walmart', '3'); await page.click('#save');
+  eq((await stored(page)).products.map(p => [p.name, p.category]), [['Dish soap', 'Miscellaneous']]);
 }));
 
 test('[detect] a guess from a half-typed word is undone; a manual category choice is never overwritten', () => withPage({}, async page => {
@@ -271,9 +283,9 @@ test('[list] typing shows matching products; picking one fills it in, an unknown
   { products: [...FOODS, P('mp', 'Milk powder', 'Dairy', 'lb', { alaqsa: [5, 1, 'lb'] }), P('cm', 'Coconut milk', 'Dairy', 'gal', {})] }, async page => {
     const names = () => page.$$eval('#sugg li', l => l.map(x => x.textContent));
     await page.click('#pick'); await page.keyboard.type('mil');
-    eq(await names(), ['Milk powderDairy$5.00/lb Al-Aqsa', 'Coconut milkDairyno price', 'Whole milkDairy$3.50/gal Walmart', '+ Add "mil" to the price list'], 'starts-with first, then a word starting with it; + Add is always offered when no name matches exactly');
+    eq(await names(), ['🥛Milk powderDairy$5.00/lbAl-Aqsa', '🥥Coconut milkDairyno price', '🥛Whole milkDairy$3.50/galWalmart', 'Not here? + Add "mil" to the price list'], 'starts-with first, then a word starting with it; + Add is always offered when no name matches exactly');
     await page.keyboard.type('k wh');   // "milk wh": every word must match
-    eq(await names(), ['Whole milkDairy$3.50/gal Walmart', '+ Add "milk wh" to the price list']);
+    eq(await names(), ['🥛Whole milkDairy$3.50/galWalmart', 'Not here? + Add "milk wh" to the price list']);
     await page.click('#sugg li');
     eq([await page.inputValue('#pick'), await page.inputValue('#punit'), await page.evaluate(() => document.activeElement.id)], ['Whole milk', 'gal', 'pqty']);
     ok(await page.isHidden('#sugg'), 'list closes after a pick');
@@ -648,6 +660,12 @@ test('[budget] spent, left and the meter for this month; by store and by categor
     ok(t.includes('$70.00') && t.includes('of $100.00 budget') && t.includes('$30.00 left'), t);
     eq(await page.$eval('#bSum .meter i', i => i.style.width), '70%');
     eq(await page.$$eval('#bSum .bars', bs => bs.map(b => b.innerText.replace(/\s+/g, ' ').trim())), ['Zubaidah $40.00 Walmart $30.00', 'Not split $40.00 Dairy $20.00 Fruits $10.00']);
+    // the donut: one part per category; tapping a part or its row names it in the middle
+    const parts = await page.$$eval('#bDonut circle', c => c.map(x => [x.dataset.c, x.dataset.p, x.dataset.v]));
+    eq(parts, [['Dairy', '29%', '$20.00'], ['Fruits', '14%', '$10.00'], ['Not split', '57%', '$40.00']]);
+    eq((await text(page, '.dmid')).split(/\s*\n\s*/), ['$70.00', 'spent']);
+    await page.click('#bCats .br:has-text("Fruits")');
+    eq((await text(page, '.dmid')).split(/\s*\n\s*/), ['14%', 'Fruits', '$10.00']);
     await page.fill('#bLimit', '50'); await page.dispatchEvent('#bLimit', 'change');
     ok((await text(page, '#bSum')).includes('Over budget by $20.00'));
     eq((await stored(page)).budget.monthly, 50);
@@ -855,7 +873,7 @@ const STARTER = { items: [
   { name: 'Oranges', cohort: 'Fruits', store: 'Walmart', price: 1, unit: 'per lb', updated: '2026-12-01' },
   { name: 'Oranges', cohort: 'Fruits', store: 'Walmart', price: 4, size: 5, unit: 'lb', updated: '2026-12-01' },
   { name: 'Lamb chops', cohort: 'Meats', store: 'Zubaidah', price: 9, unit: 'lb', updated: '2026-12-01' },
-  { name: 'Bad row', cohort: 'Snacks', store: 'Walmart', price: 1, unit: 'lb' },
+  { name: 'Bad row', cohort: 'Gadgets', store: 'Walmart', price: 1, unit: 'lb' },
   { name: 'No price', cohort: 'Dairy', store: 'Target', price: 1, unit: 'lb' },
 ] };
 test('[storage] a first visit loads the starter prices once; edits and deletes survive a reload', async () => {
@@ -1157,8 +1175,12 @@ test('[stores] rename, reorder, archive and restore a store with prices; delete 
     let s = (await stored(page)).stores.stores;
     eq(s.map(x => x.id + ':' + x.name), ['walmart:Walmart', 'wegmans:Wegmans', 'alaqsa:Al Aqsa Market', 'zubaidah:Zubaidah', 'empty:Corner Shop']);
     // a store with prices is archived (prices kept); an empty one is deleted
-    eq(await page.$eval(storeRow(page, 'alaqsa') + ' .stb button:last-child', b => b.textContent), 'Archive');
+    const more = id => page.click(storeRow(page, id) + ' [data-smore]');
+    ok(await page.isHidden(storeRow(page, 'alaqsa') + ' [data-sarch]'), 'Archive is behind ⋯');
+    await more('alaqsa');
+    ok(await page.isHidden(storeRow(page, 'alaqsa') + ' [data-sdel]'), 'a store with prices has no Delete');
     await page.click(storeRow(page, 'alaqsa') + ' [data-sarch]');
+    await more('empty');
     await page.click(storeRow(page, 'empty') + ' [data-sdel]');
     s = (await stored(page)).stores.stores;
     eq([s.map(x => x.id), !!s[2].archived, (await stored(page)).products[0].prices.alaqsa.price], [['walmart', 'wegmans', 'alaqsa', 'zubaidah'], true, 3]);
@@ -1166,6 +1188,7 @@ test('[stores] rename, reorder, archive and restore a store with prices; delete 
     ok((await page.textContent('#stArchList')).includes('Al Aqsa Market'), await page.textContent('#stArchList'));
     await page.click('#stArch summary'); await page.click('#stArchList [data-srest]');
     eq((await stored(page)).stores.stores.map(x => x.id + (x.archived ? '*' : '')), ['walmart', 'wegmans', 'zubaidah', 'alaqsa']);
+    await more('alaqsa');
     // search links: https with {q}, used by "Look it up" in the product form
     await page.fill(storeRow(page, 'alaqsa') + ' [data-sq]', 'http://example.com/?q=milk'); await page.press(storeRow(page, 'alaqsa') + ' [data-sq]', 'Enter');
     ok((await text(page, '#stMsg')).startsWith('Use a link that starts with https://'), await text(page, '#stMsg'));
@@ -1174,6 +1197,21 @@ test('[stores] rename, reorder, archive and restore a store with prices; delete 
     eq(await page.$$eval('#look a', a => a.map(x => x.textContent + ' ' + x.getAttribute('href'))),
       ['Al Aqsa Market search https://example.com/find?q=Dates'], 'only stores with a search link (the seeded list has no others)');
   }));
+
+test('[stores] Add store is on top; the title stays on screen while scrolling, and closing from there goes back to the card', () => withPage(
+  { products: Array.from({ length: 30 }, (_, i) => P('p' + i, 'Item ' + i, 'Dairy', 'lb', { walmart: [1, 1, 'lb'] })), stores: { stores: [...FOUR, ...['Aldi', 'Lidl', 'Tops', 'Costco'].map(n => ST(n.toLowerCase(), n, '#475569'))] } }, async page => {
+    await page.goto(page.url().split('#')[0] + '#stores');
+    await page.waitForTimeout(100);
+    const top = s => page.$eval(s, e => Math.round(e.getBoundingClientRect().top));
+    ok(await top('#stAdd') < await top('#stList'), 'Add store is above the stores');
+    await page.evaluate(() => document.querySelector('#stList li:nth-child(6)').scrollIntoView({ block: 'start' }));
+    eq(await top('#storesBox > summary'), 0, 'the title sticks');
+    ok(await tapTarget(page, '#storesBox > summary'), 'and can be tapped');
+    await page.uncheck('#stList li:nth-child(8) [data-son]');
+    ok(await tapTarget(page, '#stMsg'), 'the message shows under it');
+    await page.click('#storesBox > summary');
+    await page.waitForFunction(() => { const d = document.querySelector('#storesBox'), t = d.getBoundingClientRect().top; return !d.open && t >= 0 && t < 300; }, null, { timeout: 2000 });
+  }, { viewport: { width: 390, height: 800 } }));
 
 test('[stores] eight stores: 5 table columns plus Other stores, 4 price buttons plus +N, a store limit up to 6, and partly priced stores are named', () => {
   const extra = ['Aldi', 'Lidl', 'Tops', 'Costco'].map((n, i) => ST(n.toLowerCase(), n, ['#0b6e8a', '#7a3e9d', '#c2410c', '#4d7c0f'][i]));
@@ -1212,7 +1250,7 @@ test('[fix] halal: meat words are Meats, an unknown name has no category, and a 
   const cat = async n => { await page.fill('#fname', ''); await page.type('#fname', n); return page.inputValue('#fcat'); };
   for (const n of ['Meatballs', 'Butter chicken', 'Pepperoni', 'Salami', 'Hot dogs', 'Beef bacon', 'Shawarma']) eq(await cat(n), 'Meats', n);
   eq(await cat('Hot dog buns'), 'Cereals');
-  eq(await cat('Zzz snack'), '', 'no guess: no category');
+  eq(await cat('Zzz thing'), '', 'no guess: no category');
   await st(page, 'walmart'); await page.fill('#pr-walmart', '3'); await page.click('#save');
   ok((await text(page, '#fmsg')).startsWith('Pick a category'), await text(page, '#fmsg'));
   // a meat word saved outside Meats warns; Set to Meats fixes it
@@ -1739,7 +1777,7 @@ test('[tour] a store and a ZIP added on the stores card are saved for real', asy
 test('[settings] the how-tos are folded on the Settings tab and open from the ? at the top', () => withPage({ products: [] }, async page => {
   await page.click('#t-settings');
   ok(await page.isHidden('#helpList'), 'folded');
-  eq(await text(page, '#howtos summary'), 'How-tos (7)');
+  eq(await text(page, '#howtos summary'), 'How-tos Tutorial (7)');
   await page.click('#howtos summary');
   eq(await page.locator('#helpList button:visible').count(), 7, 'opens with a tap');
   await page.click('#howtos summary');
@@ -1749,6 +1787,17 @@ test('[settings] the how-tos are folded on the Settings tab and open from the ? 
   await page.click('#helpLink'); // the address is already #help
   ok(await page.isVisible('#helpList'), 'the ? opens them again');
 }, { viewport: { width: 375, height: 800 } }));
+
+test('[tour] going to another tab folds the how-tos and ends a running one', () => withPage({ products: [] }, async page => {
+  await page.click('#helpLink');
+  await page.click('#helpList [data-h="5"]'); // Track your budget
+  await page.waitForTimeout(100);
+  eq([page.url().split('#')[1], await page.isVisible('#coach')], ['budget', true], 'the how-to takes you to its tab and stays');
+  await page.click('#t-prices');
+  await page.waitForFunction(() => document.querySelector('#coach').classList.contains('hide') && !document.querySelector('.hintring'), null, { timeout: 2000 });
+  await page.click('#t-settings');
+  ok(await page.isHidden('#helpList'), 'folded on return');
+}));
 
 test('[tour] Settings > Help replays the tour and points at the real screen', () => withPage({ products: [] }, async page => {
   await page.click('#helpLink');
@@ -1850,6 +1899,12 @@ test('[feedback] the link shows on every 5th visit only; Tell Grocial in Setting
   // left open on a phone, then brought back an hour later without a reload
   await page.evaluate(() => { localStorage.setItem('grocial-visits', JSON.stringify({ n: 4, at: Date.now() - 3600000 })); document.dispatchEvent(new Event('visibilitychange')); });
   eq([await count(), await page.isVisible('#fbLink')], [5, true], 'coming back is a new visit');
+  // opened in a background tab: counted when the tab is first shown, not before
+  await page.addInitScript(() => { window.__hid = true; Object.defineProperty(document, 'hidden', { get: () => window.__hid, configurable: true }); });
+  await visits(page, 4, 60);
+  eq([await count(), await page.isVisible('#fbLink')], [4, false], 'not seen yet');
+  await page.evaluate(() => { window.__hid = false; document.dispatchEvent(new Event('visibilitychange')); });
+  eq([await count(), await page.isVisible('#fbLink')], [5, true], 'counted once shown');
   await page.evaluate(() => localStorage.setItem('grocial-visits', 'oops'));
   await page.reload();
   await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));

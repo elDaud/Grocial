@@ -25,7 +25,7 @@
         if (d.theme === "light" || d.theme === "dark") r.dataset.theme = d.theme;
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="css/app.css?v=685062e2b4" />
+    <link rel="stylesheet" href="css/app.css?v=e2a87a1bcb" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -242,18 +242,18 @@
           <details class="card addcard" id="storesBox">
             <summary>Stores <span class="mut" id="stCount"></span></summary>
             <div class="addbody">
-              <p class="sm mut">
-                The stores you compare, in the order they're shown. Untick Compare to keep a store's prices but leave it
-                out of plans. Tick Zabiha Halal Meat on every store you buy halal meat from.
-              </p>
-              <ul class="stl" id="stList"></ul>
               <div class="row stadd">
-                <div style="flex: 2 1 200px">
+                <div style="flex: 1 1 150px">
                   <label for="stNew">New store</label><input id="stNew" placeholder="e.g. Aldi" maxlength="40" />
                 </div>
                 <button class="pri nf" id="stAdd">Add store</button>
               </div>
               <p class="msg" id="stMsg" role="status"></p>
+              <p class="sm mut">
+                Untick Compare to leave a store out of plans. Tick Zabiha Halal Meat where you buy halal meat. ⋯ has the
+                search link and Archive.
+              </p>
+              <ul class="stl" id="stList"></ul>
               <details class="hide" id="stArch">
                 <summary>Archived stores</summary>
                 <ul class="stl" id="stArchList"></ul>
@@ -434,7 +434,7 @@
           <div class="card helpcard" id="help">
             <h2>Help</h2>
             <details id="howtos">
-              <summary>How-tos <span class="mut" id="howtoN"></span></summary>
+              <summary>How-tos Tutorial <span class="mut" id="howtoN"></span></summary>
               <p class="sm mut">Short how-tos that point at the real screen. Tap one to start.</p>
               <ul class="helplist" id="helpList"></ul>
             </details>
@@ -536,6 +536,6 @@
       <form method="dialog"><button class="pri" id="thanksOk">You're welcome</button></form>
     </dialog>
     <script src="js/optimizer.js?v=5469c3fc31"></script>
-    <script src="js/app.js?v=b32a8f1432"></script>
+    <script src="js/app.js?v=986c5b3595"></script>
   </body>
 </html>

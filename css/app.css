@@ -25,6 +25,19 @@
   --on-bd: #b38f00;
   --lo-bar: #3aa565;
   --hi-bar: #d9534a;
+  /* budget categories, in the order of CAT_ORDER in js/app.js; the last four are the greys */
+  --c1: #257de0;
+  --c2: #f47230;
+  --c3: #00b894;
+  --c4: #f2a600;
+  --c5: #ee7fac;
+  --c6: #008a17;
+  --c7: #6a4ce2;
+  --c8: #ec4647;
+  --c9: #7d8186;
+  --c10: #b3b6b9;
+  --c11: #989ca0;
+  --c12: #cdcfd1;
 }
 /* dark colours are plain overrides instead of the light-dark() function: that needs Chrome 123+, and older
    Samsung Internet (e.g. on a Galaxy A34) dropped every colour that used it */
@@ -47,6 +60,18 @@
     --on-bd: #e0c040;
     --lo-bar: #58c88f;
     --hi-bar: #ff8a7a;
+    --c1: #338ced;
+    --c2: #e76624;
+    --c3: #00a888;
+    --c4: #d28e05;
+    --c5: #e24d8b;
+    --c6: #0aac23;
+    --c7: #9887ef;
+    --c8: #eb6263;
+    --c9: #8d9095;
+    --c10: #5f6266;
+    --c11: #74777b;
+    --c12: #4a4c50;
   }
 }
 :root[data-theme="light"] {
@@ -71,6 +96,18 @@
   --on-bd: #e0c040;
   --lo-bar: #58c88f;
   --hi-bar: #ff8a7a;
+  --c1: #338ced;
+  --c2: #e76624;
+  --c3: #00a888;
+  --c4: #d28e05;
+  --c5: #e24d8b;
+  --c6: #0aac23;
+  --c7: #9887ef;
+  --c8: #eb6263;
+  --c9: #8d9095;
+  --c10: #5f6266;
+  --c11: #74777b;
+  --c12: #4a4c50;
 }
 * {
   box-sizing: border-box;
@@ -740,6 +777,62 @@ nav a {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+/* spending by category: a ring, with the rows as its legend and exact amounts */
+.catsum {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+}
+.catsum .bars {
+  flex: 1 1 300px;
+  min-width: 0;
+}
+.donut {
+  position: relative;
+  flex: none;
+  width: 210px;
+  margin: 6px auto;
+}
+.donut svg {
+  display: block;
+  width: 100%;
+}
+.donut circle {
+  fill: none;
+  stroke-width: 28;
+  cursor: pointer;
+  pointer-events: stroke;
+  transition: opacity 0.15s;
+}
+.donut circle.on {
+  stroke-width: 34;
+}
+.donut.pick circle:not(.on) {
+  opacity: 0.35;
+}
+.dmid {
+  position: absolute;
+  inset: 24%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  line-height: 1.3;
+  pointer-events: none;
+}
+.dmid b {
+  font-size: calc(20px * min(var(--fs), 1.15));
+  font-variant-numeric: tabular-nums;
+}
+#bCats .br {
+  cursor: pointer;
+  border-radius: 6px;
+}
+#bCats .br.on {
+  background: var(--card);
+}
 @media (max-width: 600px) {
   nav .long {
     display: none;
@@ -1072,8 +1165,22 @@ button.info[aria-expanded="true"] {
 .addcard[open] > summary::before {
   content: "−";
 }
+/* the title of an open card stays at the top of the screen while you scroll the card, so − is always there to close it */
+.addcard[open] > summary {
+  position: -webkit-sticky;
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+  border-radius: 13px 13px 0 0;
+}
+/* a box or button that gets the focus lands below that title, not under it */
+.addcard[open] :is(input, select, button, textarea) {
+  scroll-margin-top: calc(56px * var(--bs));
+}
 .addbody {
-  padding: 0 16px 16px;
+  padding: 10px 16px 16px;
 }
 /* one store at a time, picked from big store buttons; the box below is headed with that store's name */
 .storepick {
@@ -1177,9 +1284,70 @@ button.info[aria-expanded="true"] {
 .sugg li.on {
   background: var(--card);
 }
+/* products you already have: a picture, the name in big letters with what you typed marked, and the best price */
+.sugg.has {
+  border-color: var(--ok);
+}
+.sugg.has::before {
+  content: "Tap your product";
+  display: block;
+  padding: 4px 8px 6px;
+  color: var(--ok);
+  font-size: calc(13px * var(--fs));
+  font-weight: 800;
+}
+.sugg li:not(.new) {
+  min-height: calc(56px * var(--bs));
+  margin-bottom: 4px;
+  background: var(--card);
+  border: 1.5px solid var(--line);
+}
+.sugg li:not(.new):hover,
+.sugg li:not(.new).on {
+  background: var(--lo-bg);
+  border-color: var(--ok);
+}
+.sgi {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  background: var(--bg);
+  font-size: 22px;
+}
+.sgn {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+.sgn strong {
+  font-size: calc(17px * var(--fs));
+  overflow-wrap: anywhere;
+}
+.sgn mark {
+  background: var(--tag);
+  color: var(--tagink);
+  border-radius: 3px;
+}
+.sgp {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.3;
+}
 .sugg li.new {
   font-weight: 700;
-  border-top: 1px solid var(--line);
+}
+/* with products to pick from, adding a new one steps back */
+.sugg.has li.new {
+  color: var(--mut);
+  font-size: calc(14px * var(--fs));
+  font-weight: 500;
 }
 
 /* ---------- price buttons under each list item ---------- */
@@ -1690,13 +1858,16 @@ body.noscroll {
 }
 
 /* stores panel (Price list tab) */
+#storesBox .addbody > p.mut {
+  margin: 8px 0 0;
+}
 .stl {
   list-style: none;
   margin: 8px 0 0;
   padding: 0;
 }
 .stl li {
-  padding: 8px 0 8px 10px;
+  padding: 5px 0 5px 10px;
   border-bottom: 1px solid var(--line);
   border-inline-start: 4px solid var(--sc);
   margin-bottom: 4px;
@@ -1735,9 +1906,43 @@ body.noscroll {
   width: 100%;
   font-size: calc(13px * var(--fs));
 }
+.strow > .x[data-sarch],
+.strow > .x[data-sdel] {
+  margin-inline-start: auto;
+}
+#stList .strow {
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.stopt {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+}
+.stopt .chk {
+  margin: 0;
+  min-height: calc(32px * var(--bs));
+}
+.stmore {
+  padding: 4px 0;
+}
 .stadd {
-  margin-top: 10px;
   align-items: flex-end;
+}
+/* what just happened stays in view under the card's title, however far down the list you are */
+#stMsg {
+  position: -webkit-sticky;
+  position: sticky;
+  top: calc(48px * var(--bs));
+  z-index: 5;
+  background: var(--card);
+}
+#stMsg:not(:empty) {
+  padding: 6px 0;
+}
+#stMsg:empty {
+  min-height: 0;
+  margin: 0;
 }
 .dot {
   display: inline-block;
@@ -2598,11 +2803,17 @@ button.tadd {
   font-weight: 700;
 }
 #howtos > summary::after {
-  content: "▾";
+  content: "";
+  flex: none;
+  width: 22px;
+  height: 14px;
   margin-left: auto;
+  background: var(--ink);
+  -webkit-clip-path: polygon(0 0, 100% 0, 50% 100%);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 #howtos[open] > summary::after {
-  content: "▴";
+  transform: rotate(180deg);
 }
 .fbhelp {
   display: flex;

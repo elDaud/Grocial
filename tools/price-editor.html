@@ -113,7 +113,7 @@
 
 <script>
 {
-  const COHORTS = ["Dairy", "Vegetables", "Fruits", "Cereals", "Meats", "Spices", "Condiments"];
+  const COHORTS = ["Dairy", "Vegetables", "Fruits", "Cereals", "Meats", "Spices", "Condiments", "Snacks", "Miscellaneous"];
   const STORES = ["Walmart", "Wegmans", "Zubaidah", "Al-Aqsa"];
   // same units the app understands: [unit, family, how many of the family's base unit]
   const UNITS = [
@@ -132,6 +132,10 @@
     /\b(spices?|masala|garam|turmeric|haldi|cumin|jeera|zeera|cinnamon|cardamom|elaichi|cloves|nutmeg|mace|paprika|cayenne|oregano|thyme|rosemary|basil leaves|bay leaf|bay leaves|fenugreek seeds|kasuri methi|saffron|zaatar|za'atar|sumac|allspice|star anise|fennel seeds?|saunf|ajwain|carom|nigella|kalonji|mustard seeds?|poppy seeds?|sesame seeds?|peppercorns?|black pepper|white pepper|red pepper flakes|chil(i|e|li) (powder|flakes)|red chil(i|e|li) powder|curry powder|garlic powder|onion powder|ginger powder|coriander (powder|seeds?)|dhania powder|seasoning|salt)\b/;
   const CONDIMENT =
     /\b(ketchup|catsup|mustard|mayo(nnaise)?|sauces?|sriracha|salsa|chutney|pickles?|achaar|achar|relish|vinegar|soy|tahini|hummus|pesto|dressing|honey|jam|jelly|syrup|molasses|(olive|vegetable|canola|corn|sunflower|mustard|sesame|avocado|coconut|cooking) oil|oil|tomato paste|ginger garlic paste|(garlic|ginger) paste)\b/;
+  // snacks are matched first, so "potato chips" or "salt and vinegar chips" don't land in Vegetables or Condiments;
+  // never for a name with a meat or fish word (halal rule) or for ice cream
+  const SNACK =
+    /\b(chips|crisps|crackers?|cookies?|biscuits?|popcorn|pretzels?|rusks?|snacks?$|snack (mix|packs?|cakes?)|trail mix|(granola|protein|energy|cereal|snack|candy|chocolate) bars?|rice cakes?|cheesecakes?|cupcakes?|brownies?|dough?nuts?|namkeen|nimk?o|bhujia|chevda|chivda|gumm(y|ies)|marshmallows?|doritos|cheetos|pringles|oreos?|takis)\b/;
   const GUESS = [
     [/\b(oil|vinegar|syrup|soy sauce)\b/, "Condiments", "gal"],
     [SPICE, "Spices", "lb"],
@@ -162,6 +166,7 @@
       "Cereals",
       "lb",
     ],
+    [/\b(chocolates?|cand(y|ies)|nuts|almonds?|cashews?|pistachios?|walnuts?|pecans?|peanuts?|hazelnuts?)\b/, "Snacks", "lb"],
     [
       /\b(watermelons?|pineapples?|cantaloupes?|melons?|coconuts?|mango(e?s)?|avocados?|kiwis?|pomegranates?|grapefruits?)\b/,
       "Fruits",
@@ -185,6 +190,7 @@
   ];
   function guess(name) {
     const n = name.toLowerCase();
+    if (SNACK.test(n) && !GUESS.some(([re, c]) => c === "Meats" && re.test(n)) && !/\bice cream\b/.test(n)) return { c: "Snacks", u: "lb" };
     for (const [re, c, u] of GUESS) if (re.test(n)) return { c, u };
     return null;
   }

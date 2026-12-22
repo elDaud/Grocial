@@ -56,7 +56,7 @@
     STORES = storeList.filter((s) => s.on !== false && !s.archived);
   }
   applyStores();
-  const CATS = ["Dairy", "Vegetables", "Fruits", "Cereals", "Meats", "Spices", "Condiments"];
+  const CATS = ["Dairy", "Vegetables", "Fruits", "Cereals", "Meats", "Spices", "Condiments", "Snacks", "Miscellaneous"];
   const SIZE = {
     lb: [
       ["lb", 1],
@@ -107,6 +107,10 @@
     const n = String(name || "").toLowerCase();
     return MEAT.test(n) && !BUNS.test(n) && !isFish(n);
   };
+  // snacks are matched first, so "potato chips" or "salt and vinegar chips" don't land in Vegetables or Condiments;
+  // never for a name with a meat or fish word (halal rule) or for ice cream
+  const SNACK =
+    /\b(chips|crisps|crackers?|cookies?|biscuits?|popcorn|pretzels?|rusks?|snacks?$|snack (mix|packs?|cakes?)|trail mix|(granola|protein|energy|cereal|snack|candy|chocolate) bars?|rice cakes?|cheesecakes?|cupcakes?|brownies?|dough?nuts?|namkeen|nimk?o|bhujia|chevda|chivda|gumm(y|ies)|marshmallows?|doritos|cheetos|pringles|oreos?|takis)\b/;
   const GUESS = [
     [/\b(oil|vinegar|syrup|soy sauce)\b/, "Condiments", "gal"],
     [SPICE, "Spices", "lb"],
@@ -136,6 +140,7 @@
       "Cereals",
       "lb",
     ],
+    [/\b(chocolates?|cand(y|ies)|nuts|almonds?|cashews?|pistachios?|walnuts?|pecans?|peanuts?|hazelnuts?)\b/, "Snacks", "lb"],
     [
       /\b(watermelons?|pineapples?|cantaloupes?|melons?|coconuts?|mango(e?s)?|avocados?|kiwis?|pomegranates?|grapefruits?)\b/,
       "Fruits",
@@ -159,6 +164,7 @@
   ];
   function guess(name) {
     const n = name.toLowerCase();
+    if (SNACK.test(n) && !(MEAT.test(n) || FISH.test(n)) && !/\bice cream\b/.test(n)) return { c: "Snacks", u: "lb" };
     for (const [re, c, u] of GUESS) if (re.test(n)) return { c, u };
     return null;
   }
@@ -436,7 +442,7 @@
       .filter((p) => p && typeof p.id === "string" && typeof p.name === "string" && p.name.trim())
       .map((p) => ({
         ...p,
-        category: CATS.includes(p.category) ? p.category : "Dairy",
+        category: CATS.includes(p.category) ? p.category : "Miscellaneous",
         unit: CMP[p.unit] ? p.unit : "each",
         prices: p.prices && typeof p.prices === "object" ? p.prices : {},
         ...(p.more && typeof p.more === "object"
@@ -825,6 +831,7 @@
 
   // ---------- tabs ----------
   const VIEWS = ["plan", "shop", "prices", "budget", "settings"];
+  let hintView = null; // the tab a running how-to hint points at
   function route() {
     const h = location.hash.slice(1),
       v = h === "add" || h === "stores" ? "prices" : h === "help" ? "settings" : VIEWS.includes(h) ? h : "plan";
@@ -833,6 +840,8 @@
       $("#t-" + x).classList.toggle("on", v === x);
     }
     if (h === "trips") openTrips();
+    if (v !== "settings") $("#howtos").open = false; // folded again when you come back
+    if (hintView?.classList.contains("hide")) endHint(); // a how-to ends when you go to another tab
     if (h === "stores") {
       $("#storesBox").open = true;
       setTimeout(() => $("#storesBox").scrollIntoView({ block: "start" }), 30);
@@ -1731,7 +1740,13 @@
           (nameKey(p.name) !== nameKey(v) ? "That's " + p.name + " in your price list. " : "") +
             "Priced per " + ul(p.unit) + "." + (chips ? "" : " Pick another size under Unit if you're buying a different one."),
         ) + chips
-      : esc(g ? "New product, likely priced per " + ul(g.u) + ". Press Add to enter its prices." : HINT);
+      : esc(
+          v && matchProducts(v).length
+            ? "Tap your product in the list above."
+            : g
+              ? "New product, likely priced per " + ul(g.u) + ". Press Add to enter its prices."
+              : HINT,
+        );
   }
   $("#pickHint").addEventListener("click", (e) => {
     const b = e.target.closest("[data-pk]");
@@ -1799,6 +1814,33 @@
     }
     return best;
   }
+  // a small picture for each product: its category's, or a closer one for a few common products
+  const ICONS = { Dairy: "🥛", Vegetables: "🥕", Fruits: "🍎", Cereals: "🌾", Meats: "🍗", Spices: "🌶️", Condiments: "🍯", Snacks: "🍪", Miscellaneous: "🛒" };
+  const ICON_OF = [
+    [/\bcoconuts?\b/, null, "🥥"],
+    [/\beggs?\b/, "Dairy", "🥚"],
+    [/\b(cheese|paneer|mozzarella|cheddar|feta|halloumi|parmesan)\b/, "Dairy", "🧀"],
+    [/\b(rice|basmati)\b/, "Cereals", "🍚"],
+    [/\b(bread|pita|naan|roti|bagels?|buns?)\b/, "Cereals", "🍞"],
+    [/\bbananas?\b/, "Fruits", "🍌"],
+    [/\b(potato(es)?)\b/, "Vegetables", "🥔"],
+    [/\btomato(es)?\b/, "Vegetables", "🍅"],
+  ];
+  function icon(p) {
+    const n = p.name.toLowerCase();
+    if (p.category === "Meats" && isFish(n)) return "🐟";
+    return ICON_OF.find(([re, c]) => (!c || c === p.category) && re.test(n))?.[2] || ICONS[p.category] || ICONS.Miscellaneous;
+  }
+  // the name with the typed words marked: "milk" in "Whole milk"
+  function markWords(name, q) {
+    const words = norm(q).split(" ").filter(Boolean).sort((a, b) => b.length - a.length);
+    if (!words.length) return esc(name);
+    const re = new RegExp("(" + words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")", "gi");
+    return name
+      .split(re)
+      .map((x, i) => (i % 2 ? "<mark>" + esc(x) + "</mark>" : esc(x)))
+      .join("");
+  }
   function renderSugg(force) {
     const v = $("#pick").value.trim(),
       box = $("#sugg");
@@ -1813,20 +1855,25 @@
         i +
         '" data-i="' +
         i +
-        '"><span>' +
-        esc(p.name) +
-        '<span class="cat">' +
+        '"><span class="sgi" aria-hidden="true">' +
+        icon(p) +
+        '</span><span class="sgn"><strong>' +
+        markWords(p.name, v) +
+        '</strong><span class="sm mut">' +
         esc(p.category) +
         "</span></span>" +
-        (c ? '<span class="sm mut nowrap">' + rmoney(c.r) + "/" + esc(ul(p.unit)) + " " + esc(c.s.n) + "</span>" : '<span class="sm mut">no price</span>') +
+        (c
+          ? '<span class="sgp" style="--sc:' + c.s.c + '"><b>' + rmoney(c.r) + "/" + esc(ul(p.unit)) + '</b><span class="sm"><i class="dot"></i>' + esc(c.s.n) + "</span></span>"
+          : '<span class="sm mut">no price</span>') +
         "</li>"
       );
     });
     // nothing in the price list by that name: offer to add it
     if (v && !exact && open)
-      items.push('<li role="option" id="sg' + sugg.length + '" data-i="new" class="new"><span>+ Add "' + esc(v) + '" to the price list</span></li>');
+      items.push('<li role="option" id="sg' + sugg.length + '" data-i="new" class="new"><span>' + (sugg.length ? "Not here? " : "") + '+ Add "' + esc(v) + '" to the price list</span></li>');
     box.innerHTML = items.join("");
     box.classList.toggle("hide", !items.length);
+    box.classList.toggle("has", !!sugg.length);
     $("#pick").setAttribute("aria-expanded", String(!!items.length));
     $("#pick").removeAttribute("aria-activedescendant");
   }
@@ -2371,7 +2418,7 @@
       return;
     }
     // the name no longer matches: undo an earlier automatic guess (e.g. "corn" while typing "cornstarch")
-    $("#guessNote").textContent = "";
+    $("#guessNote").textContent = touched.c || n.length < 3 ? "" : "Pick a category. If none fits, choose Miscellaneous.";
     if (autoSet) {
       autoSet = false;
       if (!touched.c) $("#fcat").value = "";
@@ -2388,7 +2435,7 @@
         const r = await sample.json(
           'Classify this grocery product for a price comparison app: "' +
             n +
-            '". Reply JSON only: {"category": one of "Dairy","Vegetables","Fruits","Cereals","Meats","Spices","Condiments" (Meats includes poultry and fish; Cereals includes grains, rice, flour, bread, pasta, lentils; Spices includes salt and dried herbs; Condiments includes sauces, pickles, oils and vinegar), "compare": one of "lb","each","gal","box12","box18" (how shoppers compare its price: weight lb, per piece, liquid gallon, or egg boxes)}.',
+            '". Reply JSON only: {"category": one of "Dairy","Vegetables","Fruits","Cereals","Meats","Spices","Condiments","Snacks","Miscellaneous" (Meats includes poultry and fish; Cereals includes grains, rice, flour, bread, pasta, lentils; Spices includes salt and dried herbs; Condiments includes sauces, pickles, oils and vinegar; Snacks includes chips, cookies, crackers, nuts, chocolate and candy; Miscellaneous is anything that fits none of the others), "compare": one of "lb","each","gal","box12","box18" (how shoppers compare its price: weight lb, per piece, liquid gallon, or egg boxes)}.',
           { modelTier: "quick" },
         );
         if ($("#fname").value.trim() === n && r && CATS.includes(r.category) && CMP[r.compare])
@@ -2474,7 +2521,7 @@
       return;
     }
     if (!f.category) {
-      m.textContent = "Pick a category for " + f.name + ".";
+      m.textContent = "Pick a category for " + f.name + ". If none fits, choose Miscellaneous.";
       $("#fcat").focus();
       return;
     }
@@ -3497,6 +3544,51 @@
   const spentIn = (m) =>
     Math.round(budget.trips.filter((t) => t.date.startsWith(m)).reduce((a, t) => a + t.amount, 0) * 100) /
     100;
+  // one colour per category, the same every month. The order is also the order around the donut: neighbours stay
+  // easy to tell apart, colour-blind eyes included. What isn't a food category is grey. Values are in css/app.css.
+  const CAT_ORDER = ["Dairy", "Fruits", "Condiments", "Cereals", "Snacks", "Vegetables", "Spices", "Meats", "Miscellaneous", "Tax", "Other", "Not split"];
+  const catColor = (c) => "var(--c" + (CAT_ORDER.indexOf(c) + 1 || 11) + ")";
+  // spending by category as a ring; tapping or pointing at a part (or its row beside the ring) names it in the middle
+  function donut(ct) {
+    const rows = ct.filter((x) => x[1] > 0).sort((a, b) => CAT_ORDER.indexOf(a[0]) - CAT_ORDER.indexOf(b[0])),
+      sum = rows.reduce((a, x) => a + x[1], 0);
+    if (rows.length < 2) return "";
+    const R = 78,
+      C = 2 * Math.PI * R,
+      GAP = 2;
+    let at = 0;
+    const arcs = rows.map(([k, v, c]) => {
+      const len = (v / sum) * C,
+        pct = Math.round((v / sum) * 100);
+      const s =
+        '<circle r="' + R + '" cx="100" cy="100" data-c="' + esc(k) + '" data-v="' + money(v) + '" data-p="' + (pct || "under 1") + '%" style="stroke:' + c +
+        '" stroke-dasharray="' + Math.max(1, len - GAP).toFixed(2) + " " + C.toFixed(2) + '" stroke-dashoffset="' + (-at).toFixed(2) + '"></circle>';
+      at += len;
+      return s;
+    });
+    return (
+      '<div class="donut" id="bDonut"><svg viewBox="0 0 200 200" role="img" aria-label="Spending by category: ' +
+      esc(rows.map(([k, v]) => k + " " + Math.round((v / sum) * 100) + "%").join(", ")) +
+      '"><g transform="rotate(-90 100 100)">' + arcs.join("") + '</g></svg><div class="dmid" data-t="' + money(sum) + '"><b>' + money(sum) + '</b><span class="sm mut">spent</span></div></div>'
+    );
+  }
+  function donutPick(name) {
+    const d = $("#bDonut");
+    if (!d) return;
+    const arcs = [...d.querySelectorAll("circle")],
+      on = arcs.find((a) => a.dataset.c === name),
+      mid = d.querySelector(".dmid");
+    d.classList.toggle("pick", !!on);
+    for (const a of arcs) a.classList.toggle("on", a === on);
+    for (const r of document.querySelectorAll("#bCats .br")) r.classList.toggle("on", !!on && r.firstElementChild.textContent === name);
+    mid.innerHTML = on
+      ? "<b>" + on.dataset.p + "</b><span>" + esc(name) + '</span><span class="sm mut">' + on.dataset.v + "</span>"
+      : "<b>" + mid.dataset.t + '</b><span class="sm mut">spent</span>';
+  }
+  const donutAt = (e) => e.target.closest?.("#bDonut circle")?.dataset.c || e.target.closest?.("#bCats .br")?.firstElementChild.textContent;
+  $("#bSum").addEventListener("click", (e) => donutPick(donutAt(e)));
+  $("#bSum").addEventListener("pointerover", (e) => e.pointerType === "mouse" && donutPick(donutAt(e)));
+  $("#bSum").addEventListener("pointerleave", (e) => e.pointerType === "mouse" && donutPick());
   const barRows = (rows, max) =>
     rows
       .map(
@@ -3560,11 +3652,13 @@
         .map(([k, v]) => [storeName(k), v, storeColor(k)])
         .sort((a, b) => b[1] - a[1]);
       const ct = Object.entries(byCat)
-        .map(([k, v]) => [k, v, "var(--ink)"])
+        .map(([k, v]) => [k, v, catColor(k)])
         .sort((a, b) => b[1] - a[1]);
       h += '<h3 style="margin-top:18px">By store</h3><div class="bars">' + barRows(st, st[0][1]) + "</div>";
       h +=
-        '<h3 style="margin-top:14px">By category</h3><div class="bars">' + barRows(ct, ct[0][1]) + "</div>";
+        '<h3 style="margin-top:14px">By category</h3><div class="catsum">' + donut(ct) + '<div class="bars" id="bCats">' + barRows(ct, ct[0][1]) + "</div></div>";
+      if (ct.length === 1 && ct[0][0] === "Not split")
+        h += '<p class="mut sm">To see categories here, log your trip under Done shopping on the In store tab, or tap ✎ on a trip and add what you bought.</p>';
     }
     $("#bSum").innerHTML = h;
     const hist = [];
@@ -3743,6 +3837,7 @@
   function stMsg(t) {
     $("#stMsg").textContent = t;
   }
+  let stMore = null; // the store whose extra options (search link, archive) are open
   function renderStores() {
     const live = storeList.filter((s) => !s.archived),
       arch = storeList.filter((s) => s.archived);
@@ -3758,17 +3853,18 @@
           '<li data-st="' + s.id + '" style="--sc:' + s.c + '"' + (s.on === false ? ' class="off"' : "") + '><div class="strow">' +
           '<input type="color" value="' + s.c + '" data-sc aria-label="Colour for ' + nm + '">' +
           '<input class="stn" value="' + nm + '" maxlength="40" data-sn aria-label="Name of ' + nm + '">' +
-          '<label class="chk"><input type="checkbox" data-son' + (s.on !== false ? " checked" : "") + "> Compare</label>" +
-          '<label class="chk"><input type="checkbox" data-sh' + (s.tags?.includes(HALAL) ? " checked" : "") + "> Zabiha Halal Meat</label>" +
-          '<span class="sm mut nowrap">' + n + " price" + (n === 1 ? "" : "s") + "</span>" +
           '<span class="stb"><button type="button" class="x" data-sup aria-label="Move ' + nm + ' up"' + (i ? "" : " disabled") + ">↑</button>" +
           '<button type="button" class="x" data-sdn aria-label="Move ' + nm + ' down"' + (i < live.length - 1 ? "" : " disabled") + ">↓</button>" +
+          '<button type="button" class="x" data-smore aria-expanded="' + (stMore === s.id) + '" aria-label="More for ' + nm + '">⋯</button></span></div>' +
+          '<div class="stopt"><label class="chk"><input type="checkbox" data-son' + (s.on !== false ? " checked" : "") + "> Compare</label>" +
+          '<label class="chk"><input type="checkbox" data-sh' + (s.tags?.includes(HALAL) ? " checked" : "") + "> Zabiha Halal Meat</label></div>" +
+          '<div class="stmore' + (stMore === s.id ? "" : " hide") + '"><div class="strow"><span class="sm mut">' + n + " price" + (n === 1 ? "" : "s") + " saved</span>" +
           (n || tripsAt(s.id)
             ? '<button type="button" class="x" data-sarch>Archive</button>'
             : '<button type="button" class="x" data-sdel>Delete</button>') +
-          "</span></div>" +
+          "</div>" +
           '<input class="stq" data-sq value="' + esc(s.search || "") + '" placeholder="Search link (optional), e.g. https://www.store.com/search?q={q}" aria-label="Search link for ' + nm + '">' +
-          "</li>"
+          "</div></li>"
         );
       })
       .join("");
@@ -3824,6 +3920,12 @@
   $("#stNew").addEventListener("keydown", (e) => {
     if (e.key === "Enter") $("#stAdd").click();
   });
+  // the open card's title sticks to the top while you scroll it; closing it from there goes back to the card,
+  // not to wherever the page ends up once the card is short again
+  for (const d of document.querySelectorAll(".addcard"))
+    d.querySelector("summary").addEventListener("click", () => {
+      if (d.open && d.getBoundingClientRect().top < 0) d.addEventListener("toggle", () => d.scrollIntoView({ block: "start" }), { once: true });
+    });
   function storeOf(el) {
     return storeById(el.closest("[data-st]")?.dataset.st);
   }
@@ -3878,6 +3980,12 @@
     const b = e.target.closest("button"),
       s = b && storeOf(b);
     if (!s) return;
+    if (b.matches("[data-smore]")) {
+      stMore = stMore === s.id ? null : s.id;
+      renderStores();
+      $('#stList [data-st="' + s.id + '"] [data-smore]')?.focus();
+      return;
+    }
     const live = storeList.filter((x) => !x.archived);
     if (b.matches("[data-sup],[data-sdn]")) {
       const i = live.indexOf(s),
@@ -4977,7 +5085,7 @@
   let hintAt = null; // the element a hint points at
   function endHint() {
     hintAt?.classList.remove("hintring");
-    hintAt = null;
+    hintAt = hintView = null;
     $("#coach").classList.add("hide");
   }
   function runHint(h, i) {
@@ -4990,6 +5098,7 @@
     const el = $(sel);
     if (!el || !el.getClientRects().length) return runHint(h, i + 1);
     hintAt = el;
+    hintView = el.closest("section");
     el.classList.add("hintring");
     el.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
     const c = $("#coach"),
@@ -5015,6 +5124,7 @@
     FB_EVERY = 5,
     VISITS = "grocial-visits",
     VISIT_GAP = 30 * 60000; // coming back sooner than this is the same visit
+  let fbSeen = false; // the app has been on screen since it was opened
   let fbShots = []; // added screenshots as JPEG data URLs
   // starts a new visit if the last one ended long enough ago; returns the visit number (0 if it can't be kept)
   function countVisit() {
@@ -5023,7 +5133,9 @@
         away = Date.now() - (+v.at || 0),
         back = !document.hidden && (away < 0 || away > VISIT_GAP), // leaving after a long visit isn't a new one
         n = Math.max(0, Math.floor(+v.n) || 0) + (back ? 1 : 0);
-      localStorage.setItem(VISITS, JSON.stringify({ n, at: Date.now() }));
+      // opened in a background tab: nothing has been seen yet, so the visit counts once the tab is shown
+      if (!document.hidden || fbSeen) localStorage.setItem(VISITS, JSON.stringify({ n, at: Date.now() }));
+      fbSeen ||= !document.hidden;
       return n;
     } catch (e) {
       return 0;
