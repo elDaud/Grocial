@@ -5426,7 +5426,7 @@
   }
   function renderInst() {
     const steps = isIphone
-      ? ["Tap <strong>Share</strong> (a square with an arrow pointing up). Can't see it? Tap <strong>⋯</strong> first.", "Scroll down and tap <strong>Add to Home Screen</strong>.", "Tap <strong>Add</strong>."]
+      ? ["Tap the three dots <strong>⋯</strong> next to the address bar, then <strong>Share</strong>. No dots? Tap the Share button: a square with an arrow pointing up.", "Scroll down and tap <strong>Add to Home Screen</strong>.", "Tap <strong>Add</strong>."]
       : ["Tap your browser's menu (<strong>⋮</strong> or <strong>☰</strong>).", "Tap <strong>Add to Home screen</strong> or <strong>Install app</strong>.", "Tap <strong>Install</strong> or <strong>Add</strong>."];
     $("#instBody").innerHTML =
       '<p class="sm mut">Open it with one tap, full screen, like any other app.</p>' +
