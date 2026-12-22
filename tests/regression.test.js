@@ -2381,4 +2381,37 @@ test('[install] the manifest has what browsers need to install the app, and its 
   ok(['192x192', '512x512'].every(s => m.icons.some(i => i.sizes === s && !i.purpose)), 'a plain icon in both sizes');
 });
 
+test('[ui] phone: the tabs stay at the bottom of the screen, cover nothing, and open each tab at its top', async () => {
+  const items = Array.from({ length: 14 }, (_, i) => P('p' + i, 'Item' + i, 'Dairy', 'each', { walmart: [i + 1, 1, 'each'], wegmans: [i + 2, 1, 'each'] }));
+  for (const [width, height] of [[320, 568], [390, 844]]) for (const [fs, bs] of [['1', '1'], ['1.3', '1.4']]) {
+    await withPage({ products: items, list: { items: items.map(p => ({ id: p.id, qty: 1 })) } }, async page => {
+      const at = width + 'px, text ' + fs + ': ';
+      await page.evaluate(d => localStorage.setItem('grocial-display', JSON.stringify(d)), { fs, bs });
+      await page.reload(); await page.waitForSelector('#pbTrip');
+      for (const v of ['shop', 'prices', 'budget', 'settings', 'plan']) {
+        await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+        await page.tap('#t-' + v); await page.waitForSelector('#v-' + v + ':not(.hide)');
+        eq(await page.evaluate(() => scrollY), 0, at + v + ' opens at its top');
+        await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+        const r = await page.evaluate(v => {
+          const n = document.querySelector('nav').getBoundingClientRect(), tabs = [...document.querySelectorAll('nav a')];
+          return { bottom: Math.round(innerHeight - n.bottom), clear: document.querySelector('#v-' + v).getBoundingClientRect().bottom <= n.top + 1,
+            hit: tabs.every(a => { const b = a.getBoundingClientRect(); return a.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); }),
+            fits: tabs.every(a => a.scrollWidth <= a.clientWidth + 1 && a.scrollHeight <= a.clientHeight + 1 && a.offsetHeight >= 44) };
+        }, v);
+        eq(r, { bottom: 0, clear: true, hit: true, fits: true }, at + v);
+      }
+      // Trip settings under the plan bar end above the tabs; the plan sheet covers them
+      await page.tap('#pbTrip');
+      ok(await page.evaluate(() => document.querySelector('#tripDrop').getBoundingClientRect().bottom <= document.querySelector('nav').getBoundingClientRect().top), at + 'Trip settings above the tabs');
+      await page.tap('#pbTrip'); await page.tap('#pbOpen');
+      ok(await page.evaluate(() => !document.elementFromPoint(innerWidth / 2, innerHeight - 20).closest('nav')), at + 'the plan sheet covers the tabs');
+    }, { viewport: { width, height }, context: { isMobile: true, hasTouch: true } });
+  }
+  // wider screens keep the tabs in the header
+  for (const width of [768, 1280]) await withPage({ products: items }, async page => {
+    eq(await page.evaluate(() => [getComputedStyle(document.querySelector('nav')).position, getComputedStyle(document.body).paddingBottom]), ['static', '0px'], width + 'px');
+  }, { viewport: { width, height: 900 } });
+});
+
 run();
