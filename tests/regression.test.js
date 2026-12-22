@@ -1427,6 +1427,28 @@ test('[fix] names: built-in other names and Also called find the same product; c
     eq((await stored(page)).products.find(p => p.id === 'lb').aka, undefined);
   }));
 
+test('[fix] names: typing dhaniya or coriander on a phone suggests Cilantro, from the first letters to the whole word', () => withPage(
+  { products: [P('cil', 'Cilantro', 'Vegetables', 'each', { walmart: [0.97, 1, 'each'] }), P('cp', 'Coriander powder', 'Spices', 'lb', { walmart: [6, 1, 'lb'] }),
+    P('gf', 'Gram flour', 'Cereals', 'lb', { walmart: [2, 1, 'lb'] }), P('ok', 'Okra', 'Vegetables', 'lb', { walmart: [3, 1, 'lb'] })] }, async page => {
+    const names = () => page.$$eval('#sugg li:not(.new) strong', l => l.map(x => x.textContent));
+    const type = async w => { await page.fill('#pick', ''); await page.tap('#pick'); await page.keyboard.type(w); };
+    for (const w of ['dha', 'dhani', 'Dhania', 'dhaniya', 'Dhaniya ', 'hara dhan']) { await type(w); eq(await names(), ['Cilantro'], w); }
+    for (const w of ['cor', 'coriande']) { await type(w); eq(await names(), ['Coriander powder', 'Cilantro'], w); }
+    await type('coriander'); eq(await names(), ['Cilantro', 'Coriander powder'], 'the product it means comes first');
+    eq(await page.locator('#sugg li.new').count(), 0, 'already in the price list: no + Add');
+    await type('bhin'); eq(await names(), ['Okra']);
+    // no false matches: powder is not the leaves, and chickpeas are not chickpea flour
+    await type('cilan'); eq(await names(), ['Cilantro']);
+    await type('coriander pow'); eq(await names(), ['Coriander powder']);
+    await type('chickpeas'); eq(await names(), []);
+    // the product's own name still closes the list; tapping the suggestion puts it on the list
+    await type('Cilantro'); ok(await page.isHidden('#sugg'), 'own name: no list');
+    await type('dhaniya'); await page.tap('#sugg li[data-i="0"]');
+    eq(await page.inputValue('#pick'), 'Cilantro'); ok(await page.isHidden('#sugg'), 'closed after the tap');
+    await page.tap('#addItem');
+    eq((await stored(page)).list.items.map(i => i.id), ['cil']);
+  }, { viewport: { width: 393, height: 660 }, context: { isMobile: true, hasTouch: true } }));
+
 test('[fix] a loose amount is priced at the loose price, not a bag rate', () => withPage(
   { products: [withMore(P('or', 'Oranges', 'Fruits', 'lb', { walmart: [1.99, 1, 'lb'], wegmans: [1.49, 1, 'lb'] }), { walmart: [[4.99, 4, 'lb']] })], list: { items: [{ id: 'or', qty: 1 }] } }, async page => {
     eq(await receipts(page), { total: '$1.49', stores: { Wegmans: ['1 lb @ $1.49 = $1.49'] } });

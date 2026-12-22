@@ -1633,6 +1633,12 @@
     }
     return [...new Set(out)];
   }
+  // while you're still typing an other name ("dhani", "corian"): the product's remaining names, so it shows before
+  // the last letter. From 3 letters, and not once the word is a whole name itself ("chickpea" isn't "chickpea flour").
+  function unfinishedNames(key) {
+    if (key.length < 3 || ALIASES.some((g) => g.k.includes(key))) return [];
+    return ALIASES.filter((g) => g.k.some((m) => m.startsWith(key))).flatMap((g) => g.k.filter((m) => !m.startsWith(key)));
+  }
   // ---------- loose name matching for shared prices ----------
   // canonKey: built-in other names become one name (bhindi -> okra), doubled letters are squashed (chilli -> chili)
   // and words are sorted (milk whole = whole milk). Two keys are the same product when they are equal, or when one
@@ -1804,8 +1810,9 @@
   function matchProducts(q) {
     const raw = norm(q);
     if (!raw) return [];
-    // what you typed, its plural-free key, and each other name for it
-    const queries = [...new Set([raw, ...nameVariants(nameKey(q))])].map((x) => x.split(" ").filter(Boolean));
+    // what you typed, its plural-free key, and each other name for it; names you're still typing rank last
+    const typed = [...new Set([raw, ...nameVariants(nameKey(q))])];
+    const queries = [...new Set([...typed, ...unfinishedNames(nameKey(q))])].map((x) => x.split(" ").filter(Boolean));
     return products
       .map((p) => {
         let best = null;
@@ -1820,7 +1827,8 @@
             if (!words.every((w) => nr.includes(w) || nk.includes(singular(w)))) return;
             const w0 = words[0],
               starts = (x) => x.startsWith(w0) || x.startsWith(singular(w0));
-            const score = starts(nr) || starts(nk) ? 0 : nk.split(" ").some(starts) || nr.split(/[^\p{L}\p{N}]+/u).some(starts) ? 1 : 2;
+            let score = starts(nr) || starts(nk) ? 0 : nk.split(" ").some(starts) || nr.split(/[^\p{L}\p{N}]+/u).some(starts) ? 1 : 2;
+            if (qi >= typed.length) score = 3;
             if (best == null || score < best) best = score;
           });
         }
@@ -1871,7 +1879,9 @@
       box = $("#sugg");
     const exact = findProduct(v);
     const open = force === true || document.activeElement === $("#pick");
-    sugg = !v || exact || !open ? [] : matchProducts(v);
+    // typed another name for a product you have (dhaniya for Cilantro): show that product first, don't just close the list
+    const other = exact && nameKey(exact.name) !== nameKey(v);
+    sugg = !v || !open || (exact && !other) ? [] : other ? [exact, ...matchProducts(v).filter((p) => p !== exact)].slice(0, 6) : matchProducts(v);
     suggAt = -1;
     const items = sugg.map((p, i) => {
       const c = cheapest(p);
