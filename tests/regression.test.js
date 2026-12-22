@@ -1876,9 +1876,9 @@ test('[tour] a store and a ZIP added on the stores card are saved for real', asy
 test('[settings] the how-tos are folded on the Settings tab and open from the ? at the top', () => withPage({ products: [] }, async page => {
   await page.click('#t-settings');
   ok(await page.isHidden('#helpList'), 'folded');
-  eq((await text(page, '#howtos summary')).replace(/\s+/g, ' '), 'How-tos Tutorial (7)');
+  eq((await text(page, '#howtos summary')).replace(/\s+/g, ' '), 'How-tos Tutorial (9)');
   await page.click('#howtos summary');
-  eq(await page.locator('#helpList button:visible').count(), 7, 'opens with a tap');
+  eq(await page.locator('#helpList button:visible').count(), 9, 'opens with a tap');
   await page.click('#howtos summary');
   await page.click('#helpLink');
   await page.waitForSelector('#helpList button', { state: 'visible', timeout: 2000 });
@@ -1889,7 +1889,7 @@ test('[settings] the how-tos are folded on the Settings tab and open from the ? 
 
 test('[tour] going to another tab folds the how-tos and ends a running one', () => withPage({ products: [] }, async page => {
   await page.click('#helpLink');
-  await page.click('#helpList [data-h="5"]'); // Track your budget
+  await page.click('#helpList [data-h="7"]'); // Track your budget
   await page.waitForTimeout(100);
   eq([page.url().split('#')[1], await page.isVisible('#coach')], ['budget', true], 'the how-to takes you to its tab and stays');
   await page.click('#t-prices');
@@ -1902,7 +1902,7 @@ test('[tour] Settings > Help replays the tour and points at the real screen', ()
   await page.click('#helpLink');
   eq(await page.evaluate(() => location.hash), '#help');
   await page.waitForSelector('#helpList button', { state: 'visible', timeout: 2000 });
-  await page.click('#helpList [data-h="2"]'); // Use trip settings
+  await page.click('#helpList [data-h="4"]'); // Use trip settings
   ok(await page.isVisible('#coach'), 'hint shows');
   eq(await page.evaluate(() => [location.hash, document.querySelector('.hintring')?.id]), ['#plan', 'tripSettings']);
   await page.click('#coach button.pri');
@@ -1914,6 +1914,44 @@ test('[tour] Settings > Help replays the tour and points at the real screen', ()
   await page.waitForSelector('#tour[open]');
   await page.waitForFunction(() => document.querySelector('#tourBody .tstep')?.textContent === 'Step 1 of 7', null, { timeout: 3000 });
 }));
+
+// runs a how-to by name; returns the element each step rings (its id, or its first class) and the step's text
+async function howto(page, name) {
+  await page.click('#helpLink');
+  await page.click(`#helpList button:text-is("${name}")`);
+  const steps = [];
+  while (await page.isVisible('#coach')) {
+    steps.push(await page.evaluate(() => {
+      const e = document.querySelector('.hintring');
+      return [e.id || e.classList[0], e.getBoundingClientRect().height > 0, document.querySelector('#coach p:nth-child(2)').textContent];
+    }));
+    await page.click('#coach button.pri');
+  }
+  ok(steps.every(s => s[1]), name + ': every step points at something on screen');
+  return steps;
+}
+const HOWTO_LIST = { products: MIX, list: { items: [{ id: 'milk', qty: 1 }] } };
+for (const [size, viewport] of [['phone', { width: 390, height: 844 }], ['wide', { width: 1280, height: 900 }]]) {
+  test('[tour] how-tos match the app: in store, sharing, budget and saved lists (' + size + ')', () => withPage(HOWTO_LIST, async page => {
+    const ids = async n => (await howto(page, n)).map(s => s[0]);
+    const shop = await howto(page, 'Shop in the store');
+    eq(shop.map(s => s[0]), ['shopOut', 'tp', 'upd', 'finish']);
+    ok(/this trip only/.test(shop[1][2]) && /New price/.test(shop[2][2]), 'the two ways to change a price');
+    eq(await ids('Share prices with friends'), ['shName', 'shSend', 'shLink', 'shPick']);
+    eq(await ids('Track your budget'), ['bSum', 'bLimit', 'bLimit'], 'no trips yet');
+    eq(await ids('Save and reuse a list'), ['slName', 'savedEmpty'], 'no saved lists yet');
+  }, { viewport, inbox: 'https://inbox.test/' }));
+
+  test('[tour] how-tos for Look it up and Also sold as follow what is typed (' + size + ')', () => withPage({ products: [OR()] }, async page => {
+    const ids = async n => (await howto(page, n)).map(s => s[0]);
+    eq(await ids('Look up a price online'), ['fname', 'fname', 'storesBox'], 'nothing typed');
+    await page.fill('#fname', 'Whole milk');
+    eq(await ids('Look up a price online'), ['fname', 'look', 'storesBox']);
+    eq(await ids('Buy by the bag'), ['pick', 'punit'], 'nothing typed');
+    await page.fill('#pick', 'Oranges');
+    eq(await ids('Buy by the bag'), ['pick', 'packs']);
+  }, { viewport }));
+}
 
 // sets the stored visit count, last seen `mins` ago, and opens the app again
 async function visits(page, n, mins) {
