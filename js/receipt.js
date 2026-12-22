@@ -405,7 +405,7 @@
     pnt: "peanut", pb: "peanut butter", crm: "cream", lg: "large", lrg: "large", egg: "egg", bsmti: "basmati", ppr: "pepper", grlc: "garlic", cuke: "cucumber", cilntro: "cilantro",
   };
   // words that don't say what the product is: brands, sizes, packaging
-  const NOISE = /^(gv|great|value|mm|marketside|weg|wegmans|organic|fresh|large|small|medium|bag|bagged|box|pack|pk|ct|count|oz|lb|gal|gallon|half|each|ea|family|fam|usda|the|of|and|a|food|you|feel|good|about|natural|premium|classic|original|brand|\d.*)$/;
+  const NOISE = /^(gv|great|value|mm|marketside|weg|wegmans|organic|fresh|large|small|medium|bag|bagged|box|pack|pk|ct|count|oz|lb|gal|gallon|half|each|ea|family|fam|usda|the|of|and|a|food|you|feel|good|about|natural|premium|classic|original|brand|plain|pln|regular|iodized|table|\d.*)$/;
   const singular = (w) =>
     w.length > 4 && w.endsWith("ies") ? w.slice(0, -3) + "y" : w.length > 4 && /(ches|shes|xes|oes|sses)$/.test(w) ? w.slice(0, -2) : w.length > 3 && w.endsWith("s") && !/(ss|us|is)$/.test(w) ? w.slice(0, -1) : w;
   const wordsOf = (s) =>
@@ -454,14 +454,18 @@
           else missing++;
           pts += b;
         }
-        if (missing && (want.length < 2 || missing > want.length / 2 - 0.01)) continue; // less than half fits
+        const extra = got.filter((g, i) => !used.has(i) && !NOISE.test(g)).length;
+        // half fits: only worth asking about when the receipt says nothing else ("salt" for "Pink salt", not "brown rice" for "Basmati rice")
+        const half = missing > 0 && missing === want.length / 2 && !extra;
+        if (missing && !half && (want.length < 2 || missing > want.length / 2 - 0.01)) continue; // less than half fits
         // the last word usually says what a product is: "whole milk" is not "whole wheat"
         if (missing && !got.some((g) => wordScore(g, want.at(-1)) > 0)) continue;
-        const extra = got.filter((g, i) => !used.has(i) && !NOISE.test(g)).length;
-        const score = pts / want.length + want.length * 0.05 - extra * 0.15 - missing * 0.3;
-        if (!best || score > best.score + 1e-9) best = { id: p.id, sure: !missing && extra === 0, score };
+        // "iodized salt" is Iodized salt before it is Salt
+        const same = main.length < all.length && all.every((w) => got.includes(w)) ? 0.02 : 0;
+        const score = same + pts / want.length + want.length * 0.05 - extra * 0.15 - missing * 0.3;
+        if (!best || score > best.score + 1e-9) best = { id: p.id, sure: !missing && extra === 0, score, half };
       }
-    return best && best.score >= 0.35 ? { id: best.id, sure: best.sure } : null;
+    return best && (best.half || best.score >= 0.35) ? { id: best.id, sure: best.sure } : null;
   }
 
   // the ids of the products closest to a receipt name, best first, for picking one by hand: anything with a word in common

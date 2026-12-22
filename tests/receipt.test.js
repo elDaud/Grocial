@@ -487,4 +487,25 @@ test('[scan] the same new product on two lines is one product with one price', (
   eq([a.length, a[0].prices.walmart.price, a[0].more, a[0].hist.walmart.length], [1, 0.98, undefined, 1]);
 }));
 
+test('[match] plain salt is Salt; a kind of salt is asked about; another kind of rice is not', () => {
+  const m = (n, ...names) => { const x = matchItem(n, names.map((y) => ({ id: y, names: [y] }))); return x && [x.id, x.sure]; };
+  for (const n of ['PLAIN SALT', 'IODIZED SALT 26OZ', 'TABLE SALT']) eq(m(n, 'Garlic salt', 'Salt'), ['Salt', true], n);
+  eq(m('IODIZED SALT', 'Salt', 'Iodized salt'), ['Iodized salt', true]);
+  eq(m('PLAIN SALT', 'Iodized salt'), ['Iodized salt', true]);
+  eq(m('PLAIN SALT', 'Pink salt'), ['Pink salt', false]);
+  eq(m('BROWN RICE', 'Basmati rice'), null);
+  eq(m('WHOLE WHEAT', 'Whole milk'), null);
+});
+
+test('[scan] iPhone: the form never moves sideways, and each item is its own card', () => withScan(WEEK(), async (page) => {
+  await scan(page, 'budget', walmart('PLAIN SALT 0.98\nHIMALAYANPINKROCKSALTEXTRAFINEGROUND 4.98\n' + TRIP, '36.68'));
+  // an iPhone's date box is wider than its column
+  await page.addStyleTag({ content: '#scDate { width: 260px; max-width: none }' });
+  const r = await page.evaluate(() => {
+    const d = document.querySelector('#scan'), c = getComputedStyle(d), li = [...document.querySelectorAll('.scrow')].map((x) => x.getBoundingClientRect());
+    return [c.overflowX, c.touchAction, li.slice(1).every((b, i) => b.top - li[i].bottom >= 10), li.every((b) => b.right <= d.getBoundingClientRect().right)];
+  });
+  eq(r, ['hidden', 'pan-y pinch-zoom', true, true]);
+}, { viewport: { width: 393, height: 852 }, context: { isMobile: true, hasTouch: true } }));
+
 run();
