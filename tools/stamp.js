@@ -7,7 +7,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const ROOT = path.resolve(__dirname, '..');
-const ASSETS = ['css/app.css', 'js/optimizer.js', 'js/app.js'];
+const ASSETS = ['css/app.css', 'js/optimizer.js', 'js/receipt.js', 'js/receipt-reader.js', 'js/app.js'];
 const hash = (rel) => crypto.createHash('sha1').update(fs.readFileSync(path.join(ROOT, rel))).digest('hex').slice(0, 10);
 const ref = (rel) => new RegExp('(["\'])' + rel.replace(/[./]/g, '\\$&') + '(\\?v=[0-9a-f]*)?\\1', 'g');
 

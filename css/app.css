@@ -668,7 +668,7 @@ summary {
 .shop h2 {
   position: -webkit-sticky;
   position: sticky;
-  top: 0;
+  top: var(--shopbar, 50px); /* the height of .shopbar, kept up to date by js/app.js */
   z-index: 6;
   display: flex;
   justify-content: space-between;
@@ -1378,6 +1378,7 @@ button.info[aria-expanded="true"] {
   font-size: calc(17px * var(--fs));
   overflow-wrap: anywhere;
 }
+.scfind mark,
 .sgn mark {
   background: var(--tag);
   color: var(--tagink);
@@ -3166,4 +3167,290 @@ button.tadd {
 }
 .setcard .halalnote {
   margin: 4px 0 0;
+}
+
+/* ---------- receipt scan ---------- */
+/* the In store tab's frozen bar: how much is in the cart, and Scan receipt */
+.shopbar {
+  position: -webkit-sticky;
+  position: sticky;
+  top: 0;
+  z-index: 7;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  min-height: 50px;
+  padding: 5px 0;
+  background: var(--bg);
+}
+.shopbar p {
+  margin: 0;
+  font-size: calc(15px * var(--fs));
+  font-weight: 600;
+}
+.scanb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.scanb svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.shopbar .scanb {
+  flex: none;
+  min-height: calc(40px * var(--bs));
+  padding: calc(4px * var(--bs)) calc(14px * var(--bs));
+  border-radius: 99px;
+  font-size: calc(15px * var(--fs));
+}
+.bscan {
+  margin: 0 0 12px;
+}
+@media (max-width: 600px) {
+  .bscan .scanb {
+    width: 100%;
+  }
+}
+#scan {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 20px 18px;
+  width: min(640px, calc(100vw - 16px));
+  max-height: calc(100dvh - 16px);
+  overflow-y: auto;
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+}
+#scan::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+#scan h2 {
+  margin: 0 54px 8px 0;
+  outline: none;
+}
+/* room for the ✕ */
+#scBody > p:first-child {
+  margin: 0 0 14px;
+  padding-right: 54px;
+}
+#scan h3 {
+  margin: 20px 0 4px;
+}
+#scClose {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  min-height: 44px;
+  min-width: 44px;
+}
+#scan progress {
+  width: 100%;
+  height: 14px;
+  margin: 12px 0;
+  accent-color: var(--ok);
+}
+#scan .scphoto {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+  margin: 10px auto;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+/* "Is this a new store?" under the store */
+.scnew {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.scnew p {
+  margin: 0 0 8px;
+}
+.scnew .row {
+  margin-top: 8px;
+}
+.scnew .msg:empty {
+  display: none;
+}
+.scrows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.scrow {
+  padding: 10px 8px;
+  border-top: 1px solid var(--line);
+}
+/* a line the reader wasn't sure about, or a field it couldn't find */
+.scrow.unsure,
+#scan .unsure > input,
+#scan .unsure > select {
+  background: var(--tag);
+  color: var(--tagink);
+}
+.scrow.unsure .mut {
+  color: inherit;
+}
+.scmain {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(88px * var(--fs)) 44px;
+  gap: 6px;
+  align-items: center;
+}
+.scmain [data-f="paid"] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.scmain .x {
+  min-height: 44px;
+}
+.scmore {
+  margin-top: 6px;
+  font-size: calc(14px * var(--fs));
+}
+.scmore p {
+  margin: 6px 0 0;
+}
+.scmore .chk {
+  margin-top: 6px;
+  font-size: calc(14px * var(--fs));
+}
+/* the product picker: a button that opens a search box and the products under it */
+.scpid {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border-color: var(--line);
+  font-weight: 400;
+  text-align: left;
+}
+.scpid::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: -4px 4px 0 0;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.scpid[aria-expanded="true"]::after {
+  margin-top: 4px;
+  transform: rotate(225deg);
+}
+.scfind {
+  margin-top: 4px;
+  padding: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  border-radius: 10px;
+}
+.scfind ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.scfind .scfix {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+.scfind .scall {
+  max-height: min(300px, 40vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.scfind li[data-pick] {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  min-height: calc(44px * var(--bs));
+  padding: 6px 10px;
+  border-radius: 7px;
+  font-size: max(16px, calc(16px * var(--fs)));
+  cursor: pointer;
+}
+.scfind li[data-pick]:hover,
+.scfind li.on {
+  background: var(--card);
+}
+.scfind li[aria-selected="true"] {
+  font-weight: 700;
+}
+.scfind li[aria-selected="true"]::after {
+  content: "✓";
+  color: var(--ok);
+}
+.scfind .sch {
+  padding: 8px 10px 2px;
+  color: var(--mut);
+  font-size: calc(13px * var(--fs));
+  font-weight: 700;
+}
+.scmore .scsize {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.scsize input {
+  width: 84px;
+}
+.scsize select {
+  width: auto;
+}
+.sctot {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sctot li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-top: 1px solid var(--line);
+}
+.sctot input {
+  width: calc(100px * var(--fs));
+  text-align: right;
+}
+.sctot label {
+  margin: 0;
+}
+.scok {
+  color: var(--ok);
+  font-weight: 600;
+}
+#scan .chk {
+  align-items: flex-start;
+}
+#scan .chk input {
+  flex: none;
+}
+.scsave {
+  margin-top: 16px;
+}
+.scsave .pri {
+  flex: 1 1 auto;
+}
+#scBody > .row {
+  margin-bottom: 14px;
 }

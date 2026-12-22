@@ -21,6 +21,7 @@ Other things worth knowing:
 - **Categories:** Dairy, Vegetables, Fruits, Cereals, Meats, Spices, Condiments, Snacks and Miscellaneous (for anything that fits none of the others). Typing a product name fills in its category and compare-by unit (Milk gives Dairy, per gallon).
 - **Fair comparisons:** each price is turned into a rate per lb, piece, gallon or egg box. A store can have several pack sizes (2 lb and 5 lb bags), and a price can carry a variety label (Gala, Honeycrisp).
 - **Trip settings** decide when an extra store is worth the trip. One rule is in view (an extra store must save at least $5); minimum basket ($25), trip cost ($5), store limit (3) and the halal free stop are under **More options**. Each rule can be turned off.
+- **Scan receipt** (In store and Budget tabs) reads a photo of a receipt on the device, shows the items for review, then logs the trip and saves the prices you tick. See [Receipt scan](#receipt-scan).
 - **Whole bags:** a store that only sells something in a bigger bag is charged for the whole bag, and the receipt says how many bags to buy.
 - **Price buttons** under each list item: green is the cheapest, red the priciest, ✓ the store the plan uses, and yellow a store you picked. When the plan skips the cheapest store to save a trip, the item says so.
 - **Saved lists** such as "Weekly staples" can be loaded or added to the current list.
@@ -63,6 +64,17 @@ One row per store price:
 
 **Easiest way to edit it:** open `tools/price-editor.html` in Chrome or Edge, press **Open file…**, pick `data/starter-prices.json`, make your changes and press **Save to file**. Rows the app would skip are marked in red. In other browsers, use **Download JSON** and replace the file.
 
+## Receipt scan
+
+`js/receipt-reader.js` turns the photo into text on the device with [Tesseract.js](vendor/tesseract/README.md) (about 7 MB, downloaded on the first scan and then kept). `js/receipt.js` makes the store, date, items, tax and total out of the text. The "receipt scan" section of `js/app.js` shows them for review. The photo is never uploaded or saved, and nothing is saved before **Save**. A clear receipt is read once; when the items don't add up, the photo is read up to twice more with other contrast and the readings are combined.
+
+- **Unsure lines** are yellow, and a warning shows when the items don't add up to the printed total. The budget uses the printed total; a gap is logged as "Not read from the receipt".
+- **A store you don't have:** the review screen asks "Is this a new store?" with the name from the receipt, if it could be read. The store is only added when you say yes and then save. An archived or switched-off store is offered back the same way.
+- **The product picker** under each line opens a search box over the closest matches and then the whole Price list. "Not in my Price list" and "+ Add as a new product" are always there.
+- **Save this price** starts ticked for a price that's new at that store or higher than yours. It starts unticked for a lower price or one with a discount (it could be a sale), for a price older than yours, and when the pack size isn't known. The price before a discount is what's saved.
+- **The shopping list:** what's on the receipt is ticked, or taken off the list when the trip is logged. Older receipts leave the list alone unless you tick it.
+- **Already logged?** Same store, same day and nearly the same total ($1 or 2%): skip, replace or log anyway.
+
 ## Feedback from users
 
 **Tell Grocial** on the Settings tab opens a form for ideas, problems and comments, with up to 3 screenshots and an optional name. Notes go to a Google Apps Script that saves them privately in its owner's Google Drive; nobody signs in to send one ([setup](tools/feedback/README.md)). The script's address is `FEEDBACK_URL` near the top of `js/app.js`; leave it empty to turn feedback off.
@@ -87,12 +99,13 @@ You need Node and Playwright with Chromium.
 node tests/optimizer.test.js            # store-choice rules (planStores), under a second
 node tests/regression.test.js           # full regression suite in a browser, about 2 minutes
 node tests/regression.test.js "[bags]"  # one area
+node tests/receipt.test.js              # the receipt scan: parser, reader and dialog, under a minute
 node tests/feedback-script.test.js      # the feedback script, under a second
 ```
 
 Areas: `[math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui] [bar] [stores] [feedback]`. Each case checks exact numbers or state. Add one case for each bug you fix.
 
-**After editing `css/app.css`, `js/app.js` or `js/optimizer.js`, run `node tools/stamp.js`.** It adds a hash to their links in `index.html` (`js/app.js?v=…`) so phones never mix a new page with an old cached script. The regression suite fails while a stamp is out of date.
+**After editing `css/app.css` or a file in `js/`, run `node tools/stamp.js`.** It adds a hash to their links in `index.html` (`js/app.js?v=…`) so phones never mix a new page with an old cached script. The regression suite fails while a stamp is out of date.
 
 ## Project layout
 
@@ -101,6 +114,9 @@ index.html                 page markup
 css/app.css                styles
 js/app.js                  app logic (sections listed at the top of the file)
 js/optimizer.js            planStores: picks the stores; shared by the app and the tests
+js/receipt.js              receipt text to items and total, duplicate check, price rules; pure, shared with the tests
+js/receipt-reader.js       photo to text on the device
+vendor/tesseract/          the text reader's files, loaded on the first scan
 data/starter-prices.json   starter prices for first-time users
 data/tour-practice.json    the first-time tour's practice list: fixed prices and trip settings, never saved
 tools/price-editor.html    editor for the starter prices file

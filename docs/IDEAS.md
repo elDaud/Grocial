@@ -3,7 +3,6 @@
 Ideas collected while building the app, for future work. Move an idea to "In progress" or "Done" when it's picked up.
 
 ## Next up
-- **Scan a receipt:** take a photo after shopping, and Claude reads the prices into the price list (works inside Claude).
 - **Price history:** keep every price update and flag deals such as "lowest in 3 months, stock up".
 - **Sale prices with end dates:** a sale price reverts to the regular price after its end date.
 - **Trip cost per store:** a separate cost for each store (Zubaidah may be farther than Walmart) instead of one cost for every extra store.

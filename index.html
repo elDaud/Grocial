@@ -25,7 +25,7 @@
         if (d.theme === "light" || d.theme === "dark") r.dataset.theme = d.theme;
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="css/app.css?v=c8502e7aac" />
+    <link rel="stylesheet" href="css/app.css?v=abe820d993" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -363,10 +363,7 @@
       <section id="v-shop" class="band hide">
         <div class="wrap">
           <div class="shophead">
-            <div>
-              <h2>In-store checklist</h2>
-              <p class="mut" id="shopProg"></p>
-            </div>
+            <h2>In-store checklist</h2>
             <button class="ghost nf" id="shopReset">Untick all</button>
           </div>
           <p class="hint hide" id="shopHint" role="button" tabindex="0" aria-expanded="true">
@@ -374,12 +371,18 @@
             <strong>✎ New price</strong> when the shelf price has changed for good (updates your price list)</span>.
             <span class="tsmore" id="shopHintSize">See less</span>
           </p>
+          <!-- stays at the top of the screen while you go down the list; the store names stick right under it -->
+          <div class="shopbar" id="shopBar">
+            <p id="shopProg"></p>
+            <button type="button" class="pri scanb" data-scan="shop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.6-2.5h6.8L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg>Scan receipt</button>
+          </div>
           <div id="shopOut"></div>
           <div class="card hide" id="finish">
             <h2>Done shopping?</h2>
             <p class="mut sm">
               Enter what you actually paid at each store. It's logged to this month's budget.
             </p>
+            <p><button type="button" class="ghost scanb" data-scan="shop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.6-2.5h6.8L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg>Scan receipt instead</button></p>
             <div class="row" id="paidRow"></div>
             <label class="chk"
               ><input type="checkbox" id="finClear" checked /> Remove the items I bought from my list</label
@@ -401,6 +404,7 @@
                 <h2 id="bMonth"></h2>
                 <button class="x" id="bNext" aria-label="Next month">›</button>
               </div>
+              <p class="bscan"><button type="button" class="pri scanb" data-scan="budget"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.6-2.5h6.8L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg>Scan receipt</button></p>
               <div id="bSum"></div>
               <div class="row" style="margin-top: 14px">
                 <div style="flex: 0 1 220px">
@@ -553,6 +557,13 @@
         <button type="button" class="pri" id="fbOk">Back to Grocial</button>
       </div>
     </dialog>
+    <dialog id="scan" aria-labelledby="scT">
+      <button type="button" class="x" id="scClose" aria-label="Close">✕</button>
+      <h2 id="scT" tabindex="-1"></h2>
+      <div id="scBody"></div>
+      <input type="file" id="scCam" accept="image/*" capture="environment" hidden />
+      <input type="file" id="scGal" accept="image/*" hidden />
+    </dialog>
     <dialog id="thanks" aria-labelledby="thanksT">
       <div class="th-burst" aria-hidden="true"><span>🎉</span><span>🥕</span><span>🍎</span><span>🥛</span><span>🌱</span><span>💚</span></div>
       <div class="th-icon" aria-hidden="true">🤝</div>
@@ -563,6 +574,8 @@
       <form method="dialog"><button class="pri" id="thanksOk">You're welcome</button></form>
     </dialog>
     <script src="js/optimizer.js?v=f1bb4d1e62"></script>
-    <script src="js/app.js?v=0128dbcbaf"></script>
+    <script src="js/receipt.js?v=68450e9858"></script>
+    <script src="js/receipt-reader.js?v=2ee14b7055"></script>
+    <script src="js/app.js?v=4c2ddee1a2"></script>
   </body>
 </html>
