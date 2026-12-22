@@ -2684,7 +2684,8 @@ button.danger {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-#install {
+#install,
+#bring {
   border: 1px solid var(--line);
   border-radius: 20px;
   padding: 22px 20px;
@@ -2695,7 +2696,8 @@ button.danger {
   color: var(--ink);
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
 }
-#install::backdrop {
+#install::backdrop,
+#bring::backdrop {
   background: rgba(0, 0, 0, 0.45);
 }
 #install h2 {
@@ -2709,11 +2711,13 @@ button.danger {
   min-height: 44px;
   min-width: 44px;
 }
-#install ol {
+#install ol,
+#bring ol {
   margin: 14px 0;
   padding-left: 24px;
 }
-#install li {
+#install li,
+#bring li {
   padding: 5px 0;
 }
 #install .hint {
@@ -2722,6 +2726,23 @@ button.danger {
 #instGo {
   width: 100%;
   margin-top: 14px;
+}
+#instCopy,
+#bringGo,
+#bringNo {
+  width: 100%;
+}
+#bringHand {
+  margin-top: 14px;
+}
+#bringNo {
+  margin-top: 10px;
+}
+#install .hint p {
+  margin: 0 0 8px;
+}
+#install .hint p:last-child {
+  margin: 8px 0 0;
 }
 #tour {
   border: 0;

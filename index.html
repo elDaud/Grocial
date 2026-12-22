@@ -25,7 +25,7 @@
         if (d.theme === "light" || d.theme === "dark") r.dataset.theme = d.theme;
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="css/app.css?v=8fa6012d2f" />
+    <link rel="stylesheet" href="css/app.css?v=c0aa7e93db" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -473,6 +473,7 @@
             </details>
             <p class="fbhelp hide" id="fbHelp"><button type="button" class="pri" id="fbHelpBtn">💡 Tell Grocial</button> <span class="sm mut">Idea, problem or comment</span></p>
             <p class="fbhelp hide" id="instHelp"><button type="button" class="ghost" id="instHelpBtn">📲 Add to home screen</button> <span class="sm mut">Open Grocial like an app</span></p>
+            <p class="fbhelp hide" id="bringHelp"><button type="button" class="ghost" id="bringHelpBtn">📋 Paste my data</button> <span class="sm mut">Bring it over from Safari</span></p>
           </div>
           <div class="card setapp">
             <h2>App settings</h2>
@@ -536,6 +537,20 @@
       <h2 id="instT">Add Grocial to your home screen</h2>
       <div id="instBody"></div>
     </dialog>
+    <!-- the iPhone home screen app only: its data is separate from the browser's (js/app.js "moving data") -->
+    <dialog id="bring" aria-labelledby="bringT">
+      <h2 id="bringT">Used Grocial in Safari before?</h2>
+      <p>Bring your list, prices, stores, trip settings and budget with you.</p>
+      <ol>
+        <li>In Safari, open Grocial and tap <strong>Install</strong> at the top, or <strong>Add to home screen</strong> in Settings.</li>
+        <li>Tap <strong>Copy my data</strong>, then come back here.</li>
+        <li>Tap the button below. If iPhone shows a small <strong>Paste</strong> bubble, tap that too.</li>
+      </ol>
+      <button type="button" class="pri" id="bringGo">Paste my data</button>
+      <div class="hide" id="bringHand"><label for="bringText">Or press and hold here, then tap Paste</label><textarea id="bringText" rows="3" autocomplete="off" spellcheck="false"></textarea></div>
+      <p class="msg" id="bringMsg" role="status"></p>
+      <button type="button" class="ghost" id="bringNo"></button>
+    </dialog>
     <dialog id="feedback" aria-labelledby="fbTitle">
       <button type="button" class="x" id="fbClose" aria-label="Close">✕</button>
       <form id="fbForm">
@@ -584,6 +599,6 @@
     <script src="js/optimizer.js?v=f1bb4d1e62"></script>
     <script src="js/receipt.js?v=4e72dbf245"></script>
     <script src="js/receipt-reader.js?v=2ee14b7055"></script>
-    <script src="js/app.js?v=0d442b173a"></script>
+    <script src="js/app.js?v=dda5eb6cd4"></script>
   </body>
 </html>

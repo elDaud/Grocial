@@ -2234,7 +2234,8 @@ test('[install] iPhone: Install is left of the ?, shows three steps, and closing
   await page.tap('#instBtn');
   eq(await page.locator('#install li').count(), 3);
   const t = await text(page, '#instBody');
-  ok(/Share[\s\S]*Add to Home Screen[\s\S]*starts empty/.test(t), t);
+  ok(/Share[\s\S]*Add to Home Screen/.test(t), t);
+  ok(/starts empty/.test(t), "says the app starts empty");
   ok(!await page.locator('#instGo').count(), 'no Install button on iPhone');
   await page.tap('#instClose');
   await page.waitForSelector('#instBtn', { state: 'hidden' });
@@ -2256,6 +2257,82 @@ test('[install] Android: steps until the browser offers its prompt, then an Inst
   eq(await page.evaluate(() => window.prompted), 2);
   await page.waitForSelector('#instBtn', { state: 'hidden' });
 }, phone(ANDROID)));
+
+// a home screen app on an iPhone: its own, empty storage
+const HOMEAPP = { ...phone(IPHONE), fresh: true, tour: true };
+const asApp = page => page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+// the clipboard, readable and settable from a test; null = the phone refuses to read it
+const clip = (page, v) => page.addInitScript(v => {
+  window.clip = v;
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { window.clip = t; }, readText: async () => { if (window.clip == null) throw new Error('no'); return window.clip; } } });
+}, v);
+const MOVED = { products: MIX, list: { items: [{ id: 'milk', qty: 2 }] }, settings: { area: '14226', minSave: 3 }, stores: { stores: [...FOUR, { id: 'aldi', name: 'Aldi', color: '#112233' }] } };
+async function copied() {
+  let code, want;
+  await withPage(MOVED, async page => {
+    await clip(page, ''); await page.evaluate(() => localStorage.setItem('grocial-display', '{"fs":"1.15"}')); await page.reload();
+    await page.tap('#instBtn'); await page.tap('#instCopy:enabled');
+    await page.waitForFunction(() => window.clip); ok((await text(page, '#instCopy')).includes('Copied'));
+    code = await page.evaluate(() => window.clip); want = await stored(page);
+  }, phone(IPHONE));
+  return { code, want };
+}
+
+test('[install] iPhone: Copy my data in the browser, Paste my data on the app\'s first start brings everything over', async () => {
+  const { code, want } = await copied();
+  await withPage({}, async page => {
+    await asApp(page); await clip(page, code); await page.reload();
+    await page.waitForSelector('#bring', { state: 'visible' });
+    await page.tap('#bringGo');
+    await page.waitForFunction(() => /Whole milk/.test(document.querySelector('#slist')?.textContent));
+    const got = await stored(page);
+    for (const k of ['products', 'list', 'settings']) eq(got[k], want[k], k);
+    eq(got.stores.stores.map(s => s.name).slice(-1), ['Aldi']);
+    eq(await page.evaluate(() => document.documentElement.style.getPropertyValue('--fs')), '1.15');
+    await page.waitForTimeout(3500); // the start-up check for Claude is over
+    ok(await page.isHidden('#bring') && await page.isHidden('#tour'), 'neither the question nor the tour comes back');
+  }, HOMEAPP);
+});
+
+test('[install] iPhone app: wrong or unreadable clipboard changes nothing, pasting by hand works, and No goes to the tour', async () => {
+  const { code } = await copied();
+  await withPage({}, async page => {
+    await asApp(page); await clip(page, 'eggs and milk'); await page.reload();
+    await page.waitForSelector('#bring', { state: 'visible' });
+    for (const bad of ['eggs and milk', 'grocial-data:z.AAAA', 'grocial-data:j.e30']) {
+      await page.evaluate(() => { document.querySelector('#bringMsg').textContent = ''; });
+      await page.evaluate(b => { window.clip = b; }, bad); await page.tap('#bringGo');
+      await page.waitForFunction(() => /isn't Grocial data/.test(document.querySelector('#bringMsg').textContent));
+    }
+    eq((await stored(page)).products, [], 'nothing saved');
+    await page.evaluate(() => { window.clip = null; }); await page.tap('#bringGo');
+    await page.waitForSelector('#bringText', { state: 'visible' });
+    await page.fill('#bringText', code.slice(0, 40) + '\n' + code.slice(40));
+    await page.waitForFunction(() => /Whole milk/.test(document.querySelector('#slist')?.textContent));
+  }, HOMEAPP);
+  await withPage({}, async page => {
+    await asApp(page); await page.reload();
+    await page.waitForSelector('#bring', { state: 'visible' }); await page.tap('#bringNo');
+    await page.waitForSelector('#tour', { state: 'visible' });
+  }, HOMEAPP);
+});
+
+test('[install] iPhone app that already has data: Settings asks before replacing it; other places have no Paste button', async () => {
+  const { code } = await copied();
+  const mine = { products: [P('x', 'Old bread', 'Cereals', 'each', { walmart: [2, 1, 'each'] })] };
+  await withPage(mine, async page => {
+    await asApp(page); await clip(page, code); await page.reload();
+    await page.tap('#t-settings'); await page.tap('#bringHelpBtn'); await page.tap('#bringGo');
+    ok((await text(page, '#bringMsg')).includes('replaces everything'));
+    eq((await stored(page)).products.map(p => p.name), ['Old bread']);
+    await page.tap('#bringGo');
+    await page.waitForFunction(() => /Whole milk/.test(document.querySelector('#slist')?.textContent));
+  }, phone(IPHONE));
+  for (const ua of [IPHONE, ANDROID]) await withPage(mine, async page => {
+    ok(await page.locator('#bringHelp').evaluate(e => e.classList.contains('hide')));
+    if (ua === ANDROID) { await page.tap('#instBtn'); ok(!await page.locator('#instCopy').count(), 'Android keeps its data, no copy needed'); }
+  }, phone(ua));
+});
 
 test("[install] installing from the browser's own menu hides the button", () => withPage({ products: MIX }, async page => {
   ok(await page.isVisible('#instBtn'));

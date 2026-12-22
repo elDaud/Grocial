@@ -13,6 +13,7 @@
 //   starter prices ....... data/starter-prices.json, loaded on a first visit; Reset to starter prices
 //   price table .......... search, category filter, edit/delete
 //   home screen tip ...... the Install button beside the ? on phones, its panel, and the same panel from Settings
+//   moving data .......... iPhone: Copy my data in the browser, Paste my data in the home screen app
 //   receipt scan ......... photo to trip and prices: js/receipt-reader.js reads, js/receipt.js parses, this reviews and saves
 //   boot ................. load data and connect to Claude when available
 {
@@ -432,11 +433,10 @@
 
   // ---------- storage ----------
   const LS = "gco-v1";
+  const allData = () => ({ products, list, settings, saved, shop, budget, ...(storesSaved ? { stores: storesDoc() } : {}) });
   function lsSave() {
     try {
-      const d = { products, list, settings, saved, shop, budget };
-      if (storesSaved) d.stores = storesDoc();
-      localStorage.setItem(LS, JSON.stringify(d));
+      localStorage.setItem(LS, JSON.stringify(allData()));
     } catch (e) {}
   }
   // keep only well-formed data so a corrupted save can't stop the app from starting
@@ -5431,10 +5431,109 @@
     $("#instBody").innerHTML =
       '<p class="sm mut">Open it with one tap, full screen, like any other app.</p>' +
       (instPrompt ? '<button type="button" class="pri" id="instGo">Install</button>' : "<ol>" + steps.map((s) => "<li>" + s + "</li>").join("") + "</ol>") +
-      (isIphone
-        ? '<p class="sm mut">No Add to Home Screen? Open this page in Safari.</p><p class="hint">On iPhone, the home screen app starts empty. The list, prices and budget you saved in this browser stay here.</p>'
-        : "");
+      (isIphone ? '<p class="sm mut">No Add to Home Screen? Open this page in Safari.</p>' : "");
+    if (isIphone && hasData()) renderCopy();
   }
+
+  // ---------- moving data ----------
+  // An iPhone keeps a home screen app's data apart from the browser's, so the app starts empty. The install panel
+  // copies everything saved here as text (DATA_TAG + a pack), and the app offers to paste it: on its first start, and
+  // from Settings > Help. It's a one-time copy that replaces what's in the app; the browser keeps its own data.
+  const DATA_TAG = "grocial-data:";
+  const hasData = () => !!(products.length || list.items.length || saved.lists.length || budget.trips.length || budget.monthly || storesSaved || Object.keys(settings).length);
+  function readDisplay() {
+    try {
+      return JSON.parse(localStorage.getItem(DISPLAY) || "null");
+    } catch (e) {
+      return null;
+    }
+  }
+  function renderCopy() {
+    const box = document.createElement("div");
+    box.className = "hint";
+    box.innerHTML =
+      '<p><strong>Do this first.</strong> The home screen app starts empty. Copy your data here, then paste it when the app asks.</p><button type="button" class="pri" id="instCopy" disabled>Copy my data</button><p id="instCopied" role="status"></p>';
+    $("#instBody ol").before(box);
+    const btn = box.querySelector("button"),
+      say = box.querySelector("#instCopied");
+    // packed before the tap: Safari only allows copying right at the tap, not after waiting for something
+    encodePack({ data: allData(), display: readDisplay() }).then((code) => {
+      btn.disabled = false;
+      btn.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(DATA_TAG + code);
+          btn.textContent = "✓ Copied";
+          say.textContent = "Now add Grocial with the steps below. Don't copy anything else until you've pasted it in the app.";
+        } catch (e) {
+          say.textContent = "Couldn't copy. Tap the button to try again.";
+        }
+      };
+    });
+  }
+  // saves pasted text as this app's data and restarts on it; returns what went wrong, if anything
+  async function bringData(text) {
+    let d;
+    try {
+      const t = String(text).replace(/\s/g, "");
+      if (t.startsWith(DATA_TAG)) d = await decodePack(t.slice(DATA_TAG.length));
+    } catch (e) {}
+    if (!Array.isArray(d?.data?.products)) return "That isn't Grocial data. In Safari, tap Copy my data again, then come straight back here.";
+    try {
+      localStorage.setItem(LS, JSON.stringify(d.data)); // cleaned by lsLoad when the app restarts
+      if (d.display && typeof d.display === "object") localStorage.setItem(DISPLAY, JSON.stringify(d.display));
+    } catch (e) {
+      return "Your phone is out of space for this app, so nothing was changed.";
+    }
+    tourDone();
+    history.replaceState(null, "", "#plan");
+    location.reload();
+    return "";
+  }
+  // first: the app's first start; closing it goes on to the welcome tour
+  function openBring(first) {
+    let armed = false;
+    const say = (t) => ($("#bringMsg").textContent = t);
+    const take = async (text) => say(await bringData(text));
+    say("");
+    $("#bringText").value = "";
+    $("#bringHand").classList.add("hide");
+    $("#bringGo").textContent = "Paste my data";
+    $("#bringNo").textContent = first ? "No, start fresh" : "Cancel";
+    // true once it's fine to replace what's in the app
+    const sure = () => {
+      if (armed || !hasData()) return true;
+      armed = true;
+      $("#bringGo").textContent = "Replace and paste";
+      say("This replaces everything saved in this app. Tap again to go on.");
+      return false;
+    };
+    $("#bringGo").onclick = async () => {
+      if (!sure()) return;
+      let text;
+      try {
+        text = await navigator.clipboard.readText();
+      } catch (e) {
+        $("#bringHand").classList.remove("hide"); // not allowed, or the Paste bubble was dismissed
+        return say("Grocial couldn't read what you copied. Try again, or paste it in the box.");
+      }
+      take(text);
+    };
+    $("#bringText").oninput = (e) => e.target.value.trim() && take(e.target.value);
+    $("#bringNo").onclick = () => $("#bring").close();
+    $("#bring").onclose = () => first && maybeTour();
+    $("#bring").showModal();
+  }
+  const canBring = isIphone && isInstalled && !!$("#bring").showModal;
+  if (canBring) {
+    $("#bringHelp").classList.remove("hide");
+    $("#bringHelpBtn").onclick = () => openBring(false);
+  }
+  // asked on every start until it's answered: an iPhone may close the app while the shopper is in Safari copying
+  function welcome(firstVisit) {
+    if (canBring && !tourSeen() && !hasData() && !fromLink) openBring(true);
+    else if (firstVisit) maybeTour();
+  }
+
   if (isPhone && !isInstalled && window.top === window && $("#install").showModal) {
     showInstBtn();
     $("#instHelp").classList.remove("hide");
@@ -6373,7 +6472,7 @@
       $("#status").textContent = "Saved on this device";
       $("#startOver").classList.remove("hide");
       $("#localNote").classList.remove("hide");
-      if (firstVisit) maybeTour();
+      welcome(firstVisit);
       return;
     }
     sample = await c.use("sample").catch(() => null);

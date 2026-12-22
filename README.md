@@ -45,7 +45,7 @@ Prices are entered by hand. The app does not scrape Walmart or Wegmans: their si
 - **In store, two separate edits:** tap a price ("paid today?") for what you paid at the counter, which applies to that trip only and never changes the price list; **✎ New price** is for a shelf price that changed for good, and updates the price list.
 - **Your ZIP code** (Price list tab) keeps shared prices local: with a ZIP set, shared prices from another region (different first 3 digits) are left out.
 
-**Home screen tip.** In a phone browser, a small **Install** button left of the ? opens a panel with the browser's install prompt (Android) or the steps to add Grocial by hand (iPhone). It goes away once the app is installed or the panel is closed; **Settings > Help > Add to home screen** opens the panel again. On iPhone the home screen app keeps its own data, so it starts empty.
+**Home screen tip.** In a phone browser, a small **Install** button left of the ? opens a panel with the browser's install prompt (Android) or the steps to add Grocial by hand (iPhone). It goes away once the app is installed or the panel is closed; **Settings > Help > Add to home screen** opens the panel again. On iPhone the home screen app keeps its own data, so it starts empty: **Copy my data** in the panel and **Paste my data** in the app (offered on its first start, and in Settings > Help) move everything over once. The two copies are separate after that.
 
 ### Starter prices
 
