@@ -823,6 +823,50 @@ test('[settings] the summary at the top of Trip settings says what the rules do,
     eq(await sum(), "Lowest prices, even if it takes more stores.You'll shop at as many stores as it takes, plus Zubaidah for meat.", 'every rule off');
   }));
 
+test('[settings] Trip settings: Close and Done close it (wide and phone), number boxes take 2 decimals, a tap anywhere on the summary switches', () => withPage(
+  { settings: {}, products: RULES, list: { items: [{ id: 'c', qty: 2 }, { id: 'r', qty: 20 }] } }, async page => {
+    await page.click('#tripSettings summary');
+    eq(await page.isVisible('#tripClose'), true, 'Close shows while open');
+    await page.click('#tripClose');
+    eq([await page.$eval('#tripSettings', d => d.open), await page.isVisible('#tripClose')], [false, false], '✕ Close closes it');
+    await page.click('#tripSettings summary'); await page.click('#tripMore summary');
+    eq(await page.$$eval('.tsfoot button', bs => bs.map(b => b.textContent)), ['Default trip settings', 'Done']);
+    const r = await page.evaluate(() => [document.querySelector('#s-reset').getBoundingClientRect(), document.querySelector('#tripDone').getBoundingClientRect(), document.querySelector('.tsfoot').getBoundingClientRect()]);
+    ok(Math.abs(r[0].top - r[1].top) < 2 && Math.abs(r[1].right - r[2].right) < 2, 'Done sits on the same line, right-aligned');
+    // number boxes: up to 2 decimals, kept in range, whole stores for the store limit
+    await page.fill('#n-minSave', '4.37');
+    eq([(await stored(page)).settings.minSave, await text(page, '#s-minSaveV'), await page.inputValue('#s-minSave')], [4.37, '$4.37', '4.5'], 'a typed value is used exactly; the slider moves near it');
+    ok((await text(page, '#tripSumText')).includes('$4.37'), 'the summary follows a typed value');
+    await page.fill('#n-minBasket', '99'); await page.press('#n-minBasket', 'Tab');
+    eq([(await stored(page)).settings.minBasket, await page.inputValue('#n-minBasket')], [60, '60'], 'kept within the slider range');
+    await page.fill('#n-trip', '2.555'); await page.press('#n-trip', 'Tab');
+    eq([(await stored(page)).settings.trip, await page.inputValue('#n-trip')], [2.56, '2.56'], 'rounded to cents');
+    await page.fill('#n-maxStores', '2.6'); await page.press('#n-maxStores', 'Tab');
+    eq((await stored(page)).settings.maxStores, 3, 'whole stores');
+    await page.fill('#s-minBasket', '30');
+    eq(await page.inputValue('#n-minBasket'), '30', 'moving a slider updates its box');
+    await page.uncheck('#u-trip');
+    eq(await page.isDisabled('#n-trip'), true, 'a rule that is off greys out its box');
+    // the summary switches with a tap anywhere on it, not only on See less
+    await page.click('#tripSumText .tshead');
+    eq(await text(page, '#tripSumSize'), 'See more', 'a tap on the text shows less');
+    await page.click('#tripSum', { position: { x: 5, y: 5 } });
+    eq(await text(page, '#tripSumSize'), 'See less', 'a tap on the box shows more');
+    await page.focus('#tripSum'); await page.keyboard.press('Enter');
+    eq(await text(page, '#tripSumSize'), 'See more', 'Enter works too');
+    eq(await text(page, '.halalnote'), 'Your halal stores: Zubaidah. Mark another store as halal in Stores.');
+    await page.click('#tripDone');
+    eq(await page.$eval('#tripSettings', d => d.open), false, 'Done closes it');
+    // phones: Close and Done close the drop-down under the plan bar
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const b of ['#tripClose', '#tripDone']) {
+      await page.click('#pbTrip');
+      if (!(await page.$eval('#tripMore', d => d.open))) await page.click('#tripMore summary');
+      await page.click(b);
+      eq([await page.locator('#tripDrop').isHidden(), await page.getAttribute('#pbTrip', 'aria-expanded')], [true, 'false'], b + ' closes the phone drop-down');
+    }
+  }));
+
 test('[settings] Zubaidah meat stop: free when on; a counted store with a trip cost when off', () => withPage(
   { settings: { minBasket: 0, minSave: 0, trip: 5, maxStores: 1 }, products: RULES, list: { items: [{ id: 'm', qty: 10 }, { id: 'k', qty: 2 }] } }, async page => {
     let r = await receipts(page);

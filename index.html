@@ -25,7 +25,7 @@
         if (d.theme === "light" || d.theme === "dark") r.dataset.theme = d.theme;
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="css/app.css?v=572df0e8eb" />
+    <link rel="stylesheet" href="css/app.css?v=956e6b5211" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -134,11 +134,15 @@
               <h2>Cheapest plan</h2>
               <details class="setcard" id="tripSettings">
                 <summary>Trip settings</summary>
-                <div class="tsum" id="tripSum" role="group" aria-label="Current trip settings">
+                <button type="button" class="tsclose" id="tripClose">✕ Close</button>
+                <div class="tsum" id="tripSum" role="button" tabindex="0" aria-label="Trip settings summary: tap to show more or less">
                   <div id="tripSumText" aria-live="polite"></div>
                 </div>
                 <label class="chk rule"><input type="checkbox" id="u-minSave" checked /> <span>An extra store is worth it if it saves at least <span id="s-minSaveV">$5.00</span></span></label>
-                <input id="s-minSave" type="range" min="0" max="20" step="0.5" value="5" aria-label="Least an extra store must save" />
+                <div class="sliderow">
+                  <input id="s-minSave" type="range" min="0" max="20" step="0.5" value="5" aria-label="Least an extra store must save" />
+                  <span class="numbox"><span class="cur">$</span><input id="n-minSave" type="number" min="0" max="20" step="0.01" inputmode="decimal" value="5" aria-label="Least an extra store must save, typed" /></span>
+                </div>
                 <details class="more" id="tripMore">
                   <summary>More options</summary>
                   <p class="sm mut">The plan starts from the store with most of your list and adds another only when it passes every ticked rule. <button type="button" class="info" data-info="i-trip" aria-expanded="false" aria-controls="i-trip" aria-label="About Trip settings">i</button></p>
@@ -148,17 +152,27 @@
                     your list it's a free stop: no trip cost, no minimums, not counted in the store limit.
                   </p>
                   <label class="chk rule"><input type="checkbox" id="u-minBasket" checked /> <span>Buy at least <span id="s-minBasketV">$25</span> at an extra store</span></label>
-                  <input id="s-minBasket" type="range" min="0" max="60" step="5" value="25" aria-label="Minimum basket per extra store" />
+                  <div class="sliderow">
+                    <input id="s-minBasket" type="range" min="0" max="60" step="5" value="25" aria-label="Minimum basket per extra store" />
+                    <span class="numbox"><span class="cur">$</span><input id="n-minBasket" type="number" min="0" max="60" step="0.01" inputmode="decimal" value="25" aria-label="Minimum basket per extra store, typed" /></span>
+                  </div>
                   <label class="chk rule"><input type="checkbox" id="u-trip" checked /> <span>Each extra trip costs me <span id="s-tripV">$5</span> (gas and time)</span></label>
-                  <input id="s-trip" type="range" min="0" max="15" step="1" value="5" aria-label="Cost of each extra trip" />
+                  <div class="sliderow">
+                    <input id="s-trip" type="range" min="0" max="15" step="1" value="5" aria-label="Cost of each extra trip" />
+                    <span class="numbox"><span class="cur">$</span><input id="n-trip" type="number" min="0" max="15" step="0.01" inputmode="decimal" value="5" aria-label="Cost of each extra trip, typed" /></span>
+                  </div>
                   <label class="chk rule"><input type="checkbox" id="u-maxStores" checked /> <span>At most <span id="s-maxStoresV">3</span> stores, not counting the meat stop</span></label>
-                  <input id="s-maxStores" type="range" min="1" max="3" step="1" value="3" aria-label="Most stores in one trip" />
+                  <div class="sliderow">
+                    <input id="s-maxStores" type="range" min="1" max="3" step="1" value="3" aria-label="Most stores in one trip" />
+                    <span class="numbox"><input id="n-maxStores" type="number" min="1" max="3" step="1" inputmode="numeric" value="3" aria-label="Most stores in one trip, typed" /></span>
+                  </div>
                   <label class="chk"
-                    ><input type="checkbox" id="s-zubaidahFixed" checked /> <span><span class="hN">Zubaidah</span> is a free stop when my
-                    list has meat</span></label
+                    ><input type="checkbox" id="s-zubaidahFixed" checked /> <span>My halal meat store is a free stop when my list has meat</span></label
                   >
-                  <div class="row" style="margin-top: 10px">
+                  <p class="sm mut halalnote">Your halal stores: <span class="hN">Zubaidah</span>. Mark another store as halal in <a href="#stores">Stores</a>.</p>
+                  <div class="tsfoot">
                     <button class="ghost nf" id="s-reset">Default trip settings</button>
+                    <button class="nf" id="tripDone">Done</button>
                   </div>
                 </details>
               </details>
@@ -539,6 +553,6 @@
       <form method="dialog"><button class="pri" id="thanksOk">You're welcome</button></form>
     </dialog>
     <script src="js/optimizer.js?v=5469c3fc31"></script>
-    <script src="js/app.js?v=b1587ba2ce"></script>
+    <script src="js/app.js?v=5a2ced1089"></script>
   </body>
 </html>

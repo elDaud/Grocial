@@ -935,6 +935,16 @@
     $("#tripSettings").scrollIntoView({ block: "start" });
   }
   $("#pbTrip").onclick = () => tripDrop($("#tripDrop").hidden);
+  // ✕ Close at the top and Done next to "Default trip settings" both close Trip settings, on phones and wider screens
+  function closeTrips() {
+    const wasDrop = !$("#tripDrop").hidden;
+    if (wasDrop) tripDrop(false);
+    $("#tripSettings").open = false;
+    (wasDrop ? $("#pbTrip") : $("#tripSettings > summary")).focus({ preventScroll: true });
+    if (!wasDrop) $("#tripSettings").scrollIntoView({ block: "nearest" });
+  }
+  $("#tripClose").onclick = closeTrips;
+  $("#tripDone").onclick = closeTrips;
   // turning a tablet or widening the window past phone size hides the bar: put the settings back under the plan
   window.addEventListener("resize", () => {
     if (!$("#tripDrop").hidden && !barShown()) tripDrop(false);
@@ -1970,11 +1980,14 @@
   function renderSettings() {
     // the store limit goes up to one less than the stores compared (at least 3, at most 6)
     $("#s-maxStores").max = Math.min(6, Math.max(3, STORES.length - 1));
+    $("#n-maxStores").max = $("#s-maxStores").max;
     for (const k of SLIDERS) {
       const v = ruleValue(k),
         on = ruleOn(k);
       $("#s-" + k).value = v;
       $("#s-" + k).disabled = !on;
+      if (document.activeElement !== $("#n-" + k)) $("#n-" + k).value = String(v);
+      $("#n-" + k).disabled = !on;
       $("#s-" + k + "V").textContent = on ? showRule(k, v) : "off";
       $("#u-" + k).checked = on;
     }
@@ -2021,24 +2034,50 @@
       h = '<p class="tshead">' + head + "</p><p>" + t + " " + sizeBtn() + "</p>";
     }
     $("#tripSumText").innerHTML = h;
+    $("#tripSum").setAttribute("aria-expanded", String(!sumShort));
   }
-  // "See less" / "See more" sits at the end of the summary text, on the same line
-  const sizeBtn = () =>
-    '<button type="button" class="tsmore" id="tripSumSize" aria-expanded="' + !sumShort + '">' + (sumShort ? "See more" : "See less") + "</button>";
-  $("#tripSumText").addEventListener("click", (e) => {
-    if (e.target.id !== "tripSumSize") return;
+  // "See less" / "See more" sits at the end of the summary text, on the same line; a tap anywhere on the summary switches
+  const sizeBtn = () => '<span class="tsmore" id="tripSumSize">' + (sumShort ? "See more" : "See less") + "</span>";
+  function toggleSum() {
     sumShort = !sumShort;
     try {
       localStorage.setItem(SUM_KEY, sumShort ? "short" : "full");
     } catch {}
     renderTripSum();
-    $("#tripSumSize").focus();
+  }
+  $("#tripSum").addEventListener("click", (e) => {
+    if (!e.target.closest("a")) toggleSum();
+  });
+  $("#tripSum").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    toggleSum();
   });
 
 
+  // a typed value: up to 2 decimals (whole stores for the store limit), kept within the slider's range
+  for (const k of SLIDERS)
+    $("#n-" + k).addEventListener("input", (e) => {
+      const el = e.target;
+      if (el.value === "" || !isFinite(+el.value)) return;
+      const lo = +$("#s-" + k).min,
+        hi = +$("#s-" + k).max;
+      let v = Math.min(hi, Math.max(lo, +el.value));
+      v = k === "maxStores" ? Math.round(v) : Math.round(v * 100) / 100;
+      settings[k] = v;
+      $("#s-" + k).value = v;
+      $("#s-" + k + "V").textContent = showRule(k, v);
+      renderTripSum();
+      renderPlan();
+      renderShop();
+      saveSettings();
+    });
+  // leaving the box shows the value that is actually used (clamped and rounded)
+  for (const k of SLIDERS) $("#n-" + k).addEventListener("change", (e) => (e.target.value = String(ruleValue(k))));
   for (const k of SLIDERS)
     $("#s-" + k).addEventListener("input", (e) => {
       settings[k] = +e.target.value;
+      $("#n-" + k).value = e.target.value;
       $("#s-" + k + "V").textContent = showRule(k, settings[k]);
       renderTripSum();
       renderPlan();
