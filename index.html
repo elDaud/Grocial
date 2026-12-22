@@ -25,7 +25,7 @@
         if (d.theme === "light" || d.theme === "dark") r.dataset.theme = d.theme;
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="css/app.css?v=e2a87a1bcb" />
+    <link rel="stylesheet" href="css/app.css?v=b4b575696b" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -134,6 +134,9 @@
               <h2>Cheapest plan</h2>
               <details class="setcard" id="tripSettings">
                 <summary>Trip settings</summary>
+                <div class="tsum" id="tripSum" role="group" aria-label="Current trip settings">
+                  <div id="tripSumText" aria-live="polite"></div>
+                </div>
                 <label class="chk rule"><input type="checkbox" id="u-minSave" checked /> <span>An extra store is worth it if it saves at least <span id="s-minSaveV">$5.00</span></span></label>
                 <input id="s-minSave" type="range" min="0" max="20" step="0.5" value="5" aria-label="Least an extra store must save" />
                 <details class="more" id="tripMore">
@@ -536,6 +539,6 @@
       <form method="dialog"><button class="pri" id="thanksOk">You're welcome</button></form>
     </dialog>
     <script src="js/optimizer.js?v=5469c3fc31"></script>
-    <script src="js/app.js?v=986c5b3595"></script>
+    <script src="js/app.js?v=c65d0a650d"></script>
   </body>
 </html>
