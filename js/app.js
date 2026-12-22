@@ -5242,10 +5242,13 @@
   // ---------- help ----------
   // Settings > Help: each how-to points at the real screen, one hint at a time. A step whose element isn't on
   // screen (an empty list has no prices to tap) is skipped; a list of elements means the first one on screen.
+  // The list shows them by need (g is a key of HOWTO_GROUPS), one group open at a time.
+  const HOWTO_GROUPS = { plan: "Plan my shopping", store: "At the store and after", prices: "Prices" };
   const HOWTOS = [
     { t: "Replay the welcome tour", tour: true },
     {
       t: "Add a product and its prices",
+      g: "prices",
       steps: [
         ["prices", "#addBox", "Open this to add a product. Type its name and Grocial guesses its category and unit.", () => ($("#addBox").open = true)],
         ["prices", "#spick", "Pick a store here, then enter its price and size. Do this for each store you know."],
@@ -5254,6 +5257,7 @@
     },
     {
       t: "Look up a price online",
+      g: "prices",
       steps: [
         ["prices", "#fname", "Type a product name here, such as Whole milk. A Look it up line then shows below, with a link for each store that has a website.", () => ($("#addBox").open = true)],
         ["prices", ["#look", "#fname"], "Tap a store's link under Look it up to search its website, then come back and type in the price you found."],
@@ -5262,6 +5266,7 @@
     },
     {
       t: "Buy by the bag",
+      g: "plan",
       steps: [
         ["plan", "#pick", "Type a product here. If your stores sell it in bags, or you saved varieties of it, an Also sold as line shows under the box."],
         ["plan", ["#pickHint .packs", "#punit"], "Tap a size under Also sold as, such as 3 lb bag, to buy it that way. Tap it again to go back. The Unit menu has the same choices."],
@@ -5269,6 +5274,7 @@
     },
     {
       t: "Use trip settings",
+      g: "plan",
       steps: [
         ["plan", "#tripSettings", "Trip settings decide when an extra store is worth the trip.", () => ($("#tripSettings").open = true)],
         ["plan", "#s-minSave", "An extra store only joins your plan if it saves at least this much."],
@@ -5277,6 +5283,7 @@
     },
     {
       t: "Save and reuse a list",
+      g: "plan",
       steps: [
         ["plan", "#slName", "Name your list, such as Weekly staples, and tap Save list."],
         ["plan", ["#savedLists", "#savedEmpty"], "Your saved lists show here. Load replaces your list; + Add adds the items to it."],
@@ -5284,6 +5291,7 @@
     },
     {
       t: "Shop in the store",
+      g: "store",
       steps: [
         ["shop", "#shopOut", "Your plan as a big checklist for each store. Tick items as they go in the cart."],
         ["shop", "#shopOut .tp", "Paid a different price today, such as a sale? Tap the price. It changes this trip only."],
@@ -5293,6 +5301,7 @@
     },
     {
       t: "Track your budget",
+      g: "store",
       steps: [
         ["budget", "#bSum", "What you spent this month, from the trips you logged."],
         ["budget", "#bLimit", "Set a monthly budget here."],
@@ -5301,6 +5310,7 @@
     },
     {
       t: "Share prices with friends",
+      g: "prices",
       steps: [
         ["prices", "#shName", "Type your name first. It goes with the prices you share.", () => ($("#shareBox").open = true)],
         ["prices", "#shSend", "Save together adds your prices to the shared list that everyone's Grocial uses."],
@@ -5309,7 +5319,24 @@
       ],
     },
   ];
-  $("#helpList").innerHTML = HOWTOS.map((h, i) => '<li><button type="button" class="ghost" data-h="' + i + '">' + esc(h.t) + "</button></li>").join("");
+  const howtoBtns = (g) => HOWTOS.map((h, i) => (h.g === g ? '<li><button type="button" class="ghost" data-h="' + i + '">' + esc(h.t) + "</button></li>" : ""));
+  $("#helpList").innerHTML =
+    howtoBtns(undefined).join("") + // the tour: a plain button above the groups
+    Object.entries(HOWTO_GROUPS)
+      .map(([g, name]) => {
+        const li = howtoBtns(g).filter(Boolean);
+        return '<li><details class="hgrp"><summary>' + esc(name) + ' <span class="mut">(' + li.length + ')</span></summary><ul class="helplist">' + li.join("") + "</ul></details></li>";
+      })
+      .join("");
+  const foldGroups = (except) => {
+    for (const d of document.querySelectorAll("#helpList .hgrp")) if (d !== except) d.open = false;
+  };
+  // on the tap itself, before the group opens, so the page moves once
+  $("#helpList").addEventListener("click", (e) => {
+    const s = e.target.closest("summary");
+    if (s) foldGroups(s.parentElement);
+  });
+  $("#howtos").addEventListener("toggle", () => $("#howtos").open || foldGroups()); // all folded when you come back
   $("#howtoN").textContent = "(" + HOWTOS.length + ")";
   $("#helpLink").addEventListener("click", () => ($("#howtos").open = true)); // already on #help: no route()
   $("#helpList").onclick = (e) => {
