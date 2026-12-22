@@ -2649,6 +2649,101 @@ button.danger {
   text-decoration: none;
   background: var(--bg);
 }
+/* the Install button left of the ?, on phones; capped so it fits beside the name at large text sizes */
+.instbtn {
+  position: absolute;
+  top: calc(18px * var(--bs) - 18px); /* level with the middle of the ? */
+  right: calc(36px * var(--bs) + 8px);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-color: var(--line);
+  border-radius: 999px;
+  font-size: calc(14px * min(var(--fs), 1.1));
+}
+.instbtn.hide {
+  display: none;
+}
+/* narrow phones and large text: the name shrinks beside the buttons and the tagline starts below them */
+@media (max-width: 600px) {
+  .hasinst .brand h1 {
+    font-size: min(calc(30px * var(--fs)), calc((100vw - 184px - 36px * var(--bs)) / 4.4));
+    display: flex;
+    align-items: center;
+    min-height: calc(36px * var(--bs));
+  }
+}
+.instbtn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#install,
+#bring {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 22px 20px;
+  width: min(420px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+}
+#install::backdrop,
+#bring::backdrop {
+  background: rgba(0, 0, 0, 0.45);
+}
+#install h2 {
+  margin: 0 0 4px;
+  padding-right: 54px;
+}
+#instClose {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  min-height: 44px;
+  min-width: 44px;
+}
+#install ol,
+#bring ol {
+  margin: 14px 0;
+  padding-left: 24px;
+}
+#install li,
+#bring li {
+  padding: 5px 0;
+}
+#install .hint {
+  margin: 12px 0 0;
+}
+#instGo {
+  width: 100%;
+  margin-top: 14px;
+}
+#instCopy,
+#bringGo,
+#bringNo {
+  width: 100%;
+}
+#bringHand {
+  margin-top: 14px;
+}
+#bringNo {
+  margin-top: 10px;
+}
+#install .hint p {
+  margin: 0 0 8px;
+}
+#install .hint p:last-child {
+  margin: 8px 0 0;
+}
 #tour {
   border: 0;
   padding: 0;

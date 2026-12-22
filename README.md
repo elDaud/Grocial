@@ -45,6 +45,8 @@ Prices are entered by hand. The app does not scrape Walmart or Wegmans: their si
 - **In store, two separate edits:** tap a price ("paid today?") for what you paid at the counter, which applies to that trip only and never changes the price list; **✎ New price** is for a shelf price that changed for good, and updates the price list.
 - **Your ZIP code** (Price list tab) keeps shared prices local: with a ZIP set, shared prices from another region (different first 3 digits) are left out.
 
+**Home screen tip.** In a phone browser, a small **Install** button left of the ? opens a panel with the browser's install prompt (Android) or the steps to add Grocial by hand (iPhone). It goes away once the app is installed or the panel is closed; **Settings > Help > Add to home screen** opens the panel again. On iPhone the home screen app keeps its own data, so it starts empty: **Copy my data** in the panel and **Paste my data** in the app (offered on its first start, and in Settings > Help) move everything over once. The two copies are separate after that.
+
 ### Starter prices
 
 **First-time tour.** A browser with no saved data gets a short tour: two cards, then a practice list from `data/tour-practice.json` where the savings slider switches the best plan between one and two stores. The practice list isn't saved; only a store or ZIP added on the stores card is. It shows once per device (Skip or Done), a friend's share link skips it, and **Settings > Help** replays it. If you change a practice price, update the `[tour]` test that checks the switch point.
@@ -103,7 +105,7 @@ node tests/receipt.test.js              # the receipt scan: parser, reader and d
 node tests/feedback-script.test.js      # the feedback script, under a second
 ```
 
-Areas: `[math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui] [bar] [stores] [feedback]`. Each case checks exact numbers or state. Add one case for each bug you fix.
+Areas: `[math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui] [bar] [stores] [feedback] [install]`. Each case checks exact numbers or state. Add one case for each bug you fix.
 
 **After editing `css/app.css` or a file in `js/`, run `node tools/stamp.js`.** It adds a hash to their links in `index.html` (`js/app.js?v=…`) so phones never mix a new page with an old cached script. The regression suite fails while a stamp is out of date.
 
