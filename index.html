@@ -25,7 +25,7 @@
         if (d.theme === "light" || d.theme === "dark") r.dataset.theme = d.theme;
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="css/app.css?v=a01f59522d" />
+    <link rel="stylesheet" href="css/app.css?v=911e28cb24" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -340,6 +340,10 @@
               <tbody></tbody>
             </table>
           </div>
+          <div class="pmore hide" id="pMore">
+            <button type="button" class="ghost" id="pNext"></button>
+            <p class="sm mut" id="pCount"></p>
+          </div>
           <p class="mut" id="emptyPrices">No products yet. Add your first one above.</p>
           <div id="commBox" class="hide">
             <h3 class="commh">From the community <span class="mut" id="commCount"></span></h3>
@@ -365,9 +369,10 @@
             </div>
             <button class="ghost nf" id="shopReset">Untick all</button>
           </div>
-          <p class="hint hide" id="shopHint">
-            Two ways to change a price: <strong>tap the price</strong> for what you paid at the counter today (a sale or offer, this trip only), or
-            <strong>✎ New price</strong> when the shelf price has changed for good (updates your price list).
+          <p class="hint hide" id="shopHint" role="button" tabindex="0" aria-expanded="true">
+            Two ways to change a price<span id="shopHintMore">: <strong>tap the price</strong> for what you paid at the counter today (a sale or offer, this trip only), or
+            <strong>✎ New price</strong> when the shelf price has changed for good (updates your price list)</span>.
+            <span class="tsmore" id="shopHintSize">See less</span>
           </p>
           <div id="shopOut"></div>
           <div class="card hide" id="finish">
@@ -558,6 +563,6 @@
       <form method="dialog"><button class="pri" id="thanksOk">You're welcome</button></form>
     </dialog>
     <script src="js/optimizer.js?v=f1bb4d1e62"></script>
-    <script src="js/app.js?v=dda7e30150"></script>
+    <script src="js/app.js?v=43a7d11912"></script>
   </body>
 </html>
