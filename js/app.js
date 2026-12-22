@@ -361,7 +361,8 @@
   }
   // the newest price wins at each store: your own, unless a friend shared one from a later day (the middle one
   // when several friends did). With no own price, any fresh friend price is used.
-  const dayOf = (e) => String(e?.ts || e?.at || "").slice(0, 10);
+  // ts is UTC: its day is the one on this device's clock, or a price saved in the evening would count as tomorrow's
+  const dayOf = (e) => (/T/.test(e?.ts || "") && isFinite(Date.parse(e.ts)) ? localDay(new Date(e.ts)) : String(e?.ts || e?.at || "").slice(0, 10));
   function offers(p, sid) {
     if (meatOnly(p) && !halalAt(sid)) return [];
     const own = ownOffers(p, sid);
@@ -1443,9 +1444,6 @@
         '. Add their missing prices on the <a href="#prices">Price list</a> to compare them fully.</p></details>';
     if (res.approx) h += '<p class="sm mut">With this many stores, the plan is a close estimate rather than the exact best.</p>';
     h += tradeoffHtml(res, os);
-    const tc = tripChanged();
-    $("#tripSettings > summary").textContent = tc ? "Trip settings (changed)" : "Trip settings";
-    $("#pbTrip").dataset.changed = tc ? "1" : "";
     h +=
       '<div class="receipts">' +
       STORES.filter((s) => byStore[s.id])
@@ -2088,6 +2086,9 @@
     sumShort = localStorage.getItem(SUM_KEY) === "short";
   } catch {}
   function renderTripSum() {
+    const tc = tripChanged();
+    $("#tripSettings > summary").textContent = tc ? "Trip settings (changed)" : "Trip settings";
+    $("#pbTrip").dataset.changed = tc ? "1" : "";
     const val = (k, t) => {
       const ch = !ruleOn(k) || ruleValue(k) !== OPT_DEF[k];
       return "<strong" + (ch ? ' class="ch"' : "") + ">" + esc(t) + "</strong>";
@@ -2119,7 +2120,8 @@
             ? "up to " + val("maxStores", storeCap() + " store" + (storeCap() === 1 ? "" : "s")) + " (all you compare; your limit is " + v.maxStores + ")"
             : "up to " + val("maxStores", v.maxStores + " store" + (v.maxStores === 1 ? "" : "s"))
           : val("maxStores", "as many stores as it takes")) +
-        (meat ? ", plus " + esc(halalNames()) + " for meat" : "") +
+        // when the limit is more than the stores you have, the number above already counts the halal store
+        (meat && !(on.maxStores && storeCap() < v.maxStores) ? ", plus " + esc(halalNames()) + " for meat" : "") +
         ".";
       const skip = [];
       if (on.minSave) skip.push("it saves you less than " + val("minSave", dollars(v.minSave)));
@@ -2337,7 +2339,7 @@
           size: +$("#sz-" + s.id).value || 1,
           unit: $("#su-" + s.id).value,
           src: $("#pr-" + s.id).dataset.src || "manual",
-          at: new Date().toISOString().slice(0, 10),
+          at: today(),
           ...($("#vl-" + s.id).value.trim()
             ? {
                 label: $("#vl-" + s.id)
@@ -2357,7 +2359,7 @@
           size: +r.querySelector(".msz").value || 1,
           unit: r.querySelector(".msu").value,
           src: "manual",
-          at: new Date().toISOString().slice(0, 10),
+          at: today(),
           ...(r.querySelector(".mlb").value.trim()
             ? { label: r.querySelector(".mlb").value.trim().replace(/\s+/g, " ") }
             : {}),
@@ -2761,7 +2763,7 @@
     }
     $("#save").disabled = true;
     try {
-      const upd = changed || !old.updated ? new Date().toISOString().slice(0, 10) : old.updated;
+      const upd = changed || !old.updated ? today() : old.updated;
       const hist = logPrices(old, f);
       pSaved.add(id);
       await putProduct({
@@ -3037,8 +3039,9 @@
   });
   function renderTable() {
     const q = norm($("#q").value);
+    const found = new Set(q ? matchProducts(q, Infinity) : []);
     pRows = products
-      .filter((p) => (catF === "All" || p.category === catF) && (!q || namesOf(p).some((n) => norm(n).includes(q)) || matchProducts(q).includes(p)))
+      .filter((p) => (catF === "All" || p.category === catF) && (!q || namesOf(p).some((n) => norm(n).includes(q)) || found.has(p)))
       .sort((a, b) => CATS.indexOf(a.category) - CATS.indexOf(b.category) || a.name.localeCompare(b.name));
     const rows = pVisible(),
       left = pRows.length - rows.length;
@@ -3253,7 +3256,9 @@
   }
   // today's local date as YYYY-MM-DD (not UTC)
   function today() {
-    const d = new Date();
+    return localDay(new Date());
+  }
+  function localDay(d) {
     return (
       d.getFullYear() +
       "-" +
@@ -3395,7 +3400,7 @@
     const old = l.p,
       e = regEntry(l),
       f = JSON.parse(JSON.stringify(old)),
-      nu = { ...e, price: r2(price), size, src: "manual", at: new Date().toISOString().slice(0, 10), fresh: true };
+      nu = { ...e, price: r2(price), size, src: "manual", at: today(), fresh: true };
     delete nu.ts;
     delete nu.by;
     f.prices = f.prices || {};
@@ -5301,6 +5306,15 @@
       ],
     },
     {
+      t: "Scan a receipt",
+      g: "store",
+      steps: [
+        ["shop", "#shopBar .scanb", "Back from the store? Tap Scan receipt, then take or pick a photo. It is read on this device and isn't sent anywhere."],
+        ["shop", "#shopBar .scanb", "Check the items and fix the yellow lines. Save logs the trip to your Budget and updates the prices you ticked."],
+        ["budget", "#v-budget .scanb", "The same button is on the Budget tab, for example for an older receipt."],
+      ],
+    },
+    {
       t: "Track your budget",
       g: "store",
       steps: [
@@ -5935,19 +5949,27 @@
   }
 
   // ---- saving ----
-  // a row's price in its product: replaces your price for the same pack, else becomes another pack size
+  // a row's price in its product: replaces your price for the same pack, else becomes another pack size.
+  // Returns false when there was nothing to save
   async function scSavePrice(r) {
-    const k = scPack(r),
-      sid = scStore();
+    let k = scPack(r);
+    const sid = scStore();
     let p = scProduct(r);
     if (!p) {
       p = findProduct(r.name);
-      if (!p) {
+      if (p) {
+        // "Add as a new product", but it exists: the same item was on a line above, or it was in the Price list all along
+        r.pid = p.id;
+        if (factor(p.unit, k.unit) != null) [r.size, r.su] = [k.size, k.unit];
+        k = scPack(r);
+        if (!(+k.size > 0)) return false;
+      } else {
         const g = scGuess(r);
         p = { id: uid("p"), name: capFirst(r.name.trim().toLowerCase()), category: g.c || "Miscellaneous", unit: k.cmp, prices: {}, updated: today() };
         r.pid = p.id;
       }
     }
+    if (k.saved === k.price) return false; // the line above was the same item at the same price
     const old = products.find((x) => x.id === p.id) || null,
       f = JSON.parse(JSON.stringify(p)),
       nu = { price: k.price, size: +k.size, unit: k.unit, src: "manual", at: scan.date, fresh: true, ...(k.cur?.label ? { label: k.cur.label } : {}) };
@@ -6015,8 +6037,7 @@
     let saved = 0;
     for (const r of saves) {
       try {
-        await scSavePrice(r);
-        saved++;
+        if ((await scSavePrice(r)) !== false) saved++;
       } catch (e) {
         err(e);
       }

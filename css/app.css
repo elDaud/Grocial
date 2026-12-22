@@ -368,6 +368,23 @@ td {
     padding: 4px;
   }
 }
+/* a long category next to a short name is cut with "…", not covered by the quantity box */
+#slist .cat {
+  max-width: calc(100% - 6px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+/* the narrowest phones (or a zoomed screen): the name gets its own line, or it breaks in the middle of words */
+@media (max-width: 345px) {
+  #slist li {
+    grid-template-columns: minmax(0, 1fr) 128px 36px;
+  }
+  #slist li > span {
+    grid-column: 1 / -1;
+  }
+}
 .cat {
   display: inline-block;
   font-size: calc(12px * var(--fs));
@@ -1731,19 +1748,29 @@ button.info[aria-expanded="true"] {
     min-height: calc(34px * var(--bs));
     display: flex;
     align-items: center;
-    padding-inline-end: 150px;
+    padding-inline-end: calc(40px + 110px * var(--fs)); /* the button grows with the text size */
   }
-  /* with manual picks, "N manual" and Reset get a line of their own under the note, left of Trip settings */
+  /* with manual picks, "N manual" and Reset get a line of their own under the note; Trip settings stays beside the
+     note, where it always is, so the buttons never compete for one line */
   .pbar.man #pbOpen {
-    padding-bottom: 54px;
+    padding-bottom: calc(20px + 40px * var(--bs));
   }
   .pbar.man .pbn {
-    padding-inline-end: 0;
+    min-height: calc(34px * var(--bs));
+    padding-inline-end: calc(40px + 110px * var(--fs));
+  }
+  .pbar.man #pbTrip {
+    bottom: calc(20px + 40px * var(--bs));
   }
   .pbar.man .pbman {
     right: auto;
     left: 14px;
-    bottom: 8px;
+    bottom: 12px;
+    white-space: nowrap;
+  }
+  .pbar.man #pbReset {
+    padding-inline: calc(10px * var(--bs));
+    white-space: nowrap;
   }
   .tripdrop {
     /* the script sets the exact room left under the bar; this is the fallback. dvh is the visible height on iPhone */
