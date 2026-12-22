@@ -5608,11 +5608,13 @@
     const me = scan;
     if (me.photo) URL.revokeObjectURL(me.photo);
     me.photo = URL.createObjectURL(file);
-    scShow("Reading your receipt…", '<progress id="scBar" max="1" value="0" aria-label="Reading"></progress><p class="sm mut">This takes a few seconds, and longer the first time.</p><p><button type="button" class="ghost" data-sc="stop">Stop</button></p>');
+    scShow("Reading your receipt…", '<progress id="scBar" max="1" value="0" aria-label="Reading"></progress><p class="sm mut">This takes a few seconds, longer the first time or for a creased receipt.</p><p><button type="button" class="ghost" data-sc="stop">Stop</button></p>');
     let got = null;
     try {
-      const { lines } = await window.GrocialReader.read(file, (v) => scan === me && $("#scBar") && ($("#scBar").value = v));
-      got = R.parseReceipt(lines, { stores: STORES, today: today() });
+      const parse = (rs) => R.bestOf(rs, { stores: STORES, today: today() });
+      const adds = (r) => r.items.length > 0 && !r.guessed && r.diff != null && Math.abs(r.diff) < 0.005;
+      const { readings } = await window.GrocialReader.read(file, (v) => scan === me && $("#scBar") && ($("#scBar").value = v), (rs) => adds(parse(rs)));
+      got = parse(readings);
     } catch (e) {
       if (scan !== me || e?.name === "AbortError") return;
     }
@@ -5635,6 +5637,7 @@
       date: got?.date || today(),
       noDate: !!got && !got.date,
       total: got?.total ?? "",
+      guess: got?.guessed ? got.total : null, // the total, when it was worked out and not read
       tax: got?.tax || "",
       rows: (got?.items || []).map((x) => ({ name: x.name, paid: x.paid, off: x.off, qty: x.qty, unit: x.unit, unsure: x.unsure })),
       log: true,
@@ -5738,7 +5741,9 @@
       s.diff == null
         ? '<p class="warn">The total wasn\'t found, so the sum of the items is used: ' + money(s.sum) + ".</p>"
         : Math.abs(s.diff) < 0.005
-          ? '<p class="scok">✓ The items add up to the total.</p>'
+          ? scan.guess === +scan.total
+            ? '<p class="warn">The word "total" couldn\'t be read. ' + money(s.sum) + " is used because the lines above it add up to it. Check it against your receipt.</p>"
+            : '<p class="scok">✓ The items add up to the total.</p>'
           : '<p class="warn">The items add up to ' +
             money(s.sum) +
             ", but the receipt says " +

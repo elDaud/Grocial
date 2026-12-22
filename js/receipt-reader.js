@@ -2,8 +2,11 @@
 // The photo is never uploaded, saved or logged. The reading is done by Tesseract (vendor/tesseract), which is about
 // 7 MB, so nothing here is loaded until the first scan; after that it is kept on the device and also works offline.
 //
-//   const { lines } = await GrocialReader.read(file, (done) => ...);   // done: 0 to 1
-//     lines:   [{ text, conf }] top to bottom, conf 0-100. js/receipt.js makes items and prices out of them.
+//   const { readings } = await GrocialReader.read(file, (done) => ..., enough);   // done: 0 to 1
+//     readings: up to three, each [{ text, conf, y, h }] top to bottom; conf 0-100, y and h shares of the height.
+//       js/receipt.js makes items and prices out of them (bestOf).
+//     enough(readings): true when they will do. A clear receipt is read once; a creased or faded one again, larger
+//       and with other contrast, since each way loses different lines.
 //     A photo that can't be opened or read throws; the app then offers typing it in.
 //   GrocialReader.stop();   // ends a reading in progress, which then throws an error with name "AbortError"
 (function (root) {
@@ -11,7 +14,14 @@
   // a new name drops the old files: change it when vendor/tesseract changes
   const CACHE = "grocial-reader-1";
   const LONG = 3600, // longest side of the picture that is read; bigger is slower, not better
-    WIDE = 1400, // narrower pictures are enlarged to this, since small print reads badly
+    // the ways to read, in this order. wide: narrower pictures are enlarged to this; squares: how many across the
+    // picture the paper's brightness is measured in; dark, light: what turns black and white (shares of the paper's
+    // brightness); mode: 4 = a column of lines of different sizes, 6 = one even block
+    WAYS = [
+      { wide: 1400, squares: 44, dark: 0.35, light: 0.8, mode: "4" },
+      { wide: 2300, squares: 41, dark: 0.2, light: 0.9, mode: "4" },
+      { wide: 2800, squares: 50, dark: 0.45, light: 0.75, mode: "6" },
+    ],
     TABLE = 0.4, // darker than this share of the paper's brightness: not the receipt
     LIMIT = 90000; // give up after this many milliseconds
 
@@ -51,7 +61,7 @@
 
   // The photo made easy to read: grey, the light evened out (shadows and creases fade), the table around the receipt
   // painted white, and turned so the lines of print are level. A tilt of 2 degrees is enough to lose prices.
-  async function prepare(file) {
+  async function prepare(file, way) {
     const url = URL.createObjectURL(file);
     try {
       const img = new Image();
@@ -59,12 +69,12 @@
       await img.decode();
       const w = img.naturalWidth,
         h = img.naturalHeight,
-        k = Math.min(Math.max(1, WIDE / w), LONG / Math.max(w, h), 3);
+        k = Math.min(Math.max(1, way.wide / w), LONG / Math.max(w, h), 4);
       const c = canvas(w * k, h * k),
         g = c.getContext("2d", { willReadFrequently: true });
       g.imageSmoothingQuality = "high";
       g.drawImage(img, 0, 0, c.width, c.height);
-      flatten(g, c.width, c.height);
+      flatten(g, c.width, c.height, way);
       const a = tilt(c);
       if (Math.abs(a) < 0.1) return c;
       const out = canvas(c.width, c.height),
@@ -87,10 +97,10 @@
     g.fillRect(0, 0, c.width, c.height);
     return c;
   }
-  function flatten(g, w, h) {
+  function flatten(g, w, h, way) {
     const im = g.getImageData(0, 0, w, h),
       d = im.data,
-      B = 32, // the paper's brightness is measured in squares this size
+      B = Math.max(16, Math.round(w / way.squares)),
       bw = Math.ceil(w / B),
       bh = Math.ceil(h / B),
       paper = new Float32Array(bw * bh),
@@ -118,9 +128,8 @@
           x0 = Math.floor(fx),
           tx = fx - x0;
         const bg = (at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx) * (1 - ty) + (at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx) * ty;
-        // print is at most about 3/4 as bright as its paper; anything lighter is grain and goes white
         const v = bg < bright * TABLE ? 1 : grey[y * w + x] / bg;
-        d[p] = d[p + 1] = d[p + 2] = Math.max(0, Math.min(1, (v - 0.35) / 0.45)) * 255;
+        d[p] = d[p + 1] = d[p + 2] = Math.max(0, Math.min(1, (v - way.dark) / (way.light - way.dark))) * 255;
         d[p + 3] = 255;
       }
     }
@@ -159,11 +168,12 @@
   }
 
   let run = null; // the reading in progress: { stop }
-  async function read(file, onProgress = () => {}) {
+  async function read(file, onProgress = () => {}, enough = () => true) {
     stop();
     let worker = null,
       timer;
-    const me = {};
+    const me = {},
+      readings = [];
     run = me;
     const ended = new Promise((_, no) => {
       me.stop = () => no(Object.assign(new Error("Stopped"), { name: "AbortError" }));
@@ -171,35 +181,45 @@
     });
     const work = (async () => {
       onProgress(0.02);
-      const pic = await prepare(file);
       const [main, workerPath, corePath] = await Promise.all(["tesseract.min.js", "worker.min.js", "tesseract-core-simd-lstm.wasm.js"].map(local));
       if (!root.Tesseract) await script(main);
-      onProgress(0.2);
-      if (run !== me) return null;
+      let at = 0.2; // how far along: each way takes half of what is left, so the bar never goes back
+      onProgress(at);
+      if (run !== me) return;
       const w = await root.Tesseract.createWorker("eng", 1, {
         workerPath,
         corePath,
         langPath: DIR.replace(/\/$/, ""), // the reader keeps its own copy of this one on the device
         workerBlobURL: false,
-        logger: (m) => m.status === "recognizing text" && run === me && onProgress(0.3 + 0.7 * m.progress),
+        logger: (m) => m.status === "recognizing text" && run === me && onProgress(at + ((1 - at) / 2) * m.progress),
         errorHandler: () => {}, // the promise rejects too
       });
       if (run !== me) return void w.terminate();
       worker = w;
-      onProgress(0.3);
-      // 4: one column of text with lines of different sizes, as receipts are
-      await w.setParameters({ tessedit_pageseg_mode: "4", preserve_interword_spaces: "1", user_defined_dpi: "300" });
-      const { data } = await w.recognize(pic, {}, { text: false, blocks: true });
+      for (const way of WAYS) {
+        const pic = await prepare(file, way);
+        if (run !== me) return;
+        await w.setParameters({ tessedit_pageseg_mode: way.mode, preserve_interword_spaces: "1", user_defined_dpi: "300" });
+        const { data } = await w.recognize(pic, {}, { text: false, blocks: true });
+        readings.push(
+          (data.blocks || [])
+            .flatMap((b) => b.paragraphs.flatMap((p) => p.lines))
+            .map((l) => ({ text: l.text.replace(/\s+$/, ""), conf: Math.round(l.confidence), y: (l.bbox.y0 + l.bbox.y1) / 2 / pic.height, h: (l.bbox.y1 - l.bbox.y0) / pic.height }))
+            .filter((l) => l.text.trim())
+            .sort((a, b) => a.y - b.y),
+        );
+        if (enough(readings)) break;
+        at += (1 - at) / 2;
+      }
       onProgress(1);
-      return (data.blocks || [])
-        .flatMap((b) => b.paragraphs.flatMap((p) => p.lines))
-        .map((l) => ({ text: l.text.replace(/\s+$/, ""), conf: Math.round(l.confidence), y: l.bbox.y0 }))
-        .filter((l) => l.text.trim())
-        .sort((a, b) => a.y - b.y)
-        .map(({ text, conf }) => ({ text, conf }));
     })();
     try {
-      return { lines: (await Promise.race([work, ended])) || [] };
+      await Promise.race([work, ended]);
+      return { readings };
+    } catch (e) {
+      // out of time, or out of memory on a big copy: what was read before that still counts
+      if (e?.name === "AbortError" || !readings.some((r) => r.length)) throw e;
+      return { readings };
     } finally {
       clearTimeout(timer);
       work.catch(() => {});

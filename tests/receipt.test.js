@@ -4,7 +4,7 @@
 // and for the Scan receipt dialog in js/app.js, with the reader's answer given by the test
 //   node tests/receipt.test.js            # everything
 //   node tests/receipt.test.js "[parse]"  # one area: [parse] [match] [dup] [price] [read] [scan]
-const { parseReceipt, check, matchItem, sizeOf, findDuplicate, priceAdvice } = require('../js/receipt');
+const { parseReceipt, bestOf, check, matchItem, sizeOf, findDuplicate, priceAdvice } = require('../js/receipt');
 const { open, P, stored, text, test, run, eq, ok } = require('./harness');
 
 const stores = [{ id: 'walmart', n: 'Walmart' }, { id: 'wegmans', n: 'Wegmans' }, { id: 'zubaidah', n: 'Zubaidah' }, { id: 'alaqsa', n: 'Al-Aqsa' }];
@@ -118,6 +118,37 @@ test('[parse] an unreadable logo: the layout gives Walmart away; nothing readabl
 const PRODUCTS = [['milk', 'Whole milk'], ['choc', 'Chocolate milk'], ['ban', 'Bananas'], ['ceg', 'Eggs'], ['rice', 'Basmati rice'], ['ched', 'Cheddar cheese'], ['cil', 'Cilantro', 'coriander', 'dhania'],
   ['gb', 'Ground beef'], ['gt', 'Ground turkey'], ['gon', 'Green onions'], ['on', 'Onions'], ['flour', 'Whole wheat flour'], ['yog', 'Yogurt']].map(([id, ...names]) => ({ id, names }));
 
+// readings of a creased receipt, one line per row: [y, conf, text]
+const reading = (...ls) => ls.map(([y, conf, t]) => ({ y: y / 100, h: 0.02, conf, text: t }));
+const both = (...rs) => bestOf(rs, { stores, today: '2026-12-22' });
+
+test('[parse] creases: specks after a price are not flags, a lost "Total" is found by the sum', () => {
+  const r = parse("GREEN CHUTNEY $1.99 ©\nMASALA CHIPS $0.99 -\nTOMATO CHIPS   $0.99 °°\nSALTED PEAS W $1 50 *\nBUA OE     5.47\nUSA\n12/18/2026   10:20:30");
+  eq(short(r).map((x) => [x[0], x[3], x[5]]), [['GREEN CHUTNEY', 1.99, ''], ['MASALA CHIPS', 0.99, ''], ['TOMATO CHIPS', 0.99, ''], ['SALTED PEAS W', 1.5, '?']]);
+  eq([r.total, r.diff, r.guessed], [5.47, 0, true]);
+  // more items after such a price: it was an item
+  eq(short(parse('A JAM 1.00\nB JAM 2.00\nC JAM 3.00\nD JAM 9.00')).length, 4);
+  // read as "total" it isn't a guess
+  eq(parse('A JAM 1.00\nB JAM 2.00\nTOTAL 3.00').guessed, false);
+  // a percentage or a weight is not a price, and "1.00-" is still a discount
+  eq(short(parse('MILK 2% 3.48\nTAX 8.75 %\nJAM 4.00\nCOUPON 1.00-\nTOTAL 6.48')).map((x) => [x[0], x[3], x[4]]), [['MILK 2%', 3.48, 0], ['JAM', 4, 1]]);
+});
+
+test('[parse] several readings: what one loses another has; two wrong prices that cancel out are not believed', () => {
+  // the real prices are 4.75, 3.25 and 2 x 3.15 = 6.30; no reading has them all
+  const r = both(
+    reading([10, 90, 'CUPS 50CT 4.75'], [13, 82, 'PLATES 35CT 3.25'], [16, 45, 'BOWLS 25CT'], [19, 69, '2 AT 1 FOR   315. 4.30'], [30, 95, 'TOTAL 14.30']),
+    reading([10, 50, 'CUPS 50CT 4.75'], [13, 74, 'PLATES 35CT 3.25'], [16, 48, 'B0WLS 25CT'], [19, 53, '2AT 1 FOR 3e15u_- 4,30'], [30, 52, 'TOTAL ~ 14.30']),
+    reading([10, 80, 'CUPS 50CT 4.75'], [13, 80, 'PLATES 35CT 5.25'], [16, 53, 'BOWLS 25CT   ¢'], [19, 73, '2 AT 1 FOR    3.15     6.30     :       |'], [30, 96, 'TOTAL 14.30'], [40, 90, '12/19/26 10:20:30']));
+  eq(short(r), [['CUPS 50CT', 1, 'each', 4.75, 0, ''], ['PLATES 35CT', 1, 'each', 3.25, 0, '?'], ['BOWLS 25CT', 2, 'each', 6.3, 0, '?']]);
+  eq([r.total, r.diff, r.date], [14.3, 0, '2026-12-19']);
+  // a line only one reading saw is kept
+  eq(short(both(reading([10, 90, 'MILK 3.00'], [20, 90, 'TOTAL 5.00']), reading([13, 60, 'JAM 2.00'], [20, 90, 'TOTAL 5.00']))).map((x) => x[0]), ['MILK', 'JAM']);
+  // one price differs and only the other one adds up: taken, but yellow
+  eq(short(both(reading([10, 90, 'MILK 3.00'], [13, 90, 'JAM 2.00'], [20, 90, 'TOTAL 7.00']), reading([13, 60, 'JAM 4.00'], [20, 90, 'TOTAL 7.00']))).map((x) => [x[3], x[5]]), [[3, ''], [4, '?']]);
+  eq(both().items, []);
+});
+
 test('[match] short receipt names find the product; something else is left alone', () => {
   const m = (n) => { const r = matchItem(n, PRODUCTS); return r ? r.id + (r.sure ? '' : '?') : null; };
   eq(['GV WHL MLK', 'BANANAS', 'BNNAS', 'EGGS LG 18CT', 'BASMATI RICE 10LB', 'GRN ONIONS', 'ONIONS 3LB', 'CORIANDER', 'GRND TURKEY', 'GV WHL WHT FLR'].map(m),
@@ -170,7 +201,8 @@ test('[read] a tilted, shadowed photo is read on the device and adds up; nothing
       const photo = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.8));
       const seen = [], res = await window.GrocialReader.read(photo, (p) => seen.push(p));
       if (seen.at(-1) !== 1 || seen.some((p, i) => p < seen[i - 1])) throw new Error('progress: ' + seen);
-      return res.lines;
+      if (res.readings.length !== 1) throw new Error('a clear photo is read once');
+      return res.readings[0];
     }, WALMART.replace("@'1", '@ 1').replace(/1b/g, 'lb').replace('4.12 0', '4.12 O'));
     const r = parse(lines);
     eq([r.store, r.total, r.sum, r.diff], ['walmart', 29.75, 29.75, 0]);
@@ -197,7 +229,7 @@ const day = (n) => { const d = new Date(Date.now() + n * 864e5); return d.getFul
 const us = (iso) => iso.slice(5, 7) + '/' + iso.slice(8) + '/' + iso.slice(2, 4);
 const walmart = (body, total, date = day(0)) => ('Walmart\n' + body + '\nTOTAL ' + total + '\n' + us(date) + ' 14:32:11').split('\n').map((t) => ({ text: t, conf: 95 }));
 async function scan(page, tab, lines) {
-  await page.evaluate((l) => { window.GrocialReader.read = async () => { if (!l) throw new Error('unreadable'); return { lines: l }; }; }, lines);
+  await page.evaluate((l) => { window.GrocialReader.read = async () => { if (!l) throw new Error('unreadable'); return { readings: [l] }; }; }, lines);
   await page.click('#t-' + tab);
   await page.locator('#v-' + tab + ' [data-scan]').first().click();
   await page.setInputFiles('#scGal', { name: 'r.png', mimeType: 'image/png', buffer: PNG });
@@ -300,6 +332,12 @@ test('[scan] fixing lines: yellow goes, a gap warns, the logged trip still equal
   const d = await stored(page), h = d.products.find((p) => p.name === 'Honey');
   eq([h.category, h.unit, h.prices.walmart.price, h.prices.walmart.size, h.prices.walmart.unit], ['Condiments', 'lb', 6, 2, 'lb']);
   eq([d.budget.trips[0].amount, d.budget.trips[0].items.map((x) => [x.n, x.a])], [10, [['Whole milk', 3.48], ['Honey', 6], ['Not read from the receipt', 0.52]]]);
+}));
+
+test('[scan] a total worked out from the items, not read, says so', () => withScan(WEEK(), async (page) => {
+  await scan(page, 'shop', ['A JAM 1.99', 'B JAM 0.99', 'C JAM 0.99', 'BUA OE 3.97'].map((t) => ({ text: t, conf: 95 })));
+  eq([await page.locator('#scRows .scrow').count(), await page.inputValue('#scTotal')], [3, '3.97']);
+  ok((await text(page, '#scSums')).includes("couldn't be read"), 'the guess is pointed out');
 }));
 
 test('[scan] unreadable photo: shown with Type it in; closing saves nothing and forgets the photo', () => withScan(WEEK(), async (page) => {

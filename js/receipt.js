@@ -4,14 +4,16 @@
 // parseReceipt(lines, { stores, today })
 //   lines:  strings, or { text, conf } from js/receipt-reader.js (conf 0-100: how sure the reader was)
 //   stores: [{ id, n }], the user's stores; today: "YYYY-MM-DD", so a date in the future is not believed
-//   returns { store, date, items, tax, subtotal, total, sum, diff }
+//   returns { store, date, items, tax, subtotal, total, guessed, sum, diff }
 //     store, date, subtotal, total: null when not found
+//     guessed: true when no line said "total" and the last price is taken for it, because the items add up to it
 //     items: [{ name, raw, qty, unit, price, off, paid, unsure }]
 //       price: the line's price before its discount, off: the discount (0 or more), paid: price - off
 //       qty and unit ("each" or "lb"): from a "2 @ 1.49" or "2.66 lb @ .54" line, else 1 and "each"
 //       unsure: shown in yellow on the review screen
 //     sum: items + tax; diff: total - sum (null without a total). 0 means everything adds up.
 //
+// bestOf(readings, options)    the same, from several readings of one photo
 // matchItem(name, products)    which of [{ id, names }] a receipt name such as "GV WHL MLK" means
 // plain(name), sizeOf(name)    the name in full words; the pack size in it, if any
 // findDuplicate(trip, trips)   the logged trip that this receipt probably already is
@@ -24,15 +26,19 @@
   // letters the reader mixes up with digits, only fixed inside something that is otherwise a price
   const DIG = "[\\dOoIlSB]";
   const fixDigits = (s) => s.replace(/[Oo]/g, "0").replace(/[Il]/g, "1").replace(/S/g, "5").replace(/B/g, "8");
-  // a price at the end of a line: "3.48", "$3.48", "-1.00", "1.00-", "3.48 N", "3 .48 F", "3,48". Up to two short tax flags.
-  const PRICE = new RegExp("(^|[\\s$-])(-\\s?)?\\$?\\s?(-)?(" + DIG + "{1,3})\\s?([.,])\\s?(" + DIG + "{2})\\s?(-)?((?:\\s?[A-Z*]{1,2}\\d?|\\s0){0,2})\\s*$");
+  // a price at the end of a line: "3.48", "$3.48", "-1.00", "1.00-", "3.48 N", "3 .48 F", "3,48". After it may come tax
+  // flags and what the reader makes of them, of creases and of specks: "$0.99 *", "1.99 \u00a9", "0.99 Ff." - never a unit or a %
+  const PRICE = new RegExp("(^|[\\s$-])(-\\s?)?\\$?\\s?(-)?(" + DIG + "{1,3})\\s?([.,])\\s?(" + DIG + "{2})(?![\\d%])(-(?=\\s|$))?((?:\\s?(?!LB|lb|1b|Ib|OZ|oz|KG|kg|EA|ea|CT|PK|%|\\/|-?\\$?\\d[.,\\d])(?:[A-Za-z*]{1,2}\\d?|\\d(?!\\d)|[^\\w\\s%]{1,3}[A-Za-z]?)){0,3})\\s*$");
   function endPrice(text) {
-    const m = PRICE.exec(text);
+    const m = PRICE.exec(text) || PRICE.exec(text.replace(/\$(\d{1,3}) (\d{2})(?!\d)/, "$$$1,$2")); // "$1 99": the point is lost, so it's read as unsure
     if (!m) return null;
     const digits = m[4] + m[6];
     if (!/\d/.test(digits)) return null; // "SO.SO" is a word
+    // "0.99 -" is a price and a speck; only "1.00-" is a discount
     // a minus right after a name's hyphen ("7-UP") never gets here: it needs a space or $ in front of the price
-    const neg = !!(m[2] || m[3] || m[7] || m[1] === "-");
+    // with a gap ("_- 6.48") it's a speck too, unless the line is about a discount
+    const gap = /-\s/.test(m[2] || "") || (m[1] === "-" && /^-\s/.test(m[0]));
+    const neg = (!gap || OFF.test(key(text))) && !!(m[2] || m[3] || m[7] || m[1] === "-");
     const n = +(fixDigits(m[4]) + "." + fixDigits(m[6]));
     return { n: neg ? -n : n, before: text.slice(0, m.index).trim(), fixed: /\D/.test(digits) || m[5] === "," };
   }
@@ -60,7 +66,9 @@
   const key = (s) => s.toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
   const SUBTOTAL = /\bSUB ?T[O0]TA[L1]\b/;
   const TAX = /^(?:[A-Z]{2} )?(?:SALES )?(?:STATE |LOCAL |COUNTY |FOOD )?TAX(?:ES)?\b(?! FREE)|\bSALES TAX\b/;
-  const TOTAL = /^(?:GRAND |ORDER |PURCHASE |YOUR )?T[O0]TA[L1](?: (?:DUE|PURCHASE|SALE|AMOUNT|USD))?(?: \d|$)|^(?:BALANCE(?: DUE)?|AMOUNT DUE)(?: \d|$)/;
+  const TOTAL = /^(?:GRAND |ORDER |PURCHASE |YOUR )?T[O0]TA[L1](?: (?:DUE|PURCHASE|SALE|AMOUNT|USD))?(?: \d|$)|^(?:BALANCE(?: DUE)?|BAL[A-Z]{2,5} DUE|AMOUNT DUE)(?: \d|$)/;
+  // what the card paid is the total too, for when the total itself can't be read. Cash isn't: it comes with change
+  const PAID = /\b(VISA|MASTERCARD|MASTER CARD|AMEX|DISCOVER|DEBIT|CREDIT|USD)\b/;
   // money lines that aren't things you bought
   const SKIP =
     /\b(CHANGE( DUE)?|TEND(ER(ED)?)?|CASH|DEBIT|CREDIT|VISA|MASTERCARD|MASTER CARD|AMEX|DISCOVER|EBT|SNAP|GIFT CARD|PAYMENT|APPROVED|APPROVAL|AUTH|ACCOUNT|ACCT|CARD|REF|TERMINAL|AMOUNT PAID|PAY FROM|BALANCE|POINTS|ITEMS? SOLD|NUMBER OF ITEMS|ITEM COUNT|YOU SAVED|TOTAL SAVINGS|TOTAL SAVED|SAVINGS TOTAL|YOUR SAVINGS|TOTAL DISCOUNTS?|T[O0]TA[L1])\b/;
@@ -138,22 +146,26 @@
   }
 
   // ---------- the whole receipt ----------
+  const tidy = (t) => String(t).replace(/[—–−]/g, "-").replace(/\s+/g, " ").trim();
   function parseReceipt(input, { stores = [], today = null } = {}) {
     const lines = (input || [])
       .map((l) => (typeof l === "string" ? { text: l, conf: 100 } : { text: String(l?.text ?? ""), conf: +(l?.conf ?? 100) }))
-      .map((l) => ({ ...l, text: l.text.replace(/[—–−]/g, "-").replace(/\s+/g, " ").trim() }))
+      .map((l) => ({ ...l, text: tidy(l.text) }))
       .filter((l) => l.text);
     const texts = lines.map((l) => l.text);
     const items = [];
     let tax = 0,
       subtotal = null,
       total = null,
+      card = null, // what the card paid
       pend = null, // a name whose price is on the next line: { name, raw, conf }
       ahead = null; // a "2 @ 1.49" line that came before its item
     const add = (name, raw, price, how, d) => {
+      const priceRaw = line; // the line the price is on, which can be the one below the name
       items.push({
         name: name || "Item",
         raw,
+        priceRaw,
         qty: d?.qty || 1,
         unit: d?.unit || "each",
         price: r2(price),
@@ -163,11 +175,18 @@
       });
     };
     const fits = (d, price) => (d && Math.abs(d.cost - price) <= 0.02 ? d : null);
+    let line = "";
     for (const { text, conf } of lines) {
+      line = text;
       const k = key(text),
         food = FOODY.test(k);
-      if (total != null) break; // after the total come cards, points and offers
       const p = endPrice(text);
+      if (total != null) break; // after the total come cards, points and offers
+      if (PAID.test(k) && !food && !/\b(SAV|OFF|CASH BACK)/.test(k)) {
+        if (p && p.n > 0 && items.length) card = card ?? p.n;
+        pend = ahead = null;
+        continue;
+      }
       if (SUBTOTAL.test(k)) {
         if (p) subtotal = p.n;
         pend = ahead = null;
@@ -243,8 +262,107 @@
       else add("", text, p.n, { conf, fixed: true }); // a price with no readable name
       pend = ahead = null;
     }
+    // the word "total" can be unreadable: when the receipt ends in a price that is exactly the sum of the items above
+    // it, that's probably the total. Three items of 1, 2 and 3 look the same, so it's a guess and the user is told.
+    let guessed = false;
+    if (total == null && card == null) {
+      let run = tax;
+      for (let i = 0; i < items.length; i++) {
+        if (i > 1 && Math.abs(items[i].paid - run) < 0.005 && items.slice(i).every((x) => x.paid === items[i].paid)) {
+          total = items[i].paid;
+          guessed = true;
+          items.length = i;
+          break;
+        }
+        run += items[i].paid;
+      }
+    }
+    total = total ?? card;
     const sumItems = r2(items.reduce((a, x) => a + x.paid, 0));
-    return { store: findStore(texts, stores), date: findDate(texts, today), items, tax, subtotal, total, ...check(sumItems, tax, total) };
+    return { store: findStore(texts, stores), date: findDate(texts, today), items, tax, subtotal, total, guessed, ...check(sumItems, tax, total) };
+  }
+  // ---------- several readings of one photo ----------
+  // A creased or faded receipt reads differently each time: one reading loses a line, another a digit. bestOf takes
+  // the readings of a photo ([{ text, conf, y, h }], y and h as shares of the picture's height) and returns the
+  // parse that adds up; when none does, the readings are put together line by line, most common price first, and
+  // where they disagree the prices that make the receipt add up are taken and marked unsure.
+  function bestOf(readings, opts) {
+    const all = (readings || []).filter((r) => r && r.length).map((ls) => {
+      const lines = ls.map((l) => ({ ...l, text: tidy(l.text) }));
+      return { lines, r: parseReceipt(lines, opts) };
+    });
+    if (!all.length) return parseReceipt([], opts);
+    const score = ({ r }) => (addsUp(r) ? (r.guessed ? 500 : 1000) : 0) + r.items.filter((x) => !x.unsure).length + r.items.length * 0.5 + (r.total != null ? 2 : 0) + (r.date ? 0.5 : 0) + (r.store ? 0.5 : 0);
+    all.sort((a, b) => score(b) - score(a));
+    let best = all[0].r;
+    if (!addsUp(best) && all.length > 1) {
+      const m = merge(all.map((x) => x.lines)),
+        got = parseReceipt(m, opts);
+      if (got.items.length >= best.items.length || addsUp(got)) best = got;
+      fit(best, m, all.map((x) => x.r));
+    }
+    // what this reading missed and another one has
+    for (const f of ["store", "date"]) best[f] = best[f] ?? common(all.map((x) => x.r[f]).filter((v) => v != null));
+    return best;
+  }
+  const addsUp = (r) => r.items.length > 0 && r.diff != null && Math.abs(r.diff) < 0.005;
+  const common = (vs) => {
+    const n = new Map();
+    for (const v of vs) n.set(v, (n.get(v) || 0) + 1);
+    return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+  };
+  // one list of lines out of several: lines at the same height are the same line
+  function merge(readings) {
+    const rows = [];
+    for (const lines of readings) {
+      const taken = new Set();
+      for (const l of lines) {
+        const near = rows
+          .filter((r) => !taken.has(r) && Math.abs(r.y - l.y) < 0.6 * Math.min(r.h, l.h))
+          .sort((a, b) => Math.abs(a.y - l.y) - Math.abs(b.y - l.y))[0];
+        if (near) (near.all.push(l), taken.add(near));
+        else {
+          const r = { y: l.y, h: l.h, all: [l] };
+          rows.push(r);
+          taken.add(r);
+        }
+      }
+    }
+    return rows
+      .sort((a, b) => a.y - b.y)
+      .map((r) => {
+        const priced = r.all.map((l) => ({ l, n: endPrice(l.text)?.n })).filter((x) => x.n != null);
+        // "2 AT 1 FOR 3.15  6.30" proves itself: 2 x 3.15 is 6.30. Else the price most readings saw
+        const proven = priced.find(({ l, n }) => {
+          const before = endPrice(l.text).before,
+            d = detail(before);
+          return d && Math.abs(d.cost - n) <= 0.02;
+        });
+        const n = proven ? proven.n : common(priced.map((x) => x.n)),
+          from = proven ? [proven.l] : priced.length ? priced.filter((x) => x.n === n).map((x) => x.l) : r.all;
+        const l = from.sort((a, b) => b.conf - a.conf)[0];
+        const alts = [...new Set(priced.map((x) => x.n))].filter((x) => x !== n && x > 0);
+        return { text: l.text, conf: alts.length ? Math.min(l.conf, SURE - 1) : l.conf, alts };
+      });
+  }
+  // the readings disagree on some prices: take the other ones when exactly those make it add up
+  function fit(r, lines, others) {
+    const totals = [r.total, ...others.map((o) => o.total)].filter((v) => v != null),
+      total = common(totals);
+    if (total == null || addsUp(r)) return;
+    const taxes = [...new Set([r.tax, ...others.map((o) => o.tax)])];
+    const open = r.items.map((x) => ({ x, alts: lines.find((l) => l.text === x.priceRaw)?.alts || [] })).filter((o) => o.alts.length);
+    const sum = r.items.reduce((a, x) => a + x.paid, 0);
+    // one price at most, and only when there is one way to do it: two wrong prices can cancel each other out
+    const ways = [];
+    for (const tax of taxes) {
+      if (Math.abs(sum + tax - total) < 0.005) ways.push({ tax });
+      for (const { x, alts } of open) for (const n of alts) if (Math.abs(sum + n - x.price + tax - total) < 0.005) ways.push({ tax, x, n });
+    }
+    const way = ways.find((w) => !w.x) || (ways.length === 1 ? ways[0] : null);
+    if (!way) return;
+    if (way.x) Object.assign(way.x, { price: way.n, paid: r2(way.n - way.x.off), unsure: true });
+    Object.assign(r, { tax: way.tax, total }, check(r.items.reduce((a, x) => a + x.paid, 0), way.tax, total));
   }
   // sum and diff again after the user fixes something on the review screen
   function check(itemsSum, tax, total) {
@@ -365,7 +483,7 @@
     return d < 0 ? { why: "lower", tick: false, price: p } : { why: "higher", tick: true, price: p };
   }
 
-  const api = { parseReceipt, check, matchItem, plain, sizeOf, findDuplicate, priceAdvice };
+  const api = { parseReceipt, bestOf, check, matchItem, plain, sizeOf, findDuplicate, priceAdvice };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.GrocialReceipt = api;
 })(typeof window !== "undefined" ? window : this);

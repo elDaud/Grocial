@@ -66,7 +66,7 @@ One row per store price:
 
 ## Receipt scan
 
-`js/receipt-reader.js` turns the photo into text on the device with [Tesseract.js](vendor/tesseract/README.md) (about 7 MB, downloaded on the first scan and then kept). `js/receipt.js` makes the store, date, items, tax and total out of the text. The "receipt scan" section of `js/app.js` shows them for review. The photo is never uploaded or saved, and nothing is saved before **Save**.
+`js/receipt-reader.js` turns the photo into text on the device with [Tesseract.js](vendor/tesseract/README.md) (about 7 MB, downloaded on the first scan and then kept). `js/receipt.js` makes the store, date, items, tax and total out of the text. The "receipt scan" section of `js/app.js` shows them for review. The photo is never uploaded or saved, and nothing is saved before **Save**. A clear receipt is read once; when the items don't add up, the photo is read up to twice more with other contrast and the readings are combined.
 
 - **Unsure lines** are yellow, and a warning shows when the items don't add up to the printed total. The budget uses the printed total; a gap is logged as "Not read from the receipt".
 - **Save this price** starts ticked for a price that's new at that store or higher than yours. It starts unticked for a lower price or one with a discount (it could be a sale), for a price older than yours, and when the pack size isn't known. The price before a discount is what's saved.
