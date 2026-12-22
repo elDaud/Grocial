@@ -25,7 +25,7 @@
         if (d.theme === "light" || d.theme === "dark") r.dataset.theme = d.theme;
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="css/app.css?v=51acb3d423" />
+    <link rel="stylesheet" href="css/app.css?v=8fa6012d2f" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -51,6 +51,8 @@
             </div>
           </div>
           <div class="status" id="status"></div>
+          <!-- phone browsers only, until the app is installed or the panel is closed (js/app.js "home screen tip") -->
+          <button type="button" class="instbtn hide" id="instBtn" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10.5l5 5 5-5M4 20h16"/></svg>Install</button>
           <a href="#help" class="helplink" id="helpLink" aria-label="Help and how-tos">?</a>
         </div>
         <ul class="storechips" id="chips" aria-label="Stores compared">
@@ -470,6 +472,7 @@
               <ul class="helplist" id="helpList"></ul>
             </details>
             <p class="fbhelp hide" id="fbHelp"><button type="button" class="pri" id="fbHelpBtn">💡 Tell Grocial</button> <span class="sm mut">Idea, problem or comment</span></p>
+            <p class="fbhelp hide" id="instHelp"><button type="button" class="ghost" id="instHelpBtn">📲 Add to home screen</button> <span class="sm mut">Open Grocial like an app</span></p>
           </div>
           <div class="card setapp">
             <h2>App settings</h2>
@@ -528,6 +531,11 @@
       <div id="tourBody"></div>
     </dialog>
     <div class="coachmark hide" id="coach" role="dialog" aria-labelledby="coachT"></div>
+    <dialog id="install" aria-labelledby="instT">
+      <button type="button" class="x" id="instClose" aria-label="Close">✕</button>
+      <h2 id="instT">Add Grocial to your home screen</h2>
+      <div id="instBody"></div>
+    </dialog>
     <dialog id="feedback" aria-labelledby="fbTitle">
       <button type="button" class="x" id="fbClose" aria-label="Close">✕</button>
       <form id="fbForm">
@@ -576,6 +584,6 @@
     <script src="js/optimizer.js?v=f1bb4d1e62"></script>
     <script src="js/receipt.js?v=4e72dbf245"></script>
     <script src="js/receipt-reader.js?v=2ee14b7055"></script>
-    <script src="js/app.js?v=5841badef4"></script>
+    <script src="js/app.js?v=0d442b173a"></script>
   </body>
 </html>

@@ -12,6 +12,7 @@
 //   estimate with Claude . optional typical-price estimates (only inside Claude)
 //   starter prices ....... data/starter-prices.json, loaded on a first visit; Reset to starter prices
 //   price table .......... search, category filter, edit/delete
+//   home screen tip ...... the Install button beside the ? on phones, its panel, and the same panel from Settings
 //   receipt scan ......... photo to trip and prices: js/receipt-reader.js reads, js/receipt.js parses, this reviews and saves
 //   boot ................. load data and connect to Claude when available
 {
@@ -5397,6 +5398,76 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && hintAt) endHint();
   });
+
+  // ---------- home screen tip ----------
+  // A small Install button beside the ?, in phone browsers only. Its panel has the browser's own install prompt when
+  // the browser offers one (Android), or the steps to do it by hand (iPhone, and Android before the prompt is ready).
+  // Closing the panel or installing hides the button for good on this device (INST); Settings > Help still opens the
+  // panel. Nothing shows on a computer, in the installed app, or inside another page (Claude).
+  const INST = "grocial-install";
+  const isIphone = /iPhone|iPod/.test(navigator.userAgent),
+    isPhone = isIphone || /Android.*Mobile/.test(navigator.userAgent),
+    isInstalled = navigator.standalone === true || matchMedia("(display-mode: standalone)").matches;
+  let instPrompt = null, // the browser's install prompt, once it offers one; it can be used once
+    instHidden = false; // closed or installed, also when that can't be saved
+  try {
+    instHidden = localStorage.getItem(INST) != null;
+  } catch (e) {}
+  const showInstBtn = () => {
+    $("#instBtn").classList.toggle("hide", instHidden);
+    $(".top").classList.toggle("hasinst", !instHidden);
+  };
+  function hideInstBtn() {
+    instHidden = true;
+    showInstBtn();
+    try {
+      localStorage.setItem(INST, "done");
+    } catch (e) {}
+  }
+  function renderInst() {
+    const steps = isIphone
+      ? ["Tap <strong>Share</strong> (a square with an arrow pointing up). Can't see it? Tap <strong>⋯</strong> first.", "Scroll down and tap <strong>Add to Home Screen</strong>.", "Tap <strong>Add</strong>."]
+      : ["Tap your browser's menu (<strong>⋮</strong> or <strong>☰</strong>).", "Tap <strong>Add to Home screen</strong> or <strong>Install app</strong>.", "Tap <strong>Install</strong> or <strong>Add</strong>."];
+    $("#instBody").innerHTML =
+      '<p class="sm mut">Open it with one tap, full screen, like any other app.</p>' +
+      (instPrompt ? '<button type="button" class="pri" id="instGo">Install</button>' : "<ol>" + steps.map((s) => "<li>" + s + "</li>").join("") + "</ol>") +
+      (isIphone
+        ? '<p class="sm mut">No Add to Home Screen? Open this page in Safari.</p><p class="hint">On iPhone, the home screen app starts empty. The list, prices and budget you saved in this browser stay here.</p>'
+        : "");
+  }
+  if (isPhone && !isInstalled && window.top === window && $("#install").showModal) {
+    showInstBtn();
+    $("#instHelp").classList.remove("hide");
+    addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault(); // our button instead of the browser's own banner
+      instPrompt = e;
+      renderInst();
+    });
+    addEventListener("appinstalled", () => {
+      instPrompt = null;
+      hideInstBtn();
+      $("#install").close();
+    });
+    // already installed, and opened in the browser anyway (Chrome on Android can tell; see the manifest)
+    navigator.getInstalledRelatedApps?.().then((a) => a.length && hideInstBtn(), () => {});
+    $("#instBtn").onclick = $("#instHelpBtn").onclick = () => {
+      renderInst();
+      $("#install").showModal();
+    };
+    $("#instBody").onclick = async (e) => {
+      if (!e.target.closest("#instGo") || !instPrompt) return;
+      const p = instPrompt;
+      instPrompt = null;
+      try {
+        await p.prompt();
+        if ((await p.userChoice).outcome === "accepted") return $("#install").close();
+      } catch (err) {}
+      renderInst(); // said no: the steps by hand, until the browser offers its prompt again
+    };
+    $("#instClose").onclick = () => $("#install").close();
+    $("#install").addEventListener("click", (e) => e.target === $("#install") && $("#install").close());
+    $("#install").addEventListener("close", hideInstBtn);
+  }
 
   // ---------- feedback ----------
   // A form that sends { kind, text, name, images } to FEEDBACK_URL, and nothing else. Closing it keeps what was typed

@@ -2,8 +2,10 @@
 // Each case checks exact numbers or exact state, and most guard a bug that was found and fixed.
 // Run from the repo root (Node + the preinstalled Playwright/Chromium):
 //   node tests/regression.test.js            # everything (about 2 minutes)
-//   node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui] [bar] [history] [share] [review] [tour]
+//   node tests/regression.test.js "[bags]"   # one area: [math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui] [bar] [history] [share] [review] [tour] [install]
 // Add one precise case for every new bug you fix; prefer extending a table-driven case over adding a new test.
+const fs = require('fs');
+const path = require('path');
 const { open, P, stored, text, test, run, eq, ok, NEUTRAL } = require('./harness');
 
 // ---------- helpers ----------
@@ -2212,6 +2214,94 @@ test('[bar] phone: nothing in the plan bar overlaps at any text size, with and w
       eq(hits, [], width + 'px, text ' + fs + (s ? ', manual pick' : ''));
       if (s) { await page.click('#pbCount', { force: true }); ok(await page.isVisible('#planSheet'), 'a tap on "1 manual" still opens the plan'); }
     }, { viewport: { width, height: 800 } });
+});
+
+// ---------- home screen tip ----------
+const phone = (userAgent, width = 390) => ({ viewport: { width, height: 800 }, context: { isMobile: true, hasTouch: true, userAgent } });
+const ANDROID = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36';
+const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1';
+// what Chrome sends when the app can be installed; the shopper answers with `outcome`
+const offerInstall = (page, outcome) => page.evaluate(outcome => {
+  const e = new Event('beforeinstallprompt', { cancelable: true });
+  e.prompt = async () => { window.prompted = (window.prompted || 0) + 1; }; e.userChoice = Promise.resolve({ outcome });
+  dispatchEvent(e); return e.defaultPrevented;
+}, outcome);
+
+test('[install] iPhone: Install is left of the ?, shows three steps, and closing hides it for good but not in Settings', () => withPage({ products: MIX }, async page => {
+  const [b, q] = [await page.locator('#instBtn').boundingBox(), await page.locator('#helpLink').boundingBox()];
+  ok(b.x + b.width < q.x && q.x - b.x - b.width < 20, 'just left of the ?');
+  eq(await text(page, '#instBtn'), 'Install');
+  await page.tap('#instBtn');
+  eq(await page.locator('#install li').count(), 3);
+  const t = await text(page, '#instBody');
+  ok(/Share[\s\S]*Add to Home Screen[\s\S]*starts empty/.test(t), t);
+  ok(!await page.locator('#instGo').count(), 'no Install button on iPhone');
+  await page.tap('#instClose');
+  await page.waitForSelector('#instBtn', { state: 'hidden' });
+  await page.reload();
+  ok(await page.isHidden('#instBtn'), 'still hidden after a reload');
+  await page.tap('#t-settings'); await page.tap('#instHelpBtn');
+  ok(await page.isVisible('#install'), 'Settings opens it again');
+}, phone(IPHONE)));
+
+test('[install] Android: steps until the browser offers its prompt, then an Install button that uses it', () => withPage({ products: MIX }, async page => {
+  await page.tap('#instBtn');
+  eq(await page.locator('#install li').count(), 3);
+  ok(await offerInstall(page, 'dismissed'), "the browser's own banner is held back");
+  await page.tap('#instGo'); // said no: the steps come back
+  await page.waitForSelector('#install li');
+  await offerInstall(page, 'accepted');
+  await page.tap('#instGo');
+  await page.waitForSelector('#install', { state: 'hidden' });
+  eq(await page.evaluate(() => window.prompted), 2);
+  await page.waitForSelector('#instBtn', { state: 'hidden' });
+}, phone(ANDROID)));
+
+test("[install] installing from the browser's own menu hides the button", () => withPage({ products: MIX }, async page => {
+  ok(await page.isVisible('#instBtn'));
+  await page.evaluate(() => dispatchEvent(new Event('appinstalled')));
+  ok(await page.isHidden('#instBtn'));
+}, phone(ANDROID)));
+
+test('[install] nothing shows on a computer, in the installed app, or when Chrome says it is installed', async () => {
+  const gone = page => page.evaluate(() => ['#instBtn', '#instHelp'].map(q => document.querySelector(q).classList.contains('hide')));
+  await withPage({ products: MIX }, async page => {
+    eq(await gone(page), [true, true], 'computer');
+    ok(!await offerInstall(page, 'accepted'), 'a computer keeps its own install button');
+  });
+  await withPage({ products: MIX }, async page => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+    await page.reload(); eq(await gone(page), [true, true], 'installed app');
+  }, phone(IPHONE));
+  await withPage({ products: MIX }, async page => {
+    await page.addInitScript(() => { navigator.getInstalledRelatedApps = async () => [{ platform: 'webapp' }]; });
+    await page.reload(); await page.waitForSelector('#instBtn', { state: 'hidden' });
+    eq(await gone(page), [true, false], 'installed, opened in the browser');
+  }, phone(ANDROID));
+});
+
+test('[install] the button never covers the name, the tagline or the ? at any phone width and text size', async () => {
+  for (const width of [320, 360, 390]) for (const [fs, bs] of [['1', '1'], ['1.15', '1.2'], ['1.3', '1.4']])
+    await withPage({ products: MIX }, async page => {
+      await page.evaluate(d => localStorage.setItem('grocial-display', JSON.stringify(d)), { fs, bs });
+      await page.reload();
+      eq(await page.evaluate(() => {
+        const box = q => { const r = document.createRange(); r.selectNodeContents(document.querySelector(q)); return r.getBoundingClientRect(); };
+        const b = document.querySelector('#instBtn').getBoundingClientRect();
+        return [box('.brand h1'), box('.tagline'), document.querySelector('#helpLink').getBoundingClientRect()]
+          .map(r => r.left < b.right && b.left < r.right && r.top < b.bottom && b.top < r.bottom);
+      }), [false, false, false], width + 'px, text ' + fs);
+    }, phone(ANDROID, width));
+});
+
+test('[install] the manifest has what browsers need to install the app, and its icons are the size they say', () => {
+  const root = path.resolve(__dirname, '..'), m = JSON.parse(fs.readFileSync(path.join(root, 'manifest.webmanifest'), 'utf8'));
+  eq([m.name, m.start_url, m.display, !!m.prefer_related_applications], ['Grocial', './', 'standalone', false]);
+  for (const i of m.icons) {
+    const png = fs.readFileSync(path.join(root, i.src));
+    eq(png.readUInt32BE(16) + 'x' + png.readUInt32BE(20), i.sizes, i.src);
+  }
+  ok(['192x192', '512x512'].every(s => m.icons.some(i => i.sizes === s && !i.purpose)), 'a plain icon in both sizes');
 });
 
 run();
