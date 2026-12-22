@@ -876,6 +876,13 @@
   }
   addEventListener("hashchange", () => (/^#import=/.test(location.hash) ? importFromLink() : route()));
 
+  // on phones the tabs are a bar at the bottom of the screen (css/app.css), so they can be tapped from far down a page:
+  // the tab then opens at its top, and tapping the open tab goes back up
+  const tabBar = () => (getComputedStyle($("nav")).position === "fixed" ? $("nav").offsetHeight : 0);
+  $("nav").addEventListener("click", (e) => {
+    if (e.target.closest("a") && tabBar()) scrollTo(0, 0);
+  });
+
   // ---------- app settings ----------
   // text size (--fs) and button size (--bs) scale every font size and tap target in css/app.css; theme forces light
   // or dark. Kept per device in their own key (a phone and a laptop can differ; Start over leaves them alone), and
@@ -947,8 +954,8 @@
       // the settings open under the bar: if they would run past the bottom of the screen, scroll the bar up to the
       // top (where it sticks) and fit the settings in the room left under it, so they scroll inside the drop-down
       const bar = $("#planBar");
-      if (bar.getBoundingClientRect().bottom > innerHeight) window.scrollBy(0, bar.getBoundingClientRect().top);
-      d.style.maxHeight = Math.max(160, innerHeight - $("#planBar .pbhead").getBoundingClientRect().bottom - 12) + "px";
+      if (bar.getBoundingClientRect().bottom > innerHeight - tabBar()) window.scrollBy(0, bar.getBoundingClientRect().top);
+      d.style.maxHeight = Math.max(160, innerHeight - $("#planBar .pbhead").getBoundingClientRect().bottom - tabBar() - 12) + "px";
     } else {
       tripHome.after($("#tripSettings"));
       d.hidden = true;

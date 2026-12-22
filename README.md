@@ -16,6 +16,8 @@ It starts with four stores (Walmart, Wegmans, Zubaidah Grocery Store and Al-Aqsa
 | **Budget** | A monthly budget, spending by store and category, and the last 6 months. Logged trips can be edited. |
 | **⚙ Settings** | Text size (Small to Extra large), button size (Compact to Extra large) and colours (match the phone, light or dark). Kept on this device only, so a phone and a laptop can differ, and Start over leaves them alone. |
 
+On phones (up to 600 px wide) the tabs are a bar at the bottom of the screen, always in view. Tapping one opens that tab at its top. On wider screens they are in the header.
+
 Other things worth knowing:
 
 - **Categories:** Dairy, Vegetables, Fruits, Cereals, Meats, Spices, Condiments, Snacks and Miscellaneous (for anything that fits none of the others). Typing a product name fills in its category and compare-by unit (Milk gives Dairy, per gallon).
