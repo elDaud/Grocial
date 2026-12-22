@@ -2397,9 +2397,9 @@ test('[ui] phone: the tabs stay at the bottom of the screen, cover nothing, and 
           const n = document.querySelector('nav').getBoundingClientRect(), tabs = [...document.querySelectorAll('nav a')];
           return { bottom: Math.round(innerHeight - n.bottom), clear: document.querySelector('#v-' + v).getBoundingClientRect().bottom <= n.top + 1,
             hit: tabs.every(a => { const b = a.getBoundingClientRect(); return a.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); }),
-            fits: tabs.every(a => a.scrollWidth <= a.clientWidth + 1 && a.scrollHeight <= a.clientHeight + 1 && a.offsetHeight >= 44) };
+            fits: tabs.every(a => a.scrollWidth <= a.clientWidth + 1 && a.scrollHeight <= a.clientHeight + 1 && a.offsetHeight >= 44), edged: tabs.every(a => parseFloat(getComputedStyle(a).borderBottomWidth) >= 1) };
         }, v);
-        eq(r, { bottom: 0, clear: true, hit: true, fits: true }, at + v);
+        eq(r, { bottom: 0, clear: true, hit: true, fits: true, edged: true }, at + v);
       }
       // Trip settings under the plan bar end above the tabs; the plan sheet covers them
       await page.tap('#pbTrip');

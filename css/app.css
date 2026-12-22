@@ -240,7 +240,7 @@ nav a.on svg {
 }
 @media (max-width: 600px) {
   :root {
-    --tabbar: calc(15px * var(--bs) + 21px * var(--fs) + 20px * min(var(--fs), 1.1) + 14px);
+    --tabbar: calc(15px * var(--bs) + 21px * var(--fs) + 20px * min(var(--fs), 1.1) + 17px);
   }
   html {
     scroll-padding-bottom: calc(var(--tabbar) + var(--strip) + 8px);
@@ -262,13 +262,15 @@ nav a.on svg {
     border-top: 1px solid var(--line);
     box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.08);
   }
+  /* each tab is its own button, with an edge all round that shows against the bar */
   nav a {
-    border: 0;
+    border: 1.5px solid color-mix(in srgb, var(--ink) 28%, var(--card));
     border-radius: 11px;
-    background: none;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+    font-size: min(calc(13px * min(var(--fs), 1.1)), 4.05vw); /* large text on a narrow phone still fits its button */
   }
   nav a.on {
-    background: var(--ink);
+    border-color: var(--ink);
   }
 }
 /* browsers that shrink the page for the keyboard: no tabs on top of it while you type */
