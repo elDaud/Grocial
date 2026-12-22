@@ -1939,7 +1939,7 @@ test('[feedback] no address, no link', async () => {
     }, { feedback });
 });
 
-test('[settings] store limit: "Visit at most", 1 to 6, default 4; with only 2 stores a limit of 6 says it uses both', () => withPage(
+test('[settings] store limit: "Visit at most", 1 to 6, default 4; with only 2 stores a limit of 6 uses both', () => withPage(
   { settings: {}, products: [P('m', 'Milk', 'Dairy', 'gal', { walmart: [4, 1, 'gal'], wegmans: [3, 1, 'gal'] })],
     stores: { stores: FOUR.slice(0, 2) }, list: { items: [{ id: 'm', qty: 1 }] } }, async page => {
     await page.click('#tripSettings summary'); await page.click('#tripMore summary');
@@ -1947,13 +1947,11 @@ test('[settings] store limit: "Visit at most", 1 to 6, default 4; with only 2 st
       ['Visit at most 4 stores per trip, not counting the halal meat stop', ['1', '6', '4'], '4']);
     await page.fill('#s-maxStores', '6');
     eq(await text(page, '#lbl-maxStores'), 'Visit at most 6 stores per trip, not counting the halal meat stop');
-    eq([await page.isVisible('#maxNote'), await text(page, '#maxNote')], [true, 'You compare 2 stores now, so a plan can use at most 2. The limit of 6 applies as you add more stores.']);
+    eq(await page.$('#maxNote'), null, 'no extra note under the slider');
     ok((await text(page, '#tripSumText')).includes('up to 2 stores (all you compare; your limit is 6)'), await text(page, '#tripSumText'));
     eq((await receipts(page)).total, '$3.00', 'the plan still works');
-    await page.fill('#s-maxStores', '1');
-    eq(await page.isVisible('#maxNote'), false, 'no note when the limit is within your stores');
     await page.uncheck('#u-maxStores');
-    eq([await text(page, '#lbl-maxStores'), await page.isVisible('#maxNote')], ['No store limit: visit as many stores as it takes (tick to set a limit)', false], 'no "at most off stores"');
+    eq(await text(page, '#lbl-maxStores'), 'No store limit: visit as many stores as it takes (tick to set a limit)', 'no "at most off stores"');
   }));
 
 run();

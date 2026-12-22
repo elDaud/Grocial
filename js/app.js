@@ -1998,7 +1998,7 @@
     renderTripSum();
   }
   // the store limit (1 to 6) can be more than the stores you compare: then the plan simply uses every store you have,
-  // and the settings say so instead of promising more stores than there are
+  // and the summary says so instead of promising more stores than there are
   const storeCap = () => Math.min(ruleValue("maxStores"), STORES.length);
   function renderMaxStores() {
     const on = ruleOn("maxStores"),
@@ -2006,12 +2006,6 @@
     $("#lbl-maxStores").innerHTML = on
       ? 'Visit at most <span id="s-maxStoresV">' + v + "</span> store" + (v === 1 ? "" : "s") + " per trip, not counting the halal meat stop"
       : "No store limit: visit as many stores as it takes (tick to set a limit)";
-    const few = on && STORES.length < v;
-    $("#maxNote").hidden = !few;
-    $("#maxNote").textContent = few
-      ? "You compare " + STORES.length + " store" + (STORES.length === 1 ? "" : "s") + " now, so a plan can use at most " + STORES.length +
-        ". The limit of " + v + " applies as you add more stores."
-      : "";
   }
   // a summary at the top of Trip settings that says what the rules do, so the rules under "More options" are visible too.
   // "See less" shrinks it to one short line (remembered on this device); a value changed from the default is highlighted
