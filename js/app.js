@@ -2148,6 +2148,31 @@
     e.preventDefault();
     toggleSum();
   });
+  // the "Two ways to change a price" hint on the In store tab: the same See less / See more, remembered on this device
+  const HINT_KEY = "grocial-shophint";
+  let hintShort = false;
+  try {
+    hintShort = localStorage.getItem(HINT_KEY) === "short";
+  } catch {}
+  function renderShopHint() {
+    $("#shopHintMore").classList.toggle("hide", hintShort);
+    $("#shopHintSize").textContent = hintShort ? "See more" : "See less";
+    $("#shopHint").setAttribute("aria-expanded", String(!hintShort));
+  }
+  function toggleShopHint() {
+    hintShort = !hintShort;
+    try {
+      localStorage.setItem(HINT_KEY, hintShort ? "short" : "full");
+    } catch {}
+    renderShopHint();
+  }
+  renderShopHint();
+  $("#shopHint").addEventListener("click", toggleShopHint);
+  $("#shopHint").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    e.preventDefault();
+    toggleShopHint();
+  });
 
 
   // a typed value: up to 2 decimals (whole stores for the store limit), kept within the slider's range

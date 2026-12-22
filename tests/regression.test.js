@@ -464,6 +464,20 @@ test('[shop] the checklist follows the plan, one card per store, with qty, unit 
     await page.click('#shopReset'); eq((await stored(page)).shop.checked, {});
   }, { hash: '#shop' }));
 
+test('[shop] the "Two ways to change a price" text has See less / See more, remembered on this device', () => withPage(
+  { products: TRIP, list: TRIP_LIST }, async page => {
+    const hint = async () => (await text(page, '#shopHint')).replace(/\s+/g, ' ').trim();
+    const full = await hint();
+    ok(full.startsWith('Two ways to change a price: tap the price') && full.endsWith('(updates your price list). See less'), full);
+    await page.tap('#shopHintSize');
+    eq(await hint(), 'Two ways to change a price. See more');
+    eq(await page.getAttribute('#shopHint', 'aria-expanded'), 'false');
+    await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
+    eq(await hint(), 'Two ways to change a price. See more', 'stays short after a reload');
+    await page.focus('#shopHint'); await page.keyboard.press('Enter');
+    eq(await hint(), full, 'See more brings it all back');
+  }, { hash: '#shop', viewport: { width: 393, height: 660 }, context: { isMobile: true, hasTouch: true } }));
+
 test('[shop] the store name and total stay at the top while going down its list', () => withPage(
   { products: Array.from({ length: 14 }, (_, i) => P('p' + i, 'Item ' + i, 'Dairy', 'lb', { walmart: [1, 1, 'lb'] })), list: { items: Array.from({ length: 14 }, (_, i) => ({ id: 'p' + i, qty: 1 })) } }, async page => {
     await page.click('#t-shop'); await page.waitForSelector('#shopOut .tick');

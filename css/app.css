@@ -1027,6 +1027,10 @@ header.band {
   font-size: calc(14px * var(--fs));
   margin: 0 0 14px;
 }
+/* the in-store price hint: a tap anywhere on it shows more or less */
+#shopHint {
+  cursor: pointer;
+}
 /* (i) help buttons: a 44px tap target around a small round "i"; the text opens inline below */
 button.info {
   min-height: calc(44px * var(--bs));
@@ -2342,7 +2346,7 @@ button.danger {
   background: var(--tag);
   color: var(--tagink);
 }
-.setcard .tsmore {
+.tsmore {
   display: inline;
   min-height: 0;
   height: auto;
