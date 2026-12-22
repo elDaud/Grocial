@@ -17,7 +17,7 @@ Ideas collected while building the app, for future work. Move an idea to "In pro
 - Share a list with family as plain text, e.g. for WhatsApp.
 
 ## Done
-- **First-time tour:** two welcome cards (stores with + Add a store, the halal rule, an optional ZIP), then a practice list where the savings slider switches the best plan between one and two stores, and a look at the other trip settings. Settings > Help replays it and has how-tos that point at the real screen.
+- **First-time tour:** two welcome cards (stores with + Add a store, the halal rule, an optional ZIP), then a practice list where the savings slider switches the best plan between one and two stores, and a look at the other trip settings. Settings > Help replays it and has how-tos, grouped by need, that point at the real screen.
 - **Trip settings:** minimum basket and minimum savings per extra store, trip cost, a store limit and the Zubaidah meat stop, with a 1/2/3-store trade-off on the plan.
 - **Saved lists:** keep lists such as "Weekly staples" or "Ramadan", then load or add one with a tap.
 - **In-store mode:** a big-text checklist for each store; log what you paid to the budget when done.

@@ -2928,7 +2928,8 @@ button.tadd {
   background: var(--bg);
   font-weight: 700;
 }
-#howtos > summary::after {
+#howtos > summary::after,
+.hgrp > summary::after {
   content: "";
   flex: none;
   width: 22px;
@@ -2938,7 +2939,8 @@ button.tadd {
   -webkit-clip-path: polygon(0 0, 100% 0, 50% 100%);
   clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
-#howtos[open] > summary::after {
+#howtos[open] > summary::after,
+.hgrp[open] > summary::after {
   transform: rotate(180deg);
 }
 .fbhelp {
@@ -3046,6 +3048,26 @@ button.tadd {
 .helplist button {
   width: 100%;
   text-align: left;
+}
+.hgrp {
+  margin: 0;
+  border: 1.5px solid var(--line);
+  border-radius: 9px;
+}
+.hgrp > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: calc(44px * var(--bs));
+  padding: 0 calc(16px * var(--bs));
+}
+.hgrp > summary::after {
+  width: 14px;
+  height: 9px;
+}
+.hgrp > .helplist {
+  margin: 0;
+  padding: 4px 10px 10px;
 }
 .hintring {
   outline: 4px solid #ffd84a !important;
