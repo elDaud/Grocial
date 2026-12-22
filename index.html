@@ -25,7 +25,7 @@
         if (d.theme === "light" || d.theme === "dark") r.dataset.theme = d.theme;
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="css/app.css?v=001ee00ba1" />
+    <link rel="stylesheet" href="css/app.css?v=911e28cb24" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -340,6 +340,10 @@
               <tbody></tbody>
             </table>
           </div>
+          <div class="pmore hide" id="pMore">
+            <button type="button" class="ghost" id="pNext"></button>
+            <p class="sm mut" id="pCount"></p>
+          </div>
           <p class="mut" id="emptyPrices">No products yet. Add your first one above.</p>
           <div id="commBox" class="hide">
             <h3 class="commh">From the community <span class="mut" id="commCount"></span></h3>
@@ -559,6 +563,6 @@
       <form method="dialog"><button class="pri" id="thanksOk">You're welcome</button></form>
     </dialog>
     <script src="js/optimizer.js?v=f1bb4d1e62"></script>
-    <script src="js/app.js?v=b45ce6d7e1"></script>
+    <script src="js/app.js?v=43a7d11912"></script>
   </body>
 </html>

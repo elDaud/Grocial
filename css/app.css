@@ -2374,6 +2374,19 @@ button.danger {
   padding: 6px 0;
 }
 
+/* Price list: "See next 10 products" under the rows */
+.pmore {
+  margin: 12px 0 4px;
+  text-align: center;
+}
+.pmore button {
+  width: 100%;
+  max-width: 420px;
+}
+.pmore p {
+  margin: 6px 0 0;
+}
+
 /* Price list: on wide screens the full table; on phones one line per product that opens to every store */
 .rowtog,
 .psum {

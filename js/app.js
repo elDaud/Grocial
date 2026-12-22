@@ -2762,6 +2762,7 @@
     try {
       const upd = changed || !old.updated ? new Date().toISOString().slice(0, 10) : old.updated;
       const hist = logPrices(old, f);
+      pSaved.add(id);
       await putProduct({
         id,
         ...f,
@@ -2992,10 +2993,28 @@
     const b = e.target.closest("[data-c]");
     if (!b) return;
     catF = b.dataset.c;
+    pShown = PSTEP;
     renderCats();
     renderTable();
   };
-  $("#q").oninput = renderTable;
+  $("#q").oninput = () => {
+    pShown = PSTEP;
+    renderTable();
+  };
+  // the price list shows 10 products at a time; a new search or category starts at 10 again.
+  // One you just saved always shows, even when its place is further down.
+  const PSTEP = 10;
+  let pShown = PSTEP,
+    pRows = [];
+  const pSaved = new Set();
+  const pVisible = () => pRows.filter((p, i) => i < pShown || pSaved.has(p.id));
+  $("#pNext").onclick = () => {
+    const before = new Set(pVisible().map((p) => p.id));
+    for (let n = 0; n < PSTEP && pShown < pRows.length; pShown++) if (!before.has(pRows[pShown].id)) n++;
+    renderTable();
+    const first = pVisible().find((p) => !before.has(p.id));
+    if (first) $('#ptable [data-row="' + CSS.escape(first.id) + '"] .rowtog')?.focus({ preventScroll: true });
+  };
   function setArea(v) {
     settings.area = v;
     saveSettings();
@@ -3017,9 +3036,14 @@
   });
   function renderTable() {
     const q = norm($("#q").value);
-    const rows = products
+    pRows = products
       .filter((p) => (catF === "All" || p.category === catF) && (!q || namesOf(p).some((n) => norm(n).includes(q)) || matchProducts(q).includes(p)))
       .sort((a, b) => CATS.indexOf(a.category) - CATS.indexOf(b.category) || a.name.localeCompare(b.name));
+    const rows = pVisible(),
+      left = pRows.length - rows.length;
+    $("#pMore").classList.toggle("hide", !left);
+    $("#pNext").textContent = "See next " + plural(Math.min(PSTEP, left), "product");
+    $("#pCount").textContent = "Showing " + rows.length + " of " + pRows.length + ". Search or pick a category above to find one faster.";
     $("#emptyPrices").classList.toggle("hide", products.length > 0);
     renderMeatCheck();
     clearTimeout(delT);

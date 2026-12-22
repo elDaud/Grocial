@@ -44,7 +44,7 @@ test('[math] every size unit converts to the compare-by rate', () => {
     ['box12', 'box of 14', 7, 1, '$6.00'], ['box18', 'dozen', 2, 1, '$3.00'], ['box12', 'each', 0.25, 1, '$3.00']];
   const prods = C.map((c, i) => P('r' + i, 'Item' + i, 'Dairy', c[0], { walmart: [c[2], c[3], c[1]] }));
   return withPage({ products: prods }, async page => {
-    await prices(page);
+    await prices(page); await page.click('#pNext'); // 13 products: the last 3 are behind the button
     const got = await page.$$eval('#ptable tbody tr', trs => Object.fromEntries(trs.map(t => [t.cells[0].querySelector('strong').textContent, t.cells[2].querySelector('span').textContent])));
     eq(C.map((c, i) => got['Item' + i]), C.map(c => c[4]));
   });
@@ -463,6 +463,32 @@ test('[shop] the checklist follows the plan, one card per store, with qty, unit 
     eq(await page.$$eval('#shopOut .tick.done .tn', e => e.map(x => x.textContent)), ['Eggs', 'Saffron']);
     await page.click('#shopReset'); eq((await stored(page)).shop.checked, {});
   }, { hash: '#shop' }));
+
+const MANY = [...Array.from({ length: 23 }, (_, i) => P('v' + i, 'Veg ' + String(i + 1).padStart(2, '0'), 'Vegetables', 'lb', { walmart: [1, 1, 'lb'] })), P('mk', 'Whole milk', 'Dairy', 'gal', { walmart: [3, 1, 'gal'] })];
+test('[prices] the price list shows 10 products, then the next 10 each time, until all are shown', () => withPage({ products: MANY }, async page => {
+  await prices(page);
+  const n = () => page.locator('#ptable tr[data-row]').count();
+  const btn = () => text(page, '#pNext');
+  eq([await n(), await btn()], [10, 'See next 10 products']);
+  ok((await text(page, '#pCount')).startsWith('Showing 10 of 24.'));
+  // the next products open where the button was: the page doesn't jump
+  await page.locator('#pNext').scrollIntoViewIfNeeded();
+  const y = await page.evaluate(() => scrollY);
+  await page.tap('#pNext'); eq([await n(), await btn()], [20, 'See next 4 products']);
+  ok(Math.abs((await page.evaluate(() => scrollY)) - y) < 3, 'no jump');
+  await page.tap('#pNext'); eq(await n(), 24); ok(await page.isHidden('#pMore'), 'all shown: no button');
+  // a category or a search starts at 10 again, and finds products that weren't on screen
+  await page.tap('#cats [data-c="Vegetables"]'); eq([await n(), await btn()], [10, 'See next 10 products']);
+  await page.fill('#q', 'veg 23'); eq(await n(), 1); ok(await page.isHidden('#pMore'), 'few matches: no button');
+  await page.fill('#q', ''); await page.tap('#cats [data-c="All"]'); eq(await n(), 10);
+  // a product you just added shows even when its place is past the first 10
+  await page.evaluate(() => (document.querySelector('#addBox').open = true));
+  await page.fill('#fname', 'Zucchini'); await page.selectOption('#fcat', 'Vegetables'); await page.fill('#pr-walmart', '2'); await page.click('#save');
+  await page.waitForFunction(() => document.querySelector('#fmsg').textContent.includes('Saved Zucchini'));
+  ok(await page.isVisible('#ptable tr:has-text("Zucchini")'), 'just saved: shown');
+  eq([await n(), await btn()], [11, 'See next 10 products']);
+  await page.tap('#pNext'); await page.tap('#pNext'); eq(await n(), 25); ok(await page.isHidden('#pMore'));
+}, { viewport: { width: 393, height: 660 }, context: { isMobile: true, hasTouch: true } }));
 
 test('[shop] the "Two ways to change a price" text has See less / See more, remembered on this device', () => withPage(
   { products: TRIP, list: TRIP_LIST }, async page => {
