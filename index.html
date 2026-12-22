@@ -25,7 +25,7 @@
         if (d.theme === "light" || d.theme === "dark") r.dataset.theme = d.theme;
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="css/app.css?v=572df0e8eb" />
+    <link rel="stylesheet" href="css/app.css?v=ba2a35ede9" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -61,9 +61,11 @@
           <li class="mut">Fish from any store</li>
         </ul>
         <nav>
-          <a href="#plan" id="t-plan">Plan<span class="long"> my shopping</span></a><a href="#shop" id="t-shop">In store</a
-          ><a href="#prices" id="t-prices">Price list</a><a href="#budget" id="t-budget">Budget</a
-          ><a href="#settings" id="t-settings" aria-label="Settings"><span aria-hidden="true">⚙</span><span class="long"> Settings</span></a>
+          <a href="#plan" id="t-plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 3h3l2.6 12.2a1.5 1.5 0 0 0 1.5 1.2h8.6a1.5 1.5 0 0 0 1.5-1.2L21 7H6"/><circle cx="9.5" cy="20" r="1.4"/><circle cx="17.5" cy="20" r="1.4"/></svg><span>Plan<span class="long"> my shopping</span></span></a>
+          <a href="#shop" id="t-shop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v10h16V10M3 9l2-5h14l2 5a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0M10 20v-5h4v5"/></svg><span>In store</span></a>
+          <a href="#prices" id="t-prices"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11V4a1 1 0 0 1 1-1h7l9.4 9.4a1.5 1.5 0 0 1 0 2.1l-5.9 5.9a1.5 1.5 0 0 1-2.1 0z"/><circle cx="7.8" cy="7.8" r="1.3"/></svg><span>Price list</span></a>
+          <a href="#budget" id="t-budget"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 7V5a1.5 1.5 0 0 0-1.5-1.5H5A2 2 0 0 0 5 7.5h14.5A1.5 1.5 0 0 1 21 9v10a1.5 1.5 0 0 1-1.5 1.5H5A2 2 0 0 1 3 18.5v-13M21 12h-4a2 2 0 0 0 0 4h4"/></svg><span>Budget</span></a>
+          <a href="#settings" id="t-settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Settings</span></a>
         </nav>
       </div>
     </header>
@@ -245,18 +247,18 @@
           <details class="card addcard" id="storesBox">
             <summary>Stores <span class="mut" id="stCount"></span></summary>
             <div class="addbody">
-              <p class="sm mut">
-                The stores you compare, in the order they're shown. Untick Compare to keep a store's prices but leave it
-                out of plans. Tick Zabiha Halal Meat on every store you buy halal meat from.
-              </p>
-              <ul class="stl" id="stList"></ul>
               <div class="row stadd">
-                <div style="flex: 2 1 200px">
+                <div style="flex: 1 1 150px">
                   <label for="stNew">New store</label><input id="stNew" placeholder="e.g. Aldi" maxlength="40" />
                 </div>
                 <button class="pri nf" id="stAdd">Add store</button>
               </div>
               <p class="msg" id="stMsg" role="status"></p>
+              <p class="sm mut">
+                Untick Compare to leave a store out of plans. Tick Zabiha Halal Meat where you buy halal meat. ⋯ has the
+                website, the order and Archive.
+              </p>
+              <ul class="stl" id="stList"></ul>
               <details class="hide" id="stArch">
                 <summary>Archived stores</summary>
                 <ul class="stl" id="stArchList"></ul>
@@ -394,8 +396,11 @@
                   />
                 </div>
               </div>
-              <h3 style="margin-top: 22px">Last 6 months</h3>
-              <div class="bars" id="bHist"></div>
+              <div id="bBy"></div>
+              <div class="bsec">
+                <h3>Last 6 months</h3>
+                <div class="bars" id="bHist"></div>
+              </div>
             </div>
             <div>
               <div class="card">
@@ -437,7 +442,7 @@
           <div class="card helpcard" id="help">
             <h2>Help</h2>
             <details id="howtos">
-              <summary>How-tos <span class="mut" id="howtoN"></span></summary>
+              <summary>How-tos Tutorial <span class="mut" id="howtoN"></span></summary>
               <p class="sm mut">Short how-tos that point at the real screen. Tap one to start.</p>
               <ul class="helplist" id="helpList"></ul>
             </details>
@@ -539,6 +544,6 @@
       <form method="dialog"><button class="pri" id="thanksOk">You're welcome</button></form>
     </dialog>
     <script src="js/optimizer.js?v=5469c3fc31"></script>
-    <script src="js/app.js?v=b1587ba2ce"></script>
+    <script src="js/app.js?v=e1fdb3efc7"></script>
   </body>
 </html>
