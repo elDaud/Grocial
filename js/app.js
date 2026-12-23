@@ -388,9 +388,9 @@
   const whenOf = (e) => e.ts || e.at || "";
   function friendOffers(p, sid) {
     if (meatOnly(p) && !halalAt(sid)) return [];
-    const by = {};
+    const by = {}; // who: tells people without a name apart in the community prices
     for (const e of [...(Array.isArray(p.shared?.[sid]) ? p.shared[sid] : []), ...communityFor(p, sid)])
-      if (e && e.by && !otherRegion(e.area) && ageDays(whenOf(e)) <= FRESH_DAYS && (!by[e.by] || whenOf(e) > whenOf(by[e.by]))) by[e.by] = e;
+      if (e && e.by && !otherRegion(e.area) && ageDays(whenOf(e)) <= FRESH_DAYS && (!by[e.who || e.by] || whenOf(e) > whenOf(by[e.who || e.by]))) by[e.who || e.by] = e;
     return Object.values(by)
       .map((e) => offerOf(p, e))
       .filter(Boolean)
@@ -3131,7 +3131,7 @@
                 (n > 1 ? " · " + n + " prices" : "") +
                 "</span>" +
                 (e.by
-                  ? '<span class="src fr" title="' + esc(e.by) + "'s price\">" + esc(ago(whenOf(e))) + "</span>"
+                  ? '<span class="src fr" title="' + (e.by === ANON ? "Shared anonymously" : esc(e.by) + "'s price") + '">' + esc(ago(whenOf(e))) + "</span>"
                   : (() => {
                       const lo = lowNote(p, s.id, r),
                         fb = settings.useShared === false ? null : friendOffers(p, s.id)[0];
@@ -3998,6 +3998,17 @@
     if (!$("#te-total")) return;
     $("#te-total").textContent = money(Math.round(readEntries().reduce((s, x) => s + (+x.a || 0), 0) * 100) / 100);
   };
+  // the editor opens under its trip: when it doesn't fit on the screen there (the last trip, on a phone behind the
+  // tab bar), the page moves up until the trip is at the top
+  function showTripEditor() {
+    const ed = $("#bTrips .tedit");
+    if (!ed) return;
+    const covered = parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0,
+      row = ed.previousElementSibling;
+    if (row.getBoundingClientRect().top >= 0 && ed.getBoundingClientRect().bottom <= innerHeight - covered) return;
+    // not scrollIntoView: on phones it leaves room for the Plan tab's bar, which isn't here
+    scrollBy({ top: row.getBoundingClientRect().top - 10, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }
   function saveTrip(id) {
     const t = budget.trips.find((x) => x.id === id),
       m = $("#te-msg");
@@ -4025,7 +4036,8 @@
     if (d.tedit) {
       tripEdit = tripEdit === d.tedit ? null : d.tedit;
       renderBudget();
-      return updTripTotal();
+      updTripTotal();
+      return showTripEditor();
     }
     if ("eadd" in d) {
       $("#te-rows").insertAdjacentHTML("beforeend", entryRow({ n: "Tax", c: "Tax", a: "" }));
@@ -4313,6 +4325,18 @@
   // "Contribute prices": posts your share to the price inbox (tools/price-inbox/worker.js), which files it as a GitHub
   // issue for review before it goes into data/community-prices.json. Empty url = no Send button.
   const INBOX = { url: "https://grocial-inbox.mdaud1995.workers.dev/submit", to: "MD", ...(window.GROCIAL_INBOX || {}) };
+  // Save together works without a name: the pack goes out as ANON with a random id, so the shared list can tell two
+  // people without a name apart and a newer send replaces that person's older one. Packs with a name carry no id.
+  const ANON = "Anonymous";
+  function anonId() {
+    if (!settings.anonId) {
+      settings.anonId = [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      saveSettings();
+    }
+    return settings.anonId;
+  }
+  const whoOf = (pk) => (pk.id ? "#" + pk.id : nameKey(pk.by));
+  const isMine = (pk) => (pk.id ? pk.id === settings.anonId : !!nameKey(settings.shareName || "") && nameKey(pk.by) === nameKey(settings.shareName));
   function packPrices() {
     const items = products
       .map((p) => {
@@ -4334,7 +4358,7 @@
       .filter(Boolean);
     return {
       grocial: 1,
-      by: (settings.shareName || "").trim() || "A friend",
+      by: (settings.shareName || "").trim() || ANON,
       ...(settings.area ? { area: settings.area } : {}),
       at: today(),
       stores: storeList.filter((s) => !s.archived).map((s) => ({ id: s.id, n: s.n })),
@@ -4366,6 +4390,7 @@
     const day = (x) => (/^\d{4}-\d{2}-\d{2}$/.test(x || "") && x <= today() ? x : "");
     const at = day(d.at) || today();
     const by = String(d.by || "").trim().replace(/\s+/g, " ").slice(0, 30) || "A friend";
+    const id = by === ANON && /^[0-9a-f]{16}$/.test(d.id || "") ? d.id : "";
     const area = String(d.area || "").trim().replace(/\s+/g, " ").slice(0, 40);
     const stores = {};
     for (const x of Array.isArray(d.stores) ? d.stores : [])
@@ -4395,7 +4420,7 @@
         return { n, aka, c: CATS.includes(it.c) ? it.c : null, u: it.u, p };
       })
       .filter(Boolean);
-    return { by, area, at, stores, items };
+    return { by, ...(id ? { id } : {}), area, at, stores, items };
   }
   let review = null; // a friend's pack waiting for you to check the matches: { pack, rows, missing, none }
   function startReview(d) {
@@ -4569,7 +4594,7 @@
     $("#shUse").checked = settings.useShared !== false;
     const fl = friendsList(),
       names = Object.keys(fl).sort();
-    const people = new Set(community.map((p) => p.by).filter((b) => nameKey(b) !== nameKey(settings.shareName || "-")));
+    const people = new Set(community.filter((p) => !isMine(p)).map(whoOf));
     $("#shCount").textContent = names.length ? "(" + plural(names.length, "friend") + ")" : "";
     $("#shComm").classList.toggle("hide", !people.size);
     $("#shComm").textContent = people.size
@@ -4607,7 +4632,7 @@
   };
   const needName = () => {
     if ((settings.shareName || "").trim()) return false;
-    $("#shMsg").textContent = "Add your name first, so friends know whose prices these are.";
+    $("#shMsg").textContent = "Add your name first, so friends know whose prices these are. Only Save together works without one.";
     $("#shName").focus();
     return true;
   };
@@ -4631,16 +4656,17 @@
     $("#shLink").classList.replace("pri", "ghost");
   }
   $("#shSend").onclick = async () => {
-    if (needName()) return;
-    const pack = packPrices();
+    const pack = packPrices(),
+      anon = !(settings.shareName || "").trim();
     if (!pack.items.length) return void ($("#shMsg").textContent = "You have no prices to share yet.");
+    if (anon) pack.id = anonId();
     const b = $("#shSend");
     b.disabled = true;
     $("#shMsg").textContent = "Sending…";
     try {
       const r = await fetch(INBOX.url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(pack) });
       const d = await r.json().catch(() => ({}));
-      const sent = plural(pack.items.length, "product") + " sent to the shared price list.";
+      const sent = plural(pack.items.length, "product") + " sent to the shared price list" + (anon ? " as " + ANON : "") + ".";
       $("#shMsg").textContent = r.ok
         ? "Thank you! Let's build Grocial together and help others in the community save. " + sent
         : d.error || "Couldn't send right now. Try again later.";
@@ -4652,7 +4678,7 @@
       if (r.ok && $("#thanks").showModal) {
         const n = settings.contribs,
           nth = n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
-        $("#thanksName").textContent = pack.by;
+        $("#thanksName").textContent = anon ? "" : ", " + pack.by;
         $("#thanksMsg").textContent = "Your prices for " + plural(pack.items.length, "product") + " are now helping your neighbours shop for less.";
         $("#thanksCount").textContent = n > 1 ? "That's your " + nth + " contribution. 🌟" : "Your first contribution. Welcome aboard! 🌟";
         $("#thanks").showModal();
@@ -4754,15 +4780,14 @@
   function indexCommunity() {
     commIdx = new Map();
     commLook = new Map();
-    const me = nameKey(settings.shareName || "");
     for (const pk of community) {
-      if (me && nameKey(pk.by) === me) continue; // your own prices come back as yours already
+      if (isMine(pk)) continue; // your own prices come back as yours already
       if (otherRegion(pk.area)) continue;
       for (const it of pk.items)
         for (const n of new Set([it.n, ...it.aka].map(canonKey)))
           for (const [sid, es] of Object.entries(it.p)) {
             const a = commIdx.get(n) || [];
-            for (const e of es) a.push({ store: storeKey(pk.stores[sid]), u: it.u, e: { ...e, by: pk.by, ...(pk.area ? { area: pk.area } : {}) } });
+            for (const e of es) a.push({ store: storeKey(pk.stores[sid]), u: it.u, e: { ...e, by: pk.by, who: whoOf(pk), ...(pk.area ? { area: pk.area } : {}) } });
             commIdx.set(n, a);
           }
     }
@@ -4774,10 +4799,9 @@
   function communityOnly() {
     const mine = products.flatMap((p) => namesOf(p).map((n) => ({ p, c: canonKey(n) })));
     const exact = new Set(mine.map((m) => m.c));
-    const me = nameKey(settings.shareName || "");
     const out = new Map();
     for (const pk of community) {
-      if (me && nameKey(pk.by) === me) continue;
+      if (isMine(pk)) continue;
       for (const it of pk.items) {
         const k = nameKey(it.n);
         const cs = [it.n, ...it.aka].map(canonKey);
@@ -5336,7 +5360,7 @@
       t: "Share prices with friends",
       g: "prices",
       steps: [
-        ["prices", "#shName", "Type your name first. It goes with the prices you share.", () => ($("#shareBox").open = true)],
+        ["prices", "#shName", "Type your name so friends know whose prices these are. For Save together you can leave it empty.", () => ($("#shareBox").open = true)],
         ["prices", "#shSend", "Save together adds your prices to the shared list that everyone's Grocial uses."],
         ["prices", "#shLink", "To send them to one friend, copy a link here, or use Download file."],
         ["prices", "#shPick", "Got a file from a friend? Import it here. If they sent a link, just open it."],
@@ -5747,7 +5771,7 @@
   // Scan receipt (In store and Budget tabs): a photo is read on this device (js/receipt-reader.js), made into items
   // and a total (js/receipt.js) and shown for review. Nothing is saved before Save, and the photo is never kept.
   //   scan: { from: "shop" | "budget", photo: blob address, store, date, total, tax, rows, ... } while the dialog is open
-  //   row:  { name, paid, off, qty, unit, unsure, pid, picked, save, size, su } - pid: the product it was matched to;
+  //   row:  { name, paid, off, qty, qtyGuess, unit, unsure, pid, picked, save, size, su } - pid: the product it was matched to;
   //         picked: chosen by hand; save: "Save this price" (null = not touched yet); size, su: the pack the price is for
   const R = window.GrocialReceipt;
   let scan = null;
@@ -5771,13 +5795,14 @@
     r.save = null;
     r.size = null;
   }
+  const scQty = (r) => (+r.qty > 0 ? +r.qty : 1);
   // the pack a row's price is for, and your saved price for the same pack: { price, size, unit, cur, saved }
   // size is "" when the receipt doesn't say and your own prices don't tell
   function scPack(r) {
     const p = scProduct(r),
       sid = scStore(),
       cmp = p ? p.unit : scGuess(r).u,
-      each = r2(((+r.paid || 0) + (r.off || 0)) / (r.qty || 1)),
+      each = r2(((+r.paid || 0) + (r.off || 0)) / scQty(r)),
       own = p && sid ? [p.prices?.[sid], ...(Array.isArray(p.more?.[sid]) ? p.more[sid] : [])].filter((e) => offerOf(p, e)) : [];
     const w = (size, unit) => +size * (factor(cmp, unit) ?? NaN);
     const same = (size, unit) =>
@@ -5787,7 +5812,10 @@
     else if (r.unit === "lb" && dim(cmp) === "lb") [size, unit] = [1, "lb"];
     else {
       const s = r.unit === "lb" ? null : R.sizeOf(r.name);
-      if (s && factor(cmp, s.unit) != null) [size, unit] = [s.size, s.unit];
+      // eggs are sold by the box: "12CT" is a dozen, "18CT" a box of 18
+      const box = /^box/.test(cmp) && s?.unit === "each" && { 12: "dozen", 18: "box of 18" }[s.size];
+      if (box) [size, unit] = [1, box];
+      else if (s && factor(cmp, s.unit) != null) [size, unit] = [s.size, s.unit];
       else {
         // no size on the receipt: the pack you already have a price for, if the two prices are close enough to be it
         const near = own.filter((e) => r.unit !== "lb" && each / e.price > 0.6 && each / e.price < 1.6).sort((a, b) => Math.abs(a.price - each) - Math.abs(b.price - each))[0];
@@ -5822,7 +5850,7 @@
     if (old) text = money(k.price) + ", but your Price list has a newer one: " + money(k.cur.price);
     const noHalal = meatOnly(p) && !halalAt(sid);
     if (noHalal) text = money(k.price) + ". Meat is only compared at " + halalNames();
-    return { k, tick: a.tick && !old && !noHalal && +k.size > 0, text };
+    return { k, tick: a.tick && !r.qtyGuess && !old && !noHalal && +k.size > 0, text };
   }
   const scSaves = (r) => {
     const a = scAdvice(r);
@@ -5921,7 +5949,7 @@
       total: got?.total ?? "",
       guess: got?.guessed ? got.total : null, // the total, when it was worked out and not read
       tax: got?.tax || "",
-      rows: (got?.items || []).map((x) => ({ name: x.name, paid: x.paid, off: x.off, qty: x.qty, unit: x.unit, unsure: x.unsure })),
+      rows: (got?.items || []).map((x) => ({ name: x.name, paid: x.paid, off: x.off, qty: x.qty, unit: x.unit, qtyGuess: x.qtyGuess, unsure: x.unsure })),
       log: true,
       dup: "skip",
       take: null, // take the bought items off the list (or tick them): null = not touched
@@ -6027,7 +6055,13 @@
       (r.paid === "" ? "" : (+r.paid).toFixed(2)) +
       '" /><button type="button" class="x" data-sc="del" aria-label="Remove item ' +
       (i + 1) +
-      '">✕</button></div><div class="scmore">' +
+      '">✕</button></div><div class="scqty"><label>Qty <input data-f="qty" type="number" min="0" step="any" inputmode="decimal" aria-label="Quantity of item ' +
+      (i + 1) +
+      '" value="' +
+      esc(r.qty) +
+      '" /></label><span class="mut">' +
+      scEach(r) +
+      '</span></div><div class="scmore">' +
       scMore(r) +
       "</div></li>"
     );
@@ -6054,12 +6088,18 @@
     }
     return '<ul role="presentation" class="scfix">' + opt("", SC_NONE) + opt("new", SC_NEW) + '</ul><ul role="presentation" class="scall">' + list + "</ul>";
   }
+  // next to the Qty: what one costs, before a discount. Weighed items show their pounds
+  function scEach(r) {
+    const each = scPack(r).price;
+    if (r.unit === "lb") return "lb" + (each > 0 ? " · " + money(each) + " per lb" : "");
+    return scQty(r) !== 1 && each > 0 ? money(each) + " each" : "";
+  }
   function scMore(r) {
     const p = scProduct(r),
       a = scAdvice(r),
       on = p && list.items.some((x) => x.id === p.id);
     const bits = [];
-    if (r.qty !== 1) bits.push(fmtQty(r.qty) + (r.unit === "lb" ? " lb" : " ×"));
+    if (r.qtyGuess) bits.push("Did you buy " + fmtQty(r.qty) + "? Check the Qty");
     if (r.off > 0) bits.push(money(r.off) + " off");
     if (on) bits.push("on your list");
     let h =
@@ -6427,12 +6467,17 @@
       }
       if (el.id === "scTax") scan.tax = el.value;
       else if (el.id === "scTotal") scan.total = el.value;
-      else if (f === "name" || f === "paid") {
+      else if (f === "name" || f === "paid" || f === "qty") {
         const { li, r } = rowOf(el);
         r[f] = el.value;
-        r.unsure = false;
-        li.classList.remove("unsure");
+        if (f === "qty") {
+          r.qtyGuess = false;
+          r.save = null; // another price each: the tick starts over
+        }
+        r.unsure = !!r.qtyGuess;
+        li.classList.toggle("unsure", r.unsure);
         if (f === "name") scMatch(r);
+        li.querySelector(".scqty .mut").textContent = scEach(r);
         more(li, r);
       } else if (f === "size") {
         const { r } = rowOf(el);

@@ -10,7 +10,8 @@
 //     guessed: true when no line said "total" and the last price is taken for it, because the items add up to it
 //     items: [{ name, raw, qty, unit, price, off, paid, unsure }]
 //       price: the line's price before its discount, off: the discount (0 or more), paid: price - off
-//       qty and unit ("each" or "lb"): from a "2 @ 1.49" or "2.66 lb @ .54" line, else 1 and "each"
+//       qty and unit ("each" or "lb"): from a "2 @ 1.49" or "2.66 lb @ .54" line, "x2" or "QTY 2", else 1 and "each"
+//       qtyGuess: the count is only a number in front of the name ("2 WHOLE MILK"), which can be part of the name
 //       unsure: shown in yellow on the review screen
 //     sum: items + tax; diff: total - sum (null without a total). 0 means everything adds up.
 //
@@ -62,6 +63,21 @@
     if (m && +m[1] > 0) return { qty: +m[1], unit: "each", cost: r2((+m[1] / (+m[2] || 1)) * num(m[3])), rest: cut(text, m) };
     return null;
   }
+  // a count next to the name, on a line with a price: { text, qty } or { text, lead } or { text }
+  //   "MILK 2 3.48" or "2 MILK 3.48" costing 6.96: proven by the sum. "MILK x2", "2 x MILK", "MILK QTY 2": said in words
+  //   "2 MILK": lead, which may as well be part of the name ("7 UP") or a line number
+  function countIn(text, price) {
+    const u = /\s\$?(\d{0,3}[.,]\d{2})(?:\s+(\d{1,2}))?$/.exec(text);
+    if (u) {
+      const rest = text.slice(0, u.index).trim(),
+        n = u[2] ? [null, "", u[2]] : /^(.*\D)\s(\d{1,2})$/.exec(rest) || (/^\d{1,2}\s/.test(rest) ? [null, rest.replace(/^\d+\s+/, ""), /^\d+/.exec(rest)[0]] : null);
+      if (n && +n[2] > 0 && Math.abs(+n[2] * num(u[1]) - price) <= 0.02) return { text: u[2] ? rest : n[1], qty: +n[2] };
+    }
+    const m = /(?:^|\s)QTY[\s:.]*(\d{1,2})(?=\s|$)/i.exec(text) || /\s[x×]\s?(\d{1,2})$/i.exec(text) || /^(\d{1,2})\s?[x×]\s(?=\s*[A-Za-z])/i.exec(text);
+    if (m && +m[1] > 0) return { text: cut(text, m), qty: +m[1] };
+    const l = /^(\d{1,2})\s+(?=[A-Za-z]{2})(?!(?:LBS?|OZ|CT|CNT|PK|PACK|GAL|QT|ML|KG|G|PC|PCS|IN|INCH|DOZ|DZ|UP)\b)/i.exec(text);
+    return l && +l[1] > 0 ? { text, lead: +l[1] } : { text };
+  }
   const cut = (text, m) => (text.slice(0, m.index) + " " + text.slice(m.index + m[0].length)).trim();
 
   // ---------- what a line is ----------
@@ -84,7 +100,7 @@
     return s
       .replace(/[$|_~*=“”"«»{}\[\]<>\\]+/g, " ")
       .replace(/\b[\dOoIlSB]*\d{5}[\dOoIlSB]*[A-Z]{0,2}\b/g, " ") // barcodes and item numbers
-      .replace(/^\s*(?:\d{1,2}\s+(?=\D))?/, (m) => (/^\s*\d+\s+$/.test(m) && !/^\s*\d+\s+(?:LB|OZ|CT|PK|GAL|PC)\b/i.test(s) ? "" : m))
+      .replace(/^\s*(?:\d{1,2}\s+(?=\D))?/, (m) => (/^\s*\d+\s+$/.test(m) && !/^\s*\d+\s+(?:LB|OZ|CT|PK|GAL|PC|UP)\b/i.test(s) ? "" : m))
       .replace(/(?<!\bVIT(?:AMIN)?)(?:\s+(?:[FNTXOBAPREH]|TF|KF|NF|FS))+\s*$/i, "") // tax flags left at the end
       .replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9%)]+$/g, "")
       .replace(/\s+/g, " ")
@@ -194,12 +210,16 @@
         price: r2(price),
         off: 0,
         paid: r2(price),
+        qtyGuess: false,
+        lead: how.lead,
         unsure: how.conf < SURE || how.fixed || letters(name) < 3 || price >= 200 || (!!d && Math.abs(d.cost - price) > 0.02),
       });
     };
+    // an item (not a total or a payment) at this price
+    const costs = (t, price) => !!t && Math.abs((endPrice(t)?.n ?? NaN) - price) <= 0.02 && ![SUBTOTAL, TAX, TOTAL, SKIP].some((re) => re.test(key(t)));
     const fits = (d, price) => (d && Math.abs(d.cost - price) <= 0.02 ? d : null);
     let line = "";
-    for (const { text, conf } of lines) {
+    for (const [i, { text, conf }] of lines.entries()) {
       line = text;
       const k = key(text),
         food = FOODY.test(k);
@@ -241,6 +261,8 @@
         if (letters(own) >= 3 && !/^(EA|EACH|LBS?|FOR|NET|TARE|WT)$/i.test(own)) {
           if (cost != null) add(own, text, cost, at, d);
           else pend = { name: own, raw: text, conf, d };
+        } else if (cost == null && !(!pend && last?.qty === 1 && Math.abs(last.price - d.cost) <= 0.02) && costs(lines[i + 1]?.text, d.cost)) {
+          ahead = d; // the next line costs exactly this: it's that item's, whatever name (or store) is above
         } else if (pend && (cost != null || d.cost > 0)) {
           add(pend.name, pend.raw, cost ?? d.cost, { conf: Math.min(conf, pend.conf), fixed: at.fixed }, d);
           pend = null;
@@ -248,6 +270,13 @@
           last.qty = d.qty;
           last.unit = d.unit;
         } else ahead = { ...d, cost: cost ?? d.cost };
+        continue;
+      }
+      const q = p ? countIn(p.before, p.n) : /^QTY[\s:.]*(\d{1,2})$/i.exec(text);
+      if (!p && q) {
+        // "QTY 2" on its own: the name above it, still without a price, or else the item above it
+        if (pend) pend.qty = +q[1] || 1;
+        else if (items.length && items.at(-1).qty === 1) items.at(-1).qty = +q[1] || 1;
         continue;
       }
       if (!p) {
@@ -261,7 +290,9 @@
         pend = null;
         continue;
       }
-      const name = cleanName(p.before),
+      const name = cleanName(q.text),
+        qty = q.qty || (letters(name) < 2 && pend?.qty),
+        said = qty ? { qty, unit: "each", cost: p.n } : null,
         named = letters(name) >= 2;
       if (p.n < 0) {
         const last = items.at(-1),
@@ -280,10 +311,23 @@
       }
       // "WAS 5.00", "REG 3.99": what it used to cost, not another item
       if (/^(WAS|REG(ULAR)?|ORIG(INAL)?|COMPARE)\b/.test(k) || (OFF.test(k) && /^(YOU |SHOPPERS CLUB |MEMBER |TOTAL )?SAV/.test(k))) continue;
-      if (named) add(name, text, p.n, { conf, fixed: p.fixed }, fits(ahead, p.n));
-      else if (pend) add(pend.name, pend.raw, p.n, { conf: Math.min(conf, pend.conf), fixed: p.fixed }, pend.d || fits(ahead, p.n));
+      if (named) add(name, text, p.n, { conf, fixed: p.fixed, lead: q.lead }, fits(ahead, p.n) || said);
+      else if (pend) add(pend.name, pend.raw, p.n, { conf: Math.min(conf, pend.conf), fixed: p.fixed }, pend.d || fits(ahead, p.n) || said);
       else add("", text, p.n, { conf, fixed: true }); // a price with no readable name
       pend = ahead = null;
+    }
+    // numbers in front of the names: 1, 2, 3 down the receipt are line numbers; a column with a 1 in it is the count;
+    // else it's a guess, and a big one is more likely part of the name
+    const leads = items.filter((x) => x.lead),
+      inOrder = leads.every((x, i) => x.lead === i + 1),
+      column = !inOrder && leads.some((x) => x.lead === 1);
+    for (const x of items) {
+      if (x.lead > 1 && x.qty === 1 && x.unit === "each" && !(inOrder && leads.length > 2) && (column || x.lead < 10)) {
+        x.qty = x.lead;
+        x.qtyGuess = !column;
+        x.unsure = x.unsure || x.qtyGuess;
+      }
+      delete x.lead;
     }
     // the word "total" can be unreadable: when the receipt ends in a price that is exactly the sum of the items above
     // it, that's probably the total. Three items of 1, 2 and 3 look the same, so it's a guess and the user is told.
@@ -405,7 +449,7 @@
     pnt: "peanut", pb: "peanut butter", crm: "cream", lg: "large", lrg: "large", egg: "egg", bsmti: "basmati", ppr: "pepper", grlc: "garlic", cuke: "cucumber", cilntro: "cilantro",
   };
   // words that don't say what the product is: brands, sizes, packaging
-  const NOISE = /^(gv|great|value|mm|marketside|weg|wegmans|organic|fresh|large|small|medium|bag|bagged|box|pack|pk|ct|count|oz|lb|gal|gallon|half|each|ea|family|fam|usda|the|of|and|a|food|you|feel|good|about|natural|premium|classic|original|brand|plain|pln|regular|iodized|table|\d.*)$/;
+  const NOISE = /^(gv|great|value|mm|marketside|weg|wegmans|organic|fresh|large|small|medium|bag|bagged|box|pack|pk|ct|count|oz|lb|gal|gallon|half|each|ea|family|fam|usda|the|of|and|a|food|you|feel|good|about|natural|premium|classic|original|brand|dozen|doz|dz|plain|pln|regular|iodized|table|\d.*)$/;
   const singular = (w) =>
     w.length > 4 && w.endsWith("ies") ? w.slice(0, -3) + "y" : w.length > 4 && /(ches|shes|xes|oes|sses)$/.test(w) ? w.slice(0, -2) : w.length > 3 && w.endsWith("s") && !/(ss|us|is)$/.test(w) ? w.slice(0, -1) : w;
   const wordsOf = (s) =>
