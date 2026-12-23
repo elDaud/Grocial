@@ -11,8 +11,8 @@
 //     groceries) and left out when it falls outside its range; products not in the guide are kept
 //   - a submission where most prices are outliers (4 or more prices, over half dropped) is held: it stays open
 //     with the label price-held for a person to look at, and nothing from it is used
-//   - several sends from the same name in one run: only the newest counts, the others are closed as replaced
-// Accepted prices replace that person's earlier pack (one pack per name), the file is committed to main, and the
+//   - several sends from the same person in one run: only the newest counts, the others are closed as replaced
+// Accepted prices replace that person's earlier pack (one pack per name, or per random id for sends without a name), the file is committed to main, and the
 // issue is closed with a short report of what was kept and dropped.
 //
 // Env: GITHUB_TOKEN, GITHUB_REPOSITORY (owner/name). DRY_RUN=1 prints the result without writing anything.
@@ -66,6 +66,8 @@ function cleanPack(d, sentAt) {
   if (!d || d.grocial !== 1 || !Array.isArray(d.items)) return null;
   const by = text(d.by, 30);
   if (!/\p{L}/u.test(by)) return null;
+  // sent without a name: the app's random id tells one Anonymous from another
+  const id = by === "Anonymous" && /^[0-9a-f]{16}$/.test(d.id || "") ? d.id : "";
   const stores = {};
   for (const x of Array.isArray(d.stores) ? d.stores : []) if (x && typeof x.id === "string" && /\p{L}/u.test(x.n || "")) stores[text(x.id, 40)] = text(x.n, 40);
   const items = [];
@@ -84,14 +86,17 @@ function cleanPack(d, sentAt) {
     if (Object.keys(p).length)
       items.push({ n, ...(Array.isArray(it.aka) && it.aka.length ? { aka: it.aka.map((x) => text(x, 80)).filter((x) => /\p{L}/u.test(x)).slice(0, 10) } : {}), ...(CATS.includes(it.c) ? { c: it.c } : {}), u: it.u, p });
   }
-  return items.length ? { grocial: 1, by, ...(text(d.area, 40) ? { area: text(d.area, 40) } : {}), at: sentAt, stores, items } : null;
+  return items.length ? { grocial: 1, by, ...(id ? { id } : {}), ...(text(d.area, 40) ? { area: text(d.area, 40) } : {}), at: sentAt, stores, items } : null;
 }
 
+// who a pack is from: its name, or the random id of someone who left the name empty
+const who = (pk) => (pk.id ? "#" + pk.id : key(pk.by));
+
 // rates other people report: "product|store" -> [rate]
-function reference(packs, skipBy) {
+function reference(packs, from) {
   const m = new Map();
   for (const pk of packs) {
-    if (key(pk.by) === key(skipBy)) continue;
+    if (who(pk) === who(from)) continue;
     for (const it of pk.items)
       for (const [sid, es] of Object.entries(it.p))
         for (const e of es) {
@@ -104,7 +109,7 @@ function reference(packs, skipBy) {
   return m;
 }
 function checkPack(pack, packs) {
-  const ref = reference(packs, pack.by);
+  const ref = reference(packs, pack);
   const dropped = [];
   let total = 0, single = 0;
   for (const it of pack.items)
@@ -150,7 +155,7 @@ async function main() {
   const toMap = (st) => (Array.isArray(st) ? Object.fromEntries(st.filter((x) => x && x.id).map((x) => [x.id, x.n])) : st || {});
   let packs = (Array.isArray(doc.packs) ? doc.packs : []).filter((p) => p && p.grocial === 1 && Array.isArray(p.items)).map((p) => ({ ...p, stores: toMap(p.stores) }));
 
-  // newest send per name wins
+  // newest send per person wins
   const parsed = issues.map((i) => {
     const m = String(i.body || "").match(/```json\s*([\s\S]*?)```/);
     let pack = null;
@@ -160,7 +165,7 @@ async function main() {
     return { i, pack };
   });
   const newest = new Map();
-  for (const x of parsed) if (x.pack) newest.set(key(x.pack.by), x);
+  for (const x of parsed) if (x.pack) newest.set(who(x.pack), x);
 
   const done = [];
   for (const x of parsed) {
@@ -169,7 +174,7 @@ async function main() {
       done.push(() => say(n, "Nothing usable in this send (no prices the app can read). Closed without changes.").then(() => close(n, "not_planned")));
       continue;
     }
-    if (newest.get(key(x.pack.by)) !== x) {
+    if (newest.get(who(x.pack)) !== x) {
       done.push(() => say(n, "A newer send from " + x.pack.by + " replaced this one.").then(() => close(n, "not_planned")));
       continue;
     }
@@ -182,7 +187,7 @@ async function main() {
       continue;
     }
     // nothing left after the checks: keep the person's earlier prices
-    if (x.pack.items.length) packs = [...packs.filter((p) => key(p.by) !== key(x.pack.by)), x.pack];
+    if (x.pack.items.length) packs = [...packs.filter((p) => who(p) !== who(x.pack)), x.pack];
     done.push(() =>
       say(
         n,
@@ -192,7 +197,7 @@ async function main() {
     );
   }
 
-  packs.sort((a, b) => a.by.localeCompare(b.by));
+  packs.sort((a, b) => a.by.localeCompare(b.by) || String(a.id || "").localeCompare(String(b.id || "")));
   const file = packs.map((p) => ({ ...p, stores: Object.entries(p.stores).map(([id, n]) => ({ id, n })) }));
   const out = JSON.stringify({ grocial: 1, note: doc.note || "Shared prices, merged by tools/merge-prices.js. One pack per person.", updated: new Date().toISOString().slice(0, 10), packs: file }, null, 1) + "\n";
   if (DRY) console.log(out.slice(0, 2000));
@@ -206,4 +211,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch((e) => ((process.exitCode = 1), console.error(e)));
-module.exports = { cleanPack, checkPack, guideRange };
+module.exports = { cleanPack, checkPack, guideRange, who };

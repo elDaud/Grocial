@@ -636,6 +636,26 @@ test('[budget] a logged trip can be edited: remove a wrong item, add tax, change
     ok((await text(page, '#te-msg')).startsWith('A trip needs a total above $0.'));
   }, { hash: '#shop' }));
 
+test('[budget] the pencil on the last trip moves the page so the trip and Save trip are both on the screen, on phones and computers', async () => {
+  const m = new Date().toISOString().slice(0, 8);
+  const trips = [1, 2, 3, 4, 5].map(i => ({ id: 't' + i, date: m + '01', store: 'walmart', amount: 10 * i, note: '', cats: { Dairy: 5, Cereals: 10 * i - 5 }, items: [{ n: 'Milk', c: 'Dairy', a: 5 }, { n: 'Rice', c: 'Cereals', a: 10 * i - 5 }] }));
+  for (const viewport of [{ width: 360, height: 740 }, { width: 390, height: 844 }, { width: 1280, height: 640 }])
+    await withPage({}, async page => {
+      await page.evaluate(t => { const d = JSON.parse(localStorage.getItem('gco-v1')); d.budget = { monthly: 600, trips: t }; localStorage.setItem('gco-v1', JSON.stringify(d)); }, trips);
+      await page.reload();
+      const pen = page.locator('[data-tedit]').last();
+      await pen.waitFor();
+      // the last trip just above the bottom of the screen (or the tab bar)
+      await pen.evaluate(e => e.scrollIntoView({ block: 'end' }));
+      await pen.click();
+      await page.waitForFunction(() => {
+        const nav = document.querySelector('nav').getBoundingClientRect(), floor = nav.top > innerHeight / 2 ? nav.top : innerHeight;
+        const ed = document.querySelector('.tedit'), row = ed.previousElementSibling.getBoundingClientRect();
+        return row.top >= 0 && ed.querySelector('[data-esave]').getBoundingClientRect().bottom <= floor;
+      }, null, { timeout: 4000 });
+    }, { viewport, hash: '#budget' });
+});
+
 test('[ui] (i) buttons open and close their help text', () => withPage({ products: MIX }, async page => {
   await form(page);
   eq(await page.isVisible('#i-cmp'), false);
@@ -1680,6 +1700,39 @@ test('[share] Send my prices posts the share to the inbox; community prices are 
     ok(!st.products.some(p => p.shared), 'nothing written to your data');
     await page.goto(page.url().split('#')[0] + '#plan');
     ok(/Wegmans[\s\S]*\$2\.99/.test(await page.locator('#planOut .receipts').innerText()), 'plan uses community price');
+    eq(o.errors, [], 'page errors');
+  } finally { await o.ctx.close(); }
+});
+
+test('[share] Save together without a name goes out as Anonymous; other people without a name stay separate', async () => {
+  const at = new Date().toISOString().slice(0, 10), mine = 'aaaaaaaaaaaaaaaa';
+  const anon = (id, price) => ({ grocial: 1, by: 'Anonymous', id, at, stores: [{ id: 'w', n: 'Wegmans' }], items: [{ n: 'Whole milk', u: 'gal', c: 'Dairy', p: { w: [{ price, size: 1, unit: 'gal', at }] } }] });
+  const o = await open({ products: [P('m1', 'Whole milk', 'Dairy', 'gal', { walmart: [3.48, 1, 'gal'] })], settings: { ...NEUTRAL, anonId: mine } },
+    { hash: '#prices', inbox: 'https://inbox.example/submit', community: { grocial: 1, packs: [anon(mine, 1.11), anon('bbbbbbbbbbbbbbbb', 2.99), anon('cccccccccccccccc', 2.79)] } });
+  try {
+    const { page } = o;
+    const sent = [];
+    await o.ctx.route('https://inbox.example/submit', r => { sent.push(JSON.parse(r.request().postData())); r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: '{"ok":true}' }); });
+    await page.waitForFunction(() => /Shared prices from 2 people/.test(document.querySelector('#shComm').textContent)); // not your own
+    const table = await page.locator('#ptable').innerHTML();
+    ok(/\$2\.79/.test(table) && !/\$1\.11/.test(table) && /Shared anonymously/.test(table), 'the cheapest of the other two, never your own');
+    await page.evaluate(() => (document.querySelector('#shareBox').open = true));
+    await page.click('#shSend');
+    await page.locator('#thanks').waitFor();
+    eq(await text(page, '#thanksT'), 'Thank you! 💚');
+    ok((await text(page, '#shMsg')).endsWith('1 product sent to the shared price list as Anonymous.'));
+    await page.click('#thanksOk');
+    // with a name, the id stays out
+    await page.fill('#shName', 'Sara'); await page.dispatchEvent('#shName', 'change');
+    await page.click('#shSend');
+    await page.locator('#thanks').waitFor();
+    eq(await text(page, '#thanksT'), 'Thank you, Sara! 💚');
+    eq(sent.map(p => [p.by, p.id]), [['Anonymous', mine], ['Sara', undefined]]);
+    await page.click('#thanksOk');
+    // a link or file for friends still asks for a name
+    await page.fill('#shName', ''); await page.dispatchEvent('#shName', 'change');
+    await page.click('#shLink');
+    ok((await text(page, '#shMsg')).startsWith('Add your name first'));
     eq(o.errors, [], 'page errors');
   } finally { await o.ctx.close(); }
 });
