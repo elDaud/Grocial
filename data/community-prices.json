@@ -1,8 +1,54 @@
 {
  "grocial": 1,
  "note": "Shared prices sent in with Send my prices and reviewed. One pack per person; see docs/community-prices.md.",
- "updated": "2026-12-20",
+ "updated": "2026-12-23",
  "packs": [
+  {
+   "grocial": 1,
+   "by": "Anonymous",
+   "id": "94a965fa15c357cd",
+   "area": "14226",
+   "at": "2026-12-23",
+   "stores": [
+    {
+     "id": "walmart",
+     "n": "Walmart"
+    },
+    {
+     "id": "wegmans",
+     "n": "Wegmans"
+    },
+    {
+     "id": "zubaidah",
+     "n": "Zubaidah"
+    },
+    {
+     "id": "alaqsa",
+     "n": "Al-Aqsa"
+    },
+    {
+     "id": "spresh",
+     "n": "Spresh"
+    }
+   ],
+   "items": [
+    {
+     "n": "Green chilli",
+     "c": "Vegetables",
+     "u": "lb",
+     "p": {
+      "spresh": [
+       {
+        "price": 4,
+        "size": 1,
+        "unit": "lb",
+        "at": "2026-12-22"
+       }
+      ]
+     }
+    }
+   ]
+  },
   {
    "grocial": 1,
    "by": "HR",
