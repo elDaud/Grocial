@@ -300,7 +300,7 @@ test('[scan] In store: prices ticked by the rules, bought items leave the list, 
   const d = await stored(page), pr = Object.fromEntries(d.products.map((p) => [p.id, p]));
   eq([pr.m.prices.walmart.price, pr.b.prices.walmart.price, pr.r.prices.walmart.price, pr.r.prices.walmart.size], [3.48, 0.7, 11.5, 10]);
   // the price before the discount, for the 18 pack, next to the dozen
-  eq([pr.e.prices.walmart.price, pr.e.more.walmart.map((e) => [e.price, e.size, e.unit])], [3, [[5, 18, 'each']]]);
+  eq([pr.e.prices.walmart.price, pr.e.more.walmart.map((e) => [e.price, e.size, e.unit])], [3, [[5, 1, 'box of 18']]]);
   eq([d.list.items.map((i) => i.id), d.shop.checked], [['c'], {}]);
   const t = d.budget.trips[0];
   eq([d.budget.trips.length, t.store, t.date, t.amount, t.cats], [1, 'walmart', day(0), 30.72, { Dairy: 6.98, Fruits: 1.4, Cereals: 11.5, Other: 9.97, Tax: 0.87 }]);
@@ -482,6 +482,19 @@ test('[scan] Qty: filled in, changes the price of one, and a guess is never tick
   eq([at('m'), at('r')], [[[3.6, 1, 'gal']], [[11.5, 10, 'lb']]]);
   ok(at('e').some((e) => e[0] === 5), JSON.stringify(at('e')));
   eq([d.budget.trips[0].amount, d.budget.trips[0].items.map((x) => x.a)], [41.6, [7.2, 10, 1.4, 23]]);
+}));
+
+test('[scan] eggs at a new store: saved for the box, whatever way the receipt writes it', () => withScan(WEEK(), async (page) => {
+  for (const [line, qty, size, unit] of [['EGGS 12CT 3.25', '1', '1', 'dozen'], ['2 @ 3.25\nEGGS 12CT 6.50', '2', '1', 'dozen'], ['EGGS DOZEN 3.25', '1', '1', 'dozen'], ['EGGS 3.25', '1', '1', 'dozen'], ['EGGS 18CT 3.25', '1', '1', 'box of 18']]) {
+    await scan(page, 'budget', lines('AL NOOR MARKET\n' + line + '\nTOTAL 6.50'));
+    await page.click('[data-sc=addstore]');
+    eq([await page.inputValue('[data-f=qty]'), await page.inputValue('[data-f=size]'), await page.inputValue('[data-f=su]'), await ticks(page)], [qty, size, unit, [true]], line);
+    ok((await text(page, '.scsize span')).includes('$3.25 for'), line);
+    if (line !== 'EGGS 18CT 3.25') await page.click('#scClose');
+  }
+  await save(page);
+  const e = (await stored(page)).products.find((p) => p.id === 'e').prices['al-noor-market'];
+  eq([e.price, e.size, e.unit], [3.25, 1, 'box of 18']);
 }));
 
 test('[scan] unreadable photo: shown with Type it in; closing saves nothing and forgets the photo', () => withScan(WEEK(), async (page) => {

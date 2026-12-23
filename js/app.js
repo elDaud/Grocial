@@ -5788,7 +5788,10 @@
     else if (r.unit === "lb" && dim(cmp) === "lb") [size, unit] = [1, "lb"];
     else {
       const s = r.unit === "lb" ? null : R.sizeOf(r.name);
-      if (s && factor(cmp, s.unit) != null) [size, unit] = [s.size, s.unit];
+      // eggs are sold by the box: "12CT" is a dozen, "18CT" a box of 18
+      const box = /^box/.test(cmp) && s?.unit === "each" && { 12: "dozen", 18: "box of 18" }[s.size];
+      if (box) [size, unit] = [1, box];
+      else if (s && factor(cmp, s.unit) != null) [size, unit] = [s.size, s.unit];
       else {
         // no size on the receipt: the pack you already have a price for, if the two prices are close enough to be it
         const near = own.filter((e) => r.unit !== "lb" && each / e.price > 0.6 && each / e.price < 1.6).sort((a, b) => Math.abs(a.price - each) - Math.abs(b.price - each))[0];

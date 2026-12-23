@@ -449,7 +449,7 @@
     pnt: "peanut", pb: "peanut butter", crm: "cream", lg: "large", lrg: "large", egg: "egg", bsmti: "basmati", ppr: "pepper", grlc: "garlic", cuke: "cucumber", cilntro: "cilantro",
   };
   // words that don't say what the product is: brands, sizes, packaging
-  const NOISE = /^(gv|great|value|mm|marketside|weg|wegmans|organic|fresh|large|small|medium|bag|bagged|box|pack|pk|ct|count|oz|lb|gal|gallon|half|each|ea|family|fam|usda|the|of|and|a|food|you|feel|good|about|natural|premium|classic|original|brand|plain|pln|regular|iodized|table|\d.*)$/;
+  const NOISE = /^(gv|great|value|mm|marketside|weg|wegmans|organic|fresh|large|small|medium|bag|bagged|box|pack|pk|ct|count|oz|lb|gal|gallon|half|each|ea|family|fam|usda|the|of|and|a|food|you|feel|good|about|natural|premium|classic|original|brand|dozen|doz|dz|plain|pln|regular|iodized|table|\d.*)$/;
   const singular = (w) =>
     w.length > 4 && w.endsWith("ies") ? w.slice(0, -3) + "y" : w.length > 4 && /(ches|shes|xes|oes|sses)$/.test(w) ? w.slice(0, -2) : w.length > 3 && w.endsWith("s") && !/(ss|us|is)$/.test(w) ? w.slice(0, -1) : w;
   const wordsOf = (s) =>
