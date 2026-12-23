@@ -24,7 +24,7 @@ Other things worth knowing:
 - **Fair comparisons:** each price is turned into a rate per lb, piece, gallon or egg box. A store can have several pack sizes (2 lb and 5 lb bags), and a price can carry a variety label (Gala, Honeycrisp).
 - **Trip settings** decide when an extra store is worth the trip. One rule is in view (an extra store must save at least $5); minimum basket ($25), trip cost ($5), store limit (4) and the halal free stop are under **More options**. Each rule can be turned off.
 - **Scan receipt** (In store and Budget tabs) reads a photo of a receipt on the device, shows the items for review, then logs the trip and saves the prices you tick. See [Receipt scan](#receipt-scan).
-- **Whole bags:** a store that only sells something in a bigger bag is charged for the whole bag, and the receipt says how many bags to buy.
+- **Whole packs, cheapest size:** bags, gallons and egg boxes are bought in whole packs. At each store the plan uses the cheapest way to get at least what you asked for (a 5 lb bag when it costs less than the 4 lb bag on your list, two half gallons when there's no gallon). One size smaller is allowed (4 lb for 5 lb, a dozen for 18, half a gallon for a gallon) only when it's cheaper per lb, egg or gallon than every full-size option. Any swap is labelled on the plan and in the in-store list.
 - **Price buttons** under each list item: green is the cheapest, red the priciest, ✓ the store the plan uses, and yellow a store you picked. When the plan skips the cheapest store to save a trip, the item says so.
 - **Saved lists** such as "Weekly staples" can be loaded or added to the current list.
 - **On a phone,** a sticky bar shows the best plan total and opens the plan in a bottom sheet.

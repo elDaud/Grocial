@@ -1004,17 +1004,56 @@
     o.zubaidahFixed = settings.zubaidahFixed !== false;
     return o;
   }
-  // the rate a store charges for one list line: a chosen variety only at its store, a bag by its nearest bag, else the cheapest price
+  // the rate a store charges for one list line: a chosen variety only at its store, else the cheapest price (packs: packLine)
   function lineRate(p, o, s) {
     if (o[0].startsWith("var:")) return { r: s === o[5] ? (varOffer(p, s, o[6])?.r ?? null) : null, mw: null };
-    if (o[0].startsWith("bag:")) {
-      const b = bagOffer(p, s, o[3]);
-      return { r: b ? b.r : null, mw: b ? b.w : null };
-    }
     // any other size (lb, oz, gal, piece...): the store's loose or single price, not a big bag's cheaper rate.
     // With no loose price, its nearest size (as for bags), noted on the receipt for a per-lb product
     const b = bagOffer(p, s, (CMP[p.unit] || CMP.each)[1]);
     return { r: b ? b.r : null, mw: b ? b.w : null };
+  }
+  // a pack on the list (qty packs of w: a bag of potatoes, a gallon of milk, a box of eggs): at each store, the
+  // cheapest way to get at least that much in whole packs of any size it sells (loose counts as 1 lb bags), e.g. one
+  // 5 lb bag when it costs less than the 4 lb bag asked for, or two half gallons when there's no gallon.
+  // When the asked size is one the product comes in, one size smaller is also allowed (sizes are the ones it comes
+  // in at any store: 5 lb asked, 4 lb bag; 18 eggs asked, box of 12), one smaller pack per pack asked for, but only
+  // when its price per unit beats the asked size and every bigger one at every store, so a plan never picks it
+  // just for being less food.
+  // Returns { store: { o: offer, n: packs, cost, same } }; same is the asked size at that store, if it sells it.
+  const PACKED = ["gal", "box12", "box18"];
+  function packLine(p, w, qty) {
+    const need = w * qty,
+      base = (CMP[p.unit] || CMP.each)[1],
+      near = (a, b) => Math.abs(a - b) < 0.005,
+      found = {};
+    const sizes = [...new Set(STORES.flatMap((st) => offers(p, st.id).map((o) => +o.w.toFixed(2))))]
+      .filter((x) => p.unit !== "lb" || !near(x, 1))
+      .sort((a, b) => a - b);
+    const down = sizes.some((x) => near(x, w)) ? sizes.filter((x) => x < w - 0.005).pop() : undefined;
+    let bestRate = Infinity;
+    for (const st of STORES) {
+      const os = offers(p, st.id);
+      if (!os.length) continue;
+      let full = null,
+        same = null,
+        dn = null;
+      for (const o of os) {
+        // the asked size keeps its exact amount (1.5 bags stays 1.5 bags); other sizes are bought in whole bags
+        const n = near(o.w, w) ? qty : Math.max(1, Math.ceil(need / o.w - 1e-6)),
+          c = { o, n, cost: (n * o.w * o.r) / base };
+        if (!full || c.cost < full.cost - 1e-9 || (Math.abs(c.cost - full.cost) < 1e-9 && Math.abs(o.w - w) < Math.abs(full.o.w - w))) full = c;
+        if (near(o.w, w) && (!same || c.cost < same.cost)) same = c;
+        if (down != null && near(o.w, down) && (!dn || o.r < dn.o.r)) dn = { o, n: qty, cost: (qty * o.w * o.r) / base };
+        if (o.w > w - 0.005) bestRate = Math.min(bestRate, c.cost / (n * o.w));
+      }
+      found[st.id] = { full, same, dn };
+    }
+    const out = {};
+    for (const [sid, x] of Object.entries(found)) {
+      const small = x.dn && x.dn.o.r / base < bestRate - 1e-9 && x.dn.cost < x.full.cost - 1e-9;
+      out[sid] = { ...(small ? x.dn : x.full), same: x.same };
+    }
+    return out;
   }
   // the cost of one list line at every store; the choice of stores is made by GrocialOpt.planStores (js/optimizer.js)
   function optimize() {
@@ -1027,6 +1066,24 @@
         bag = o[0].startsWith("bag:"),
         qty = cleanQty(it.qty),
         at = {};
+      if (bag || (PACKED.includes(p.unit) && !o[0].startsWith("var:"))) {
+        const base = (CMP[p.unit] || CMP.each)[1],
+          bl = packLine(p, o[3], qty);
+        for (const s of ids) {
+          const x = bl[s];
+          if (!x) continue;
+          const other = Math.abs(x.o.w - o[3]) >= 0.005,
+            cost = Math.round(x.cost * 100 + 1e-7) / 100;
+          at[s] = {
+            p, k, qty, u: o[0], ur: (x.o.r * o[3]) / base, s, r: x.o.r, cost, pack: o[3],
+            // a different pack size: how many to buy, and what it saves over the asked size at this store
+            mw: other ? x.o.w : null,
+            bags: other ? x.n : 0,
+            save: other && x.same ? Math.round((x.same.cost - x.cost) * 100 + 1e-7) / 100 : null,
+          };
+        }
+        return at;
+      }
       for (const s of ids) {
         const { r, mw } = lineRate(p, o, s);
         if (r == null) continue;
@@ -1094,6 +1151,26 @@
       : [];
     return { rows, best, unpriced, singles, res, os, lineAt, manual, free, partial };
   }
+  // a pack line bought in another size than the list asks for: what to pick up, and why
+  // n packs of w in the product's unit: "2 bags of 5 lb", "1 half gal", "2 boxes of 12"
+  function packName(p, w, n) {
+    if (p.unit === "lb") return plural(n, "bag") + " of " + +w.toFixed(2) + " lb";
+    const o = baseOpts(p.unit).find((x) => Math.abs(x[3] - w) < 0.005);
+    return o ? n + " " + (n === 1 ? o[1] : o[2]) : n + " × " + +w.toFixed(2) + " " + (UL[p.unit] || "piece");
+  }
+  function packNote(l) {
+    const smaller = l.mw < l.pack - 0.005,
+      buy = packName(l.p, l.mw, l.bags);
+    if (l.save != null) return "buy " + buy + (smaller ? ", one size smaller" : "") + " instead: saves " + money(l.save);
+    if (smaller && l.bags === l.qty) return "one size smaller: buy " + buy;
+    if (l.p.unit === "lb") return "sold in " + +l.mw.toFixed(2) + " lb bags: buy " + plural(l.bags, "bag");
+    return "sold as " + packName(l.p, l.mw, 1).replace(/^1 /, "") + ": buy " + buy;
+  }
+  // in the store: the packs to pick up, with the list's own amount when it differs
+  const shopAmount = (l) =>
+    l.pack && l.mw != null && !(l.p.unit === "lb" && Math.abs(l.mw - 1) < 0.005)
+      ? esc(packName(l.p, l.mw, l.bags)) + ' <span class="mut">(list: ' + fmtQty(l.qty) + " " + esc(qlabel(l.p.unit, l.u, l.qty)) + (l.save != null ? ", saves " + money(l.save) : "") + ")</span>"
+      : fmtQty(l.qty) + " " + esc(qlabel(l.p.unit, l.u, l.qty));
   const sName = (id) => (storeById(id) || { n: id }).n;
   const dollars = (n) => (Math.abs(n - Math.round(n)) < 0.005 ? "$" + Math.round(n) : money(n));
   // why a plan breaks the settings, in one short phrase
@@ -1478,9 +1555,11 @@
                   esc(qlabel(l.p.unit, l.u, l.qty)) +
                   (l.bags ? "" : " @ " + rmoney(l.ur)) +
                   (l.mw != null
-                    ? Math.abs(l.mw - 1) < 0.005
-                      ? " (priced from its loose price)"
-                      : " (sold in " + esc(String(+l.mw.toFixed(2))) + " lb bags: buy " + plural(l.bags, "bag") + ")"
+                    ? l.pack && !(l.p.unit === "lb" && Math.abs(l.mw - 1) < 0.005)
+                      ? " (" + esc(packNote(l)) + ")"
+                      : Math.abs(l.mw - 1) < 0.005
+                        ? " (priced from its loose price)"
+                        : " (sold in " + esc(String(+l.mw.toFixed(2))) + " lb bags: buy " + plural(l.bags, "bag") + ")"
                     : "") +
                   "</span>" +
                   "</span><span>" +
@@ -3577,7 +3656,7 @@
           infoText("i-saved-" + s.id, "Saved vs. regular prices on the items you've ticked: your typed prices and % off today.") +
           infoText("i-off-" + s.id, "Store-wide sale, e.g. 10% off. Prices you typed stay as they are.") +
           offEd +
-          ls.map((l) => tick(l.p, fmtQty(l.qty) + " " + esc(qlabel(l.p.unit, l.u, l.qty)), l, l.k)).join("") +
+          ls.map((l) => tick(l.p, shopAmount(l), l, l.k)).join("") +
           "</div>"
         );
       })

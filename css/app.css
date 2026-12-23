@@ -504,7 +504,7 @@ td {
   padding: 3px 0;
   border-bottom: 1px dashed var(--line);
 }
-.rcpt .ln span:last-child,
+.rcpt .ln > span:last-child,
 .num {
   white-space: nowrap;
   text-align: right;

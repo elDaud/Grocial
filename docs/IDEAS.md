@@ -24,5 +24,6 @@ Ideas collected while building the app, for future work. Move an idea to "In pro
 - **Monthly budget:** a monthly budget with spending by store, by category and over the last 6 months.
 - Halal rule: meat only from Zubaidah. Fish and seafood are exempt and compared at every store.
 - Unit dropdown in the shopping list, with every size that fits the product.
-- Bags: several bag sizes per store, compared bag to bag (same weight, else nearest).
+- Bags: several bag sizes per store, compared bag to bag.
+- **Cheaper pack size:** bags, gallons and egg boxes use the cheapest whole packs that cover the amount, or one size smaller when it is cheaper per unit, and the swap is labelled.
 - Regression test suite in `tests/regression.test.js`.
