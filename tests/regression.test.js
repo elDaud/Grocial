@@ -258,10 +258,11 @@ test('[list] buying in another size is priced and stored correctly, and can be c
   await addItem(page, 'Eggs', 2, 'box of 18');
   await addItem(page, 'Whole milk', 2, 'qt');
   eq((await stored(page)).list.items, [{ id: 'egg', qty: 2, u: 'box of 18' }, { id: 'milk', qty: 2, u: 'qt' }]);
-  eq((await receipts(page)).stores.Walmart, ['2 boxes of 18 @ $4.50 = $9.00', '2 qt @ $0.88 = $1.75']);
+  // Walmart sells eggs by the dozen and milk by the gallon: whole packs, and the receipt says what to pick up
+  eq((await receipts(page)).stores.Walmart, ['2 boxes of 18 (sold as box of 12: buy 3 boxes of 12) = $9.00', '2 qt (sold as gal: buy 1 gal) = $3.50']);
   await page.locator('#slist select[data-u="egg"]').selectOption('box of 12');
   eq((await stored(page)).list.items[0], { id: 'egg', qty: 2 }, 'default unit is not stored');
-  eq((await receipts(page)).total, '$7.75');
+  eq((await receipts(page)).total, '$9.50');
 }));
 
 test('[list] adding the same product in another size adds it up in the unit already on the list', () => withPage({ products: FOODS }, async page => {
@@ -402,12 +403,62 @@ test('[bags] with no same-weight bag, the nearest smaller or bigger bag is used,
     eq(await singles(page), ['Wegmans $4.20', 'Walmart $6.00']);
   }));
 
-test('[bags] the receipt names the bag a different-weight price came from; a tie picks the bigger bag', () => withPage(
+test('[bags] with no same-weight bag, the cheapest whole bags that cover the amount are bought; the receipt names them', () => withPage(
   { products: [OR()], list: { items: [{ id: 'or', qty: 2, u: 'bag:4' }] } }, async page => {
-    // 4 lb: Walmart 5 lb is nearest. Wegmans 3 and 5 lb tie, the bigger 5 lb wins. 2 x 4 lb = 8 lb needs two whole 5 lb bags
-    eq((await receipts(page)).stores, { Walmart: ['2 bags of 4 lb (sold in 5 lb bags: buy 2 bags) = $11.98'] });
-    eq(await singles(page), ['Walmart $11.98', 'Wegmans $12.98']);
+    // 2 x 4 lb = 8 lb. Walmart: four 2 lb bags ($11.96) beat two 5 lb bags ($11.98). Wegmans: three 3 lb bags ($11.97)
+    eq((await receipts(page)).stores, { Walmart: ['2 bags of 4 lb (sold in 2 lb bags: buy 4 bags) = $11.96'] });
+    eq(await singles(page), ['Walmart $11.96', 'Wegmans $11.97']);
   }));
+
+// Potatoes come in 3, 4, 5 and 10 lb bags across the stores
+const POT = (walmart, wegmans, more = {}) => withMore(P('po', 'Potatoes', 'Vegetables', 'lb', { walmart, wegmans }), more);
+test('[bags] a bigger bag at the same store is bought when it costs less in total; the plan and in-store list say so', () => withPage(
+  { products: [POT([4, 4, 'lb'], [6, 5, 'lb'], { walmart: [[3.5, 5, 'lb']] })], list: { items: [{ id: 'po', qty: 1, u: 'bag:4' }] } }, async page => {
+    eq(await receipts(page), { total: '$3.50', stores: { Walmart: ['1 bag of 4 lb (buy 1 bag of 5 lb instead: saves $0.50) = $3.50'] } });
+    await page.goto(page.url().split('#')[0] + '#shop');
+    eq(await text(page, '#shopOut .tick .tq'), '1 bag of 5 lb (list: 1 bag of 4 lb, saves $0.50)');
+  }));
+
+test('[bags] one size smaller is allowed only when it is cheaper per lb than every full-size option; never two sizes down', () => withPage(
+  { products: [POT([5, 5, 'lb'], [3.6, 4, 'lb'])], list: { items: [{ id: 'po', qty: 1, u: 'bag:5' }] } }, async page => {
+    // 5 lb asked: Wegmans' 4 lb bag is $0.90/lb against Walmart's $1.00/lb, so it wins
+    eq((await receipts(page)).stores, { Wegmans: ['1 bag of 5 lb (one size smaller: buy 1 bag of 4 lb) = $3.60'] });
+  }).then(() => withPage(
+  { products: [POT([5, 5, 'lb'], [4.4, 4, 'lb'])], list: { items: [{ id: 'po', qty: 1, u: 'bag:5' }] } }, async page => {
+    // at $1.10/lb the smaller bag is just less food: Wegmans covers 5 lb with two 4 lb bags ($8.80), Walmart's 5 lb wins
+    eq((await receipts(page)).stores, { Walmart: ['1 bag of 5 lb @ $5.00 = $5.00'] });
+  })));
+
+test('[bags] a smaller bag two sizes down is never bought as one bag', () => withPage(
+  { products: [POT([5, 5, 'lb'], [1.5, 3, 'lb'], { walmart: [[4.4, 4, 'lb']] })], list: { items: [{ id: 'po', qty: 1, u: 'bag:5' }] } }, async page => {
+    // 3 lb is two sizes below 5 lb (4 lb sits between), so Wegmans must cover 5 lb: two 3 lb bags, $3.00
+    eq((await receipts(page)).stores, { Wegmans: ['1 bag of 5 lb (sold in 3 lb bags: buy 2 bags) = $3.00'] });
+  }));
+
+test('[bags] milk and eggs too: whole packs, a cheaper size, and one size smaller only when cheaper per unit', async () => {
+  const milk = (wegmans) => [P('mk', 'Whole milk', 'Dairy', 'gal', { walmart: [3.5, 1, 'gal'], wegmans })];
+  // half gallons at $3.00 a gallon beat Walmart's gallon per gallon: one half gallon, labelled
+  await withPage({ products: milk([1.5, 0.5, 'gal']), list: { items: [{ id: 'mk', qty: 1 }] } }, async page => {
+    eq((await receipts(page)).stores, { Wegmans: ['1 gal (one size smaller: buy 1 half gal) = $1.50'] });
+  });
+  // at $3.80 a gallon it's just less milk: two half gallons ($3.80) lose to Walmart's gallon
+  await withPage({ products: milk([1.9, 0.5, 'gal']), list: { items: [{ id: 'mk', qty: 1 }] } }, async page => {
+    eq((await receipts(page)).stores, { Walmart: ['1 gal @ $3.50 = $3.50'] });
+  });
+  const eggs = (walmart, wegmans) => [P('eg', 'Eggs', 'Dairy', 'box12', wegmans ? { walmart, wegmans } : { walmart })];
+  // 18 eggs where only boxes of 12 are sold: two whole boxes, not 1.5
+  await withPage({ products: eggs([3, 12, 'each']), list: { items: [{ id: 'eg', qty: 1, u: 'box of 18' }] } }, async page => {
+    eq((await receipts(page)).stores, { Walmart: ['1 box of 18 (sold as box of 12: buy 2 boxes of 12) = $6.00'] });
+  });
+  // Wegmans' 18 ($0.233 an egg) beats a dozen at $0.25 an egg, so no smaller box
+  await withPage({ products: eggs([3, 12, 'each'], [4.2, 18, 'each']), list: { items: [{ id: 'eg', qty: 1, u: 'box of 18' }] } }, async page => {
+    eq((await receipts(page)).stores, { Wegmans: ['1 box of 18 @ $4.20 = $4.20'] });
+  });
+  // a dozen at $0.208 an egg is the better deal: one box of 12, labelled
+  await withPage({ products: eggs([2.5, 12, 'each'], [4.2, 18, 'each']), list: { items: [{ id: 'eg', qty: 1, u: 'box of 18' }] } }, async page => {
+    eq((await receipts(page)).stores, { Walmart: ['1 box of 18 (one size smaller: buy 1 box of 12) = $2.50'] });
+  });
+});
 
 test('[bags] a bag on the list keeps working after that store price is removed; meat packs elsewhere are not offered', () => withPage(
   { products: [P('or', 'Oranges', 'Fruits', 'lb', { alaqsa: [1.5, 1, 'lb'] }), P('l', 'Lamb chops', 'Meats', 'lb', { walmart: [20, 3, 'lb'], zubaidah: [9, 1, 'lb'] })],
