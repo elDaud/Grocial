@@ -11,6 +11,10 @@ and stores the prices as that friend's, used only where the user has no price of
               "p": { "walmart": [{ "price": 3.48, "size": 1, "unit": "gal", "at": "2026-12-15" }] } }] } ] }
 ```
 
+The name is optional. Without one the pack is `"by": "Anonymous"` with a random `"id"` made on that device, so two
+people without a name don't replace each other's prices and a newer send still replaces the same person's older one.
+The id says nothing about the person and is never added to a pack that has a name.
+
 ## How submissions get in
 
 Nobody has to do anything. `.github/workflows/merge-prices.yml` runs `tools/merge-prices.js` when a submission

@@ -1,6 +1,6 @@
 // node tests/merge-prices.test.js: the price merger's checks (no network)
 const assert = require("assert");
-const { cleanPack, checkPack, guideRange } = require("../tools/merge-prices.js");
+const { cleanPack, checkPack, guideRange, who } = require("../tools/merge-prices.js");
 const pack = (by, items) => cleanPack({ grocial: 1, by, stores: [{ id: "a", n: "Al-Aqsa" }], items }, "2026-12-20");
 const item = (n, u, price, size, unit) => ({ n, u, p: { a: [{ price, size, unit }] } });
 let n = 0;
@@ -23,5 +23,15 @@ t("guide: exact names use the range, longer names get twice the room, units must
 t("other people's prices still win over the guide", () => {
   const others = [pack("Ali", [item("rice", "lb", 9, 1, "lb")])];
   assert.strictEqual(checkPack(pack("HR", [item("rice", "lb", 8.5, 1, "lb")]), others).kept, 1);
+});
+t("sends without a name: a random id keeps people apart, and only goes with Anonymous", () => {
+  const send = (by, id, price) => cleanPack({ grocial: 1, by, id, stores: [{ id: "a", n: "Al-Aqsa" }], items: [item("rice", "lb", price, 1, "lb")] }, "2026-12-20");
+  const a = send("Anonymous", "0123456789abcdef", 9), b = send("Anonymous", "fedcba9876543210", 8.5);
+  assert.strictEqual(a.id, "0123456789abcdef");
+  assert.notStrictEqual(who(a), who(b));
+  assert.strictEqual(who(a), who(send("Anonymous", "0123456789abcdef", 2)));
+  assert.strictEqual(checkPack(b, [a]).kept, 1); // the other Anonymous counts as someone else's report
+  assert.strictEqual(send("Ali", "0123456789abcdef", 2).id, undefined);
+  assert.strictEqual(send("Anonymous", "<b>@x</b>", 2).id, undefined);
 });
 console.log("\n" + n + " passed, 0 failed");
