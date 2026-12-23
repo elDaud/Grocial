@@ -74,6 +74,7 @@ One row per store price:
 
 - **Unsure lines** are yellow, and a warning shows when the items don't add up to the printed total. The budget uses the printed total; a gap is logged as "Not read from the receipt".
 - **A store you don't have:** the review screen asks "Is this a new store?" with the name from the receipt, if it could be read. The store is only added when you say yes and then save. An archived or switched-off store is offered back the same way.
+- **Qty** is filled in from the receipt ("2 @ 1.49", "x2", "QTY 2") and the price saved is the price of one. A number in front of the name ("2 WHOLE MILK") is only a guess: the line is yellow and its price isn't ticked.
 - **The product picker** under each line opens a search box over the closest matches and then the whole Price list. "Not in my Price list" and "+ Add as a new product" are always there.
 - **Save this price** starts ticked for a price that's new at that store or higher than yours. It starts unticked for a lower price or one with a discount (it could be a sale), for a price older than yours, and when the pack size isn't known. The price before a discount is what's saved.
 - **The shopping list:** what's on the receipt is ticked, or taken off the list when the trip is logged. Older receipts leave the list alone unless you tick it.

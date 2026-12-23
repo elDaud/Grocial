@@ -9,6 +9,7 @@ const { open, P, stored, text, test, run, eq, ok } = require('./harness');
 
 const stores = [{ id: 'walmart', n: 'Walmart' }, { id: 'wegmans', n: 'Wegmans' }, { id: 'zubaidah', n: 'Zubaidah' }, { id: 'alaqsa', n: 'Al-Aqsa' }];
 const parse = (t) => parseReceipt(typeof t === 'string' ? t.split('\n') : t, { stores, today: '2026-12-22' });
+const q2 = (t) => parse(t).items.map((x) => [x.name, x.qty, x.price]);
 // an item in short: [name, qty, unit, price, discount, unsure]
 const short = (r) => r.items.map((x) => [x.name, x.qty, x.unit, x.price, x.off, x.unsure ? '?' : '']);
 
@@ -157,6 +158,26 @@ test('[parse] a store you do not have: its name is offered, never an address, a 
   eq(name('AL-NOOR HALAL MEAT & GROCERY INC.'), 'Al-Noor Halal Meat & Grocery');
   eq([name('BUFFALO, NY 14200', '(716) 555-0100', 'THANK YOU'), name({ text: 'SPRXSH', conf: 40 }), name()], [null, null, null]);
   eq([name('WEGMANS'), parse(WALMART).storeName], [null, null]);
+});
+
+test('[parse] counts: said, proven by the sum, or only a guess that is yellow', () => {
+  const q = (t) => parse(t + '\nTOTAL 99.99').items.map((x) => [x.name, x.qty, x.price, x.qtyGuess ? 'guess' : x.unsure ? '?' : '']);
+  const two = [['WHOLE MILK', 2, 7.2, '']];
+  for (const t of ['WHOLE MILK\n2 AT 1 FOR 3.60 7.20', '2 @ 3.60\nWHOLE MILK 7.20', 'WHOLE MILK 7.20\n2 @ 3.60', 'WHOLE MILK 2 x 3.60 7.20', 'WHOLE MILK x2 7.20', '2 x WHOLE MILK 7.20', 'WHOLE MILK QTY 2 7.20',
+    'WHOLE MILK\nQTY: 2 7.20', 'WHOLE MILK 7.20\nQTY 2', 'WHOLE MILK 2 3.60 7.20', '2 WHOLE MILK 3.60 7.20', 'WHOLE MILK 3.60 2 7.20', '2 WHOLE MILK 7.20\n2 @ 3.60']) eq(q(t), two, t);
+  eq(q('2 WHOLE MILK 7.20'), [['WHOLE MILK', 2, 7.2, 'guess']]);
+  // a column of counts has a 1 in it; 1, 2, 3 are line numbers
+  eq(q('1 MILK 3.00\n2 EGGS 6.00\n1 JAM 2.00').map((x) => [x[1], x[3]]), [[1, ''], [2, ''], [1, '']]);
+  eq(q('1 MILK 3.00\n2 EGGS 6.00\n3 JAM 2.00').map((x) => [x[1], x[3]]), [[1, ''], [1, ''], [1, '']]);
+  // sizes and names with a number
+  for (const t of ['4 LB SUGAR', '2% MILK', '7 UP', '24 CRAYONS', 'WATER 12X330ML', 'SUGAR 4LB']) eq(q(t + ' 3.00')[0][1], 1, t);
+});
+
+test('[parse] a count above the first item belongs to it, not to the store above', () => {
+  eq(q2('Corner Shop\n2 @ 3.24\nSUGAR 4LB 6.48'), [['SUGAR 4LB', 2, 6.48]]);
+  eq(q2('Corner Shop\nGINGER\n1.20 LB @ 2.49/LB\nJAM 4.00'), [['GINGER', 1.2, 2.99], ['JAM', 1, 4]]);
+  // a receipt with one item: the subtotal is the same price
+  eq(q2('MILK 7.20\n2 @ 3.60\nSUBTOTAL 7.20'), [['MILK', 2, 7.2]]);
 });
 
 test('[match] short receipt names find the product; something else is left alone', () => {
@@ -440,6 +461,27 @@ test('[scan] picking a product: closest matches first, a search box, and the two
   eq(await page.locator('[data-pick=m]').getAttribute('aria-selected'), 'true');
   await page.click('.scfix [data-pick=""]');
   eq(await pid(), '');
+}));
+
+test('[scan] Qty: filled in, changes the price of one, and a guess is never ticked', () => withScan(WEEK(), async (page) => {
+  await scan(page, 'budget', walmart('GV WHL MLK GAL\n2 AT 1 FOR 3.60 7.20\n2 EGGS 18CT 10.00\nBANANAS\n2.00 lb @ 1 lb /0.70 1.40\nBASMATI RICE 10LB 23.00', '41.60'));
+  const row = (n) => '#scRows > li:nth-child(' + n + ') ', qty = (n) => page.inputValue(row(n) + '[data-f=qty]'), each = (n) => text(page, row(n) + '.scqty .mut');
+  eq([await qty(1), await each(1), await qty(2), await each(2), await qty(3), await each(3), await qty(4), await each(4)], ['2', '$3.60 each', '2', '$5.00 each', '2', 'lb · $0.70 per lb', '1', '']);
+  eq(await ticks(page), [true, false, true, true]);
+  ok((await text(page, row(2))).includes('Did you buy 2? Check the Qty'));
+  eq(await page.$$eval('#scRows > li', (l) => l.map((x) => x.classList.contains('unsure'))), [false, true, false, false]);
+  // typing keeps the field, clears the yellow and starts the tick over
+  await page.fill(row(2) + '[data-f=qty]', '2');
+  await page.fill(row(4) + '[data-f=qty]', '2');
+  eq([await each(4), await ticks(page), await page.evaluate(() => document.activeElement.dataset.f), await page.$$eval('#scRows .unsure', (l) => l.length)], ['$11.50 each', [true, true, true, true], 'qty', 0]);
+  await page.fill(row(2) + '[data-f=qty]', ''); // empty counts as one
+  eq(await each(2), '');
+  await page.fill(row(2) + '[data-f=qty]', '2');
+  await save(page);
+  const d = await stored(page), at = (id) => { const x = d.products.find((p) => p.id === id); return [x.prices.walmart, ...(x.more?.walmart || [])].map((e) => [e.price, e.size, e.unit]); };
+  eq([at('m'), at('r')], [[[3.6, 1, 'gal']], [[11.5, 10, 'lb']]]);
+  ok(at('e').some((e) => e[0] === 5), JSON.stringify(at('e')));
+  eq([d.budget.trips[0].amount, d.budget.trips[0].items.map((x) => x.a)], [41.6, [7.2, 10, 1.4, 23]]);
 }));
 
 test('[scan] unreadable photo: shown with Type it in; closing saves nothing and forgets the photo', () => withScan(WEEK(), async (page) => {

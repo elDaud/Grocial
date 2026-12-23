@@ -5747,7 +5747,7 @@
   // Scan receipt (In store and Budget tabs): a photo is read on this device (js/receipt-reader.js), made into items
   // and a total (js/receipt.js) and shown for review. Nothing is saved before Save, and the photo is never kept.
   //   scan: { from: "shop" | "budget", photo: blob address, store, date, total, tax, rows, ... } while the dialog is open
-  //   row:  { name, paid, off, qty, unit, unsure, pid, picked, save, size, su } - pid: the product it was matched to;
+  //   row:  { name, paid, off, qty, qtyGuess, unit, unsure, pid, picked, save, size, su } - pid: the product it was matched to;
   //         picked: chosen by hand; save: "Save this price" (null = not touched yet); size, su: the pack the price is for
   const R = window.GrocialReceipt;
   let scan = null;
@@ -5771,13 +5771,14 @@
     r.save = null;
     r.size = null;
   }
+  const scQty = (r) => (+r.qty > 0 ? +r.qty : 1);
   // the pack a row's price is for, and your saved price for the same pack: { price, size, unit, cur, saved }
   // size is "" when the receipt doesn't say and your own prices don't tell
   function scPack(r) {
     const p = scProduct(r),
       sid = scStore(),
       cmp = p ? p.unit : scGuess(r).u,
-      each = r2(((+r.paid || 0) + (r.off || 0)) / (r.qty || 1)),
+      each = r2(((+r.paid || 0) + (r.off || 0)) / scQty(r)),
       own = p && sid ? [p.prices?.[sid], ...(Array.isArray(p.more?.[sid]) ? p.more[sid] : [])].filter((e) => offerOf(p, e)) : [];
     const w = (size, unit) => +size * (factor(cmp, unit) ?? NaN);
     const same = (size, unit) =>
@@ -5822,7 +5823,7 @@
     if (old) text = money(k.price) + ", but your Price list has a newer one: " + money(k.cur.price);
     const noHalal = meatOnly(p) && !halalAt(sid);
     if (noHalal) text = money(k.price) + ". Meat is only compared at " + halalNames();
-    return { k, tick: a.tick && !old && !noHalal && +k.size > 0, text };
+    return { k, tick: a.tick && !r.qtyGuess && !old && !noHalal && +k.size > 0, text };
   }
   const scSaves = (r) => {
     const a = scAdvice(r);
@@ -5921,7 +5922,7 @@
       total: got?.total ?? "",
       guess: got?.guessed ? got.total : null, // the total, when it was worked out and not read
       tax: got?.tax || "",
-      rows: (got?.items || []).map((x) => ({ name: x.name, paid: x.paid, off: x.off, qty: x.qty, unit: x.unit, unsure: x.unsure })),
+      rows: (got?.items || []).map((x) => ({ name: x.name, paid: x.paid, off: x.off, qty: x.qty, unit: x.unit, qtyGuess: x.qtyGuess, unsure: x.unsure })),
       log: true,
       dup: "skip",
       take: null, // take the bought items off the list (or tick them): null = not touched
@@ -6027,7 +6028,13 @@
       (r.paid === "" ? "" : (+r.paid).toFixed(2)) +
       '" /><button type="button" class="x" data-sc="del" aria-label="Remove item ' +
       (i + 1) +
-      '">✕</button></div><div class="scmore">' +
+      '">✕</button></div><div class="scqty"><label>Qty <input data-f="qty" type="number" min="0" step="any" inputmode="decimal" aria-label="Quantity of item ' +
+      (i + 1) +
+      '" value="' +
+      esc(r.qty) +
+      '" /></label><span class="mut">' +
+      scEach(r) +
+      '</span></div><div class="scmore">' +
       scMore(r) +
       "</div></li>"
     );
@@ -6054,12 +6061,18 @@
     }
     return '<ul role="presentation" class="scfix">' + opt("", SC_NONE) + opt("new", SC_NEW) + '</ul><ul role="presentation" class="scall">' + list + "</ul>";
   }
+  // next to the Qty: what one costs, before a discount. Weighed items show their pounds
+  function scEach(r) {
+    const each = scPack(r).price;
+    if (r.unit === "lb") return "lb" + (each > 0 ? " · " + money(each) + " per lb" : "");
+    return scQty(r) !== 1 && each > 0 ? money(each) + " each" : "";
+  }
   function scMore(r) {
     const p = scProduct(r),
       a = scAdvice(r),
       on = p && list.items.some((x) => x.id === p.id);
     const bits = [];
-    if (r.qty !== 1) bits.push(fmtQty(r.qty) + (r.unit === "lb" ? " lb" : " ×"));
+    if (r.qtyGuess) bits.push("Did you buy " + fmtQty(r.qty) + "? Check the Qty");
     if (r.off > 0) bits.push(money(r.off) + " off");
     if (on) bits.push("on your list");
     let h =
@@ -6427,12 +6440,17 @@
       }
       if (el.id === "scTax") scan.tax = el.value;
       else if (el.id === "scTotal") scan.total = el.value;
-      else if (f === "name" || f === "paid") {
+      else if (f === "name" || f === "paid" || f === "qty") {
         const { li, r } = rowOf(el);
         r[f] = el.value;
-        r.unsure = false;
-        li.classList.remove("unsure");
+        if (f === "qty") {
+          r.qtyGuess = false;
+          r.save = null; // another price each: the tick starts over
+        }
+        r.unsure = !!r.qtyGuess;
+        li.classList.toggle("unsure", r.unsure);
         if (f === "name") scMatch(r);
+        li.querySelector(".scqty .mut").textContent = scEach(r);
         more(li, r);
       } else if (f === "size") {
         const { r } = rowOf(el);
