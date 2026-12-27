@@ -648,16 +648,16 @@ test('[match] choose: one of yours when both ways agree, something new under its
   const { choose } = require('../js/receipt');
   const P = ['Milk', 'Dates', 'Water', 'Cheese', 'Butter'].map((n) => ({ id: n, names: [n] }));
   const m = (n) => { const x = choose(n, P); return x.id ? x.id + (x.sure ? '' : '?') : '+' + x.add.name + (x.add.clear ? '' : '?'); };
-  eq(['TERRA DATES', 'COCONUT WATER', 'P BUTTER', 'CHEDDAR SLCS', 'KS WATR500', 'CRUSH GRAPE', 'BNTY SAS TOWELS', 'RUCK SACK'].map(m), ['Dates', '+Coconut water', '+Peanut butter', 'Cheese?', 'Water', '+Grapes?', '+Paper towels', '+Ruck sack?']);
+  eq(['TERRA DATES', 'COCONUT WATER', 'P BUTTER', 'CHEDDAR SLCS', 'KS WATR500', 'CRUSH GRAPE', 'BNTY SAS TOWELS', 'RUCK SACK'].map(m), ['Dates', '+Coconut water', '+Peanut butter', 'Cheese', 'Water', '+Soda', '+Paper towels', '+Ruck sack?']);
 });
 
 test('[match] a missing space, the plural of a fruit, brands and French or Spanish words', () => {
   const { commonName } = require('../js/receipt');
   const m = (n) => { const x = commonName(n); return x.name + (x.known && x.clear ? '' : '?'); };
-  eq(['BUTTERYBREAD', '57554BLUEBERRIES', 'WLKRS SHORTBREAD', 'CORNBREAD'].map(m), ['Bread', 'Blueberries', 'Wlkrs shortbread?', 'Cornbread?']);
-  eq(['DRSCL OG STRAWBERRIES', 'DRSCL STRAWBERRY', 'FANTA GRAPE'].map(m), ['Strawberries', 'Strawberries?', 'Grapes?']); // one of them may be a flavor
+  eq(['BUTTERYBREAD', '57554BLUEBERRIES', 'WLKRS SHORTBREAD', 'CORNBREAD'].map(m), ['Bread', 'Blueberries', 'Shortbread cookies', 'Cornbread']);
+  eq(['DRSCL OG STRAWBERRIES', 'DRSCL STRAWBERRY', 'FANTA GRAPE'].map(m), ['Strawberries', 'Strawberries?', 'Soda']); // one of them may be a flavor
   eq(['CORONA EXTRA 12PK', 'SNICKERS', 'SNICKERS ICE CREAM', 'TIDY CATS'].map(m), ['Beer', 'Candy', 'Ice cream', 'Cat litter']);
-  eq(['POULET HACHE', 'CEBOLLA BLANCA', 'PAIN RELIEVER'].map(m), ['Chicken?', 'Onions?', 'Pain reliever?']);
+  eq(['POULET HACHE', 'CEBOLLA BLANCA', 'PAIN RELIEVER'].map(m), ['Chicken?', 'Onions?', 'Pain reliever']);
 });
 
 test('[parse] a price without its name, or a name without its price', () => {
@@ -704,8 +704,8 @@ test('[parse] Wegmans: a lost @ above the item is a count or a weight, never an 
 
 test('[parse] Walmart: a voided item goes, TAX1 is tax, a flag O touching the price, a cereal called Total', () => {
   const r = parse('PEANUT BUTTR 005160026499 F 4.54 O\nDEPOSIT FEE 060538899422 F 0.050\nTOTAL 03 001600027484 F 3.54 N\nPEANUT BUTTR 005160026499 F 4.54 O\n** VOIDED ENTRY **\nPEANUT BUTTR 005160026499 F 4.54-Y\nBANANAS 000000004011KI 1.98 N\nSUBTOTAL 10.11\nTAX1 7.7500 % 0.31\nTOTAL 10.42');
-  eq(r.items.map((x) => [x.name, x.code, x.paid]), [['PEANUT BUTTR', '005160026499', 4.54], ['DEPOSIT FEE', '060538899422', 0.05], ['TOTAL 03', '001600027484', 3.54], ['BANANAS', '4011', 1.98]]);
-  eq([r.tax, r.total, r.diff], [0.31, 10.42, 0]);
+  eq(r.items.map((x) => [x.name, x.code, x.paid]), [['PEANUT BUTTR', '005160026499', 4.54], ['TOTAL 03', '001600027484', 3.54], ['BANANAS', '4011', 1.98]]);
+  eq([r.tax, r.total, r.diff], [0.36, 10.42, 0]); // a deposit isn't a product
 });
 
 test('[parse] Costco: the numbers in front of the names go, money off belongs to the item with that number', () => {
@@ -775,5 +775,37 @@ test('[scan] a product you pick for a name is filled in on the next receipt, by 
   await scan(page, 'budget', T('ZQX DRY GDS 007874235186 5.00 N'));
   eq(await names(), ['Not in my Price list', 'Bananas']);
 }));
+
+test('[parse] two price columns: "You Pay" counts, a deposit is not an item, savings lines go', () => {
+  const r = parse('SAFEWAY\nPrice You Pay\nGROCERY\n2 @ LUCERNE MILK 7.98 5.98 S\nMember Savings -2.00\nCHEDDAR CHEESE 4.99 4.99 S\nCA REDEMP VAL 0.10 0.10\nTAX 0.00\n**** BALANCE 11.07');
+  eq(r.items.map((x) => [x.name, x.qty, x.paid ?? x.price]), [['LUCERNE MILK', 2, 5.98], ['CHEDDAR CHEESE', 1, 4.99]]);
+  eq([r.total, r.diff], [11.07, 0]);
+});
+
+test('[parse] an order from a store\'s website, and pounds without "lb"', () => {
+  let r = parse('LEMONS $0.69 Qty: 3 $2.07\nCARROTS $1.50 Qty: 1 $1.50\nTotal $3.57');
+  eq([r.items.map((x) => [x.name, x.qty, x.price]), r.diff], [[['LEMONS', 3, 2.07], ['CARROTS', 1, 1.5]], 0]);
+});
+
+test('[match] what a product is made of or packed in does not name it', () => {
+  const { commonName } = require('../js/receipt');
+  const m = (n) => { const x = commonName(n); return x.name + (x.known && x.clear ? '' : '?'); };
+  eq(['BR WHP SALT BUTTER', 'BKD BEANS IN TOMATO', 'SMOKED OYSTERS IN OLIVE', 'SIMPLY GRAPE', 'CHICKEN GYOZA', 'GRANOLA BAR CHOC', 'PRETZEL ALMOND BUTTER'].map(m), ['Butter', 'Baked beans', 'Oysters', 'Juice', 'Dumplings', 'Granola bars', 'Pretzels']);
+  // letters that fit exactly one word are filled out; "ORIG" stays original
+  eq(['SM ORG BLUEB', 'TUSC OLV OIL'].map(m), ['Blueberries', 'Olive oil']);
+});
+
+test('[match] "FOCACCIA ROASTED TOMATO" is not a tomato, and a brand can name a product', () => {
+  const { commonName } = require('../js/receipt');
+  const m = (n) => { const x = commonName(n); return x.name + (x.known && x.clear ? '' : '?'); };
+  eq(['FOCACCIA ROASTED TOMATO', 'SRBB GNOCCHI POTAT', 'MOZZ STICKS', 'A2YOGURT', 'SUNMAID RSN', 'CHEERIOS'].map(m), ['Focaccia bread', 'Gnocchi', 'Mozzarella sticks', 'Yogurt', 'Raisins', 'Cereal']);
+});
+
+test('[parse] Trader Joe\'s "2 0 $4.49" is 2 at 4.49, and a deposit in the subtotal is not added again', () => {
+  let r = parse("TRADER JOE'S\nMILK LACTOSE FREE HG LF $3.99\nBURRITO BREAKFAST CHICKE $8.98\n2 0 $4.49\nBottle Deposit $0.10\n2 0 $0.05\nBalance to pay $13.07\nVISA $13.07");
+  eq([r.items.map((x) => [x.name, x.qty]), r.diff], [[['MILK LACTOSE FREE HG LF', 1], ['BURRITO BREAKFAST CHICKE', 2]], 0]);
+  r = parse('COSTCO\nWHOLESALE\nE 1465518 SUJA GINGER 12.99\nE 0600000 CA REDEMP VA 0.30\nE 879104 SOURDOUGH 8.39\nSUBTOTAL 21.68\nTAX 0.00');
+  eq([r.items.length, r.total, r.diff], [2, 21.68, 0]);
+});
 
 run();

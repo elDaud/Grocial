@@ -80,12 +80,15 @@ One row per store price:
 - **How much is in the pack** is looked for in this order, and the first that applies is used: the weight or size on the receipt, the size you confirmed before for this name or item number at that store (`settings.scanSizes`, the latest 2,000), and the pack in your Price list when the price is close to it. Without any of them the usual size is only suggested. The price per lb, oz or gal is then compared with the normal range in `data/price-guide.json`. A price is ticked for saving only when the size is sure and the rate is normal; otherwise you're asked once.
 - **Your picks are remembered** by name and item number when you save, first for that store and then for any store (`settings.scanNames`, the latest 2,000), also "Not in my Price list". The next receipt uses them first.
 - **Item numbers:** produce numbers (4011 is bananas) say what an item is. A UPC, such as Walmart prints, finds your earlier pick at any store.
-- **Discounts, voids and items on two lines** are put with the item they belong to.
+- **Well-known brands** name a product when nothing else on the line does ("CHEERIOS" is Cereal). What something is made of doesn't name it: "FOCACCIA ROASTED TOMATO" is bread, and it isn't filled in as your Tomatoes.
+- **Discounts, voids and items on two lines** are put with the item they belong to. Bottle deposits and bag fees count toward the total but aren't items. On receipts with a price and a "You Pay" column, "You Pay" counts.
 - **The product picker** under each line opens a search box over the closest matches and then the whole Price list. "Not in my Price list" and "+ Add as a new product" are always there.
 - **Save this price** starts ticked for a price that's new at that store or higher than yours. It starts unticked for a lower price or one with a discount (it could be a sale), for a price older than yours, and when the pack size isn't known. The price before a discount is what's saved.
 - **An unchanged price** takes the receipt's date when you save, unless yours is already newer.
 - **The shopping list:** what's on the receipt is ticked, or taken off the list when the trip is logged. Older receipts leave the list alone unless you tick it.
 - **Already logged?** Same store, same day and nearly the same total ($1 or 2%): skip, replace or log anyway.
+
+The rules were worked out and checked with public grocery receipts from [Open Prices](https://prices.openfoodfacts.org) (Open Food Facts, data under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), photos CC BY-SA 4.0) and [receipt-household-lines-odbl](https://huggingface.co/datasets/lxe/receipt-household-lines-odbl) (ODbL). None of those photos or receipts are in this repository.
 
 ## Feedback from users
 
