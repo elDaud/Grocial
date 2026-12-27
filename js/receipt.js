@@ -1058,16 +1058,130 @@
 
   // the name in full words, for guessing its category: "GRND BF" -> "ground beef"
   const plain = (name) => readName(name).join(" ");
-  // the pack size in a receipt name: "BASMATI RICE 10LB" -> { size: 10, unit: "lb" }; units as the app writes them
-  const UNITS = { LB: "lb", LBS: "lb", OZ: "oz", CT: "each", CNT: "each", PK: "each", GAL: "gal", QT: "qt", L: "L", ML: "ml", KG: "kg", G: "g", DOZ: "dozen", DZ: "dozen" };
-  function sizeOf(name) {
-    const k = String(name || "").toUpperCase();
-    const m = /(\d+(?:\.\d+)?)\s?-?(LBS?|OZ|CT|CNT|PK|GAL|QT|ML|L|KG|G|DOZ|DZ)\b/.exec(k);
-    if (m && +m[1] > 0) return { size: +m[1], unit: UNITS[m[2]] };
-    if (/\b(HALF|1\/2|HF) ?GAL(LON)?\b|\bHG\b/.test(k)) return { size: 1, unit: "half gal" };
-    if (/\bGAL(LON)?\b/.test(k)) return { size: 1, unit: "gal" };
-    if (/\bDO?Z(EN)?\b/.test(k)) return { size: 1, unit: "dozen" };
-    return null;
+  // ---------- how much is in the pack ----------
+  // units as the app writes them, and how many lb, pieces or gal each is
+  const MEASURE = { lb: { lb: 1, oz: 1 / 16, kg: 2.20462, g: 0.00220462 }, each: { each: 1, dozen: 12, "box of 14": 14, "box of 18": 18, "box of 30": 30, "pack of 6": 6, bunch: 1, head: 1 }, gal: { gal: 1, "half gal": 0.5, qt: 0.25, "fl oz": 1 / 128, L: 0.264172, ml: 0.000264172 } };
+  const UNITS = { "FL OZ": "fl oz", FLOZ: "fl oz", LB: "lb", LBS: "lb", "#": "lb", OZ: "oz", CT: "each", CNT: "each", COUNT: "each", PK: "each", PACK: "each", P: "each", GAL: "gal", QT: "qt", PT: "pt", PINT: "pt", LTR: "L", LITER: "L", L: "L", ML: "ml", KG: "kg", GM: "g", G: "g", DOZ: "dozen", DZ: "dozen" };
+  // more than this isn't a pack from a grocery shelf: "365 L" is a brand, "24/7" isn't a size
+  const MOST = { lb: 50, oz: 200, "fl oz": 200, each: 1000, gal: 5, qt: 8, pt: 8, L: 10, ml: 5000, kg: 25, g: 5000, dozen: 15 };
+  // every size a receipt name gives: "SODA 12PK 12OZ" -> [{ size: 12, unit: "each" }, { size: 12, unit: "oz" }]
+  function sizesOf(name) {
+    const k = String(name || "")
+      .toUpperCase()
+      .replace(/(\d)\s?0Z\b/g, "$1OZ") // "160Z", "2.5 0Z"
+      .replace(/(\d)O(?=\s?(?:OZ|LB|CT|PK)\b)/g, "$10")
+      .replace(/\bHALF ?(?=GAL|LB)/g, "1/2 ");
+    const out = [];
+    // "1 1/2 LB", "12/12OZ", "6X1.5L", "10.5 OZ"
+    const re = /(?:(\d+(?:\.\d+)?)\s?[X/]\s?|(\d+)\s+(?=[1-3]\/[2-4]\s?-?[A-Z]))?(?:([1-3]\/[2-4])|(\d*\.?\d+))\s?-?(FL ?OZ|LBS?|#(?!\d)|OZ|COUNT|CNT|CT|PACK|PK|P|GAL(?:LON)?|QT|PINT|PT|ML|LTR|LITER|L|KG|GM|G|DOZ|DZ)(?![A-Z])/g;
+    for (const m of k.matchAll(re)) {
+      if (/\d$/.test(k.slice(0, m.index)) || (m[5] === "L" && /^\/?F/.test(k.slice(m.index + m[0].length)))) continue; // "L/F" is low fat
+      let n = +m[4];
+      if (m[3]) n = m[3][0] / m[3][2] + (+m[2] || 0);
+      // "1/2 GAL" and "3/4 LB" are a half and three quarters, "12/12 OZ" is twelve of them
+      else if (m[1] && /[1-3]\s?\/\s?[2-4]\s?-?[A-Z#]/.test(m[0]) && +m[1] < n) n = m[1] / n;
+      else if (m[1]) n *= m[1];
+      const u = UNITS[m[5].replace("GALLON", "GAL").replace("FLOZ", "FL OZ")];
+      if (!(n > 0) || n > MOST[u] || (m[5] === "P" && n < 3)) continue;
+      out.push(u === "pt" ? { size: n * 16, unit: "fl oz" } : u === "gal" && n === 0.5 ? { size: 1, unit: "half gal" } : { size: Math.round(n * 1e4) / 1e4, unit: u });
+    }
+    // "EGGS 2 X 12", "LG EGGS 18": a bare number of eggs
+    const eggs = /\bEGGS?\b/.test(k) && !out.length && /(?:\b(\d)\s?X\s?)?\b(12|18|24|30|36|60)\b/.exec(k);
+    if (eggs) out.push({ size: eggs[2] * (eggs[1] || 1), unit: "each" });
+    if (!out.length) {
+      if (/\bHG\b/.test(k)) out.push({ size: 1, unit: "half gal" });
+      else if (/\bGAL(LON)?\b/.test(k)) out.push({ size: 1, unit: "gal" });
+      else if (/\bDO?Z(EN)?\b/.test(k)) out.push({ size: 1, unit: "dozen" });
+      else if (/\bQU?A?R?T\b/.test(k)) out.push({ size: 1, unit: "qt" });
+      else if (/\b(PINT|PT)\b/.test(k)) out.push({ size: 16, unit: "fl oz" });
+    }
+    return out;
+  }
+  const sizeOf = (name) => sizesOf(name)[0] || null;
+
+  // the size most stores sell, only ever offered as a question. The first name found in the product's own is used
+  const USUALLY = [
+    ["almond milk|oat milk|soy milk|creamer", 1, "half gal"], ["buttermilk|half and half", 1, "qt"], ["evaporated milk|condensed milk|coconut milk", 0, ""], ["milk", 1, "gal"], ["heavy cream|whipping cream", 16, "fl oz"], ["ice cream", 1.5, "qt"],
+    ["cream cheese", 8, "oz"], ["sour cream|cottage cheese", 16, "oz"], ["peanut butter", 16, "oz"], ["almond butter", 12, "oz"], ["butter", 1, "lb"], ["yogurt", 32, "oz"], ["cheese", 8, "oz"], ["bread", 20, "oz"], ["brown sugar|powdered sugar", 2, "lb"], ["sugar", 4, "lb"], ["flour", 5, "lb"],
+    ["pasta|spaghetti", 1, "lb"], ["oats", 42, "oz"], ["black beans|kidney beans|pinto beans|chickpeas", 15, "oz"], ["salt", 26, "oz"], ["ketchup", 32, "oz"], ["orange juice", 52, "fl oz"], ["juice|lemonade", 64, "fl oz"], ["olive oil", 17, "fl oz"], ["oil", 48, "fl oz"], ["vinegar", 32, "fl oz"], ["coffee", 12, "oz"], ["hummus", 10, "oz"],
+    ["strawberries|carrots", 1, "lb"], ["potatoes", 5, "lb"], ["onions", 3, "lb"], ["mushrooms", 8, "oz"], ["grape tomatoes|cherry tomatoes", 10, "oz"],
+  ].map(([re, size, unit]) => [new RegExp("\\b(?:" + re + ")\\b"), size, unit]);
+
+  // How much one of a line is, for its price per lb, piece or gal: { size, unit, sure, why, rate }.
+  //   line: { name, each: the price of one, weighed }     cmp: what the product is compared by (lb, each, box12, box18, gal)
+  //   food: the product's name     kept: [{ size, unit, price, exact }] what this line was last time, exact by item number
+  //   own: [{ size, unit, price }] your saved prices of it at this store     range: { lo, hi } normal prices per cmp, or null
+  // The first that applies: the weight or size on the receipt, the size you confirmed before, the pack in your Price
+  // list at about this price, and else a guess. sure: safe to save without asking. why, when it isn't:
+  //   none .. no idea, it has to be typed      usual .. what most stores sell      moved .. your pack, at quite another price
+  //   mixed . it could be one of several       odd .... the price per lb it gives isn't normal for this food
+  const BOX = { box12: 12, box18: 18 };
+  function packOf({ name, each, weighed, cmp, food = "", kept = [], own = [], range = null }) {
+    const kind = BOX[cmp] ? "each" : cmp,
+      M = MEASURE[kind],
+      amount = (e) => +e.size * (M[e.unit] ?? NaN),
+      rate = (e) => (each / amount(e)) * (BOX[cmp] || 1),
+      near = (e, by) => each / e.price > 1 / by - 1e-9 && each / e.price < by + 1e-9,
+      byPrice = (a, b) => Math.abs(a.price - each) - Math.abs(b.price - each),
+      odd = (e) => !!range && !(rate(e) >= range.lo - 0.005 && rate(e) <= range.hi + 0.005);
+    const done = (e, sure, why = "") => {
+      if (sure && odd(e)) (sure = false), (why = "odd");
+      return { size: e.size, unit: e.unit, sure, why, rate: rate(e) };
+    };
+    const none = { size: "", unit: BOX[cmp] === 12 ? "dozen" : BOX[cmp] === 18 ? "box of 18" : Object.keys(M)[0], sure: false, why: "none", rate: null };
+    if (weighed) return kind === "lb" ? done({ size: 1, unit: "lb" }, true) : none;
+    // written on the receipt. An ounce of milk is a fluid ounce, and "EACH ... 40 CT" is one out of a box of 40
+    let said = sizesOf(name).map((s) => (kind === "gal" && s.unit === "oz" ? { ...s, unit: "fl oz" } : s));
+    const count = said.find((s) => s.unit === "each" && s.size > 1);
+    if (kind === "each" && /\bEA(CH)?\b/i.test(name)) said = [];
+    said = said.filter((s) => amount(s) > 0);
+    if (BOX[cmp])
+      said = said.map((s) => {
+        const n = amount(s);
+        return n === 18 ? { size: 1, unit: "box of 18" } : n % 12 ? { size: n, unit: "each" } : { size: n / 12, unit: "dozen" };
+      });
+    if (said.length) {
+      // "12PK 12OZ" can be 12 oz in all or 12 of 12 oz: your own size of it tells, or the only one with a normal price
+      const all = said.length === 1 && kind !== "each" && count ? [said[0], { size: Math.round(said[0].size * count.size * 100) / 100, unit: said[0].unit }] : said;
+      if (all.length === 1) return done(all[0], true);
+      const was = [...kept, ...own].find((e) => all.some((s) => Math.abs(amount(s) / amount(e) - 1) < 0.01)),
+        fit = range ? all.filter((s) => !odd(s)) : [];
+      if (was) return done(all.find((s) => Math.abs(amount(s) / amount(was) - 1) < 0.01), true);
+      return fit.length === 1 ? done(fit[0], true) : done(fit[0] || all[0], false, "mixed");
+    }
+    // what you said it was last time. A name can stand for more than one size, an item number can't
+    const last = kept.find((e) => amount(e) > 0 && (e.exact || near(e, 1.25)));
+    if (last) return done(last, true);
+    // the pack in your Price list, when the price says it's the same one
+    const mine = own.filter((e) => amount(e) > 0 && e.price > 0).sort(byPrice),
+      close = mine.filter((e) => near(e, 1.25)),
+      sizes = (es) => new Set(es.map((e) => amount(e).toFixed(3))).size;
+    if (close.length && (sizes(close) === 1 || Math.abs(close[0].price - each) < 0.005)) return done(close[0], true);
+    if (close.length) return done(close[0], false, "mixed");
+    if (mine.length && near(mine[0], 1.6)) return done(mine[0], false, "moved");
+    // sold by the piece: one, unless it's a bag of them
+    if (kind === "each" && !BOX[cmp]) return /\b(BAG|BG|PK|PACK|MULTI)\b/i.test(name) ? none : done({ size: 1, unit: "each" }, true);
+    if (BOX[cmp]) return done({ size: 1, unit: none.unit }, false, "usual");
+    const text = food.toLowerCase(),
+      u = USUALLY.find(([re]) => re.test(text)),
+      guess = u && { size: u[1], unit: u[2] };
+    return guess && amount(guess) > 0 && !odd(guess) ? done(guess, false, "usual") : none;
+  }
+  // The normal range of a food out of data/price-guide.json, per cmp, or null. A longer name that has the food's name in
+  // it ("boneless chicken breast fillet") gets twice the room, like tools/merge-prices.js does
+  const foodKey = (t) => wordsOf(t).join(" ");
+  function rangeOf(guide, names, cmp) {
+    const ks = names.map(foodKey);
+    let best = null;
+    for (const g of guide || []) {
+      if (g.u !== cmp) continue;
+      for (const n of g.n) {
+        const k = foodKey(n);
+        if (ks.includes(k)) return { lo: g.lo, hi: g.hi };
+        if (ks.some((x) => (" " + x + " ").includes(" " + k + " ")) && (!best || k.length > best.len)) best = { len: k.length, lo: g.lo / 2, hi: g.hi * 2 };
+      }
+    }
+    return best && { lo: best.lo, hi: best.hi };
   }
 
   // ---------- already logged? ----------
@@ -1100,7 +1214,7 @@
     return d < 0 ? { why: "lower", tick: false, price: p } : { why: "higher", tick: true, price: p };
   }
 
-  const api = { parseReceipt, bestOf, check, commonName, choose, VARIED, matchItem, closest, plain, sizeOf, findDuplicate, priceAdvice };
+  const api = { parseReceipt, bestOf, check, commonName, choose, VARIED, matchItem, closest, plain, sizeOf, sizesOf, packOf, rangeOf, findDuplicate, priceAdvice };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.GrocialReceipt = api;
 })(typeof window !== "undefined" ? window : this);

@@ -199,6 +199,38 @@ test('[match] pack sizes in a receipt name', () => {
     [{ size: 10, unit: 'lb' }, { size: 18, unit: 'each' }, { size: 1, unit: 'gal' }, { size: 1, unit: 'half gal' }, null, null]);
 });
 
+test('[size] every way a receipt writes a pack size, and what only looks like one', () => {
+  const { sizesOf } = require('../js/receipt');
+  const m = (n) => sizesOf(n).map((s) => s.size + ' ' + s.unit).join(', ');
+  eq(['1/2 GAL MILK', 'GRND BF 1 1/2 LB', 'COKE 12/12OZ', 'WATER 6X1.5L', 'SPAG 160Z', 'BASIL 2.5 0Z', '5# POTATOES', 'OJ 52 FL OZ', 'EGGS 2 X 12', 'KS 5DZ EGGS', 'LG AA EGGS 18P', 'SODA 12PK 12OZ', 'STRAWB PT'].map(m),
+    ['1 half gal', '1.5 lb', '144 oz', '9 L', '16 oz', '2.5 oz', '5 lb', '52 fl oz', '24 each', '5 dozen', '18 each', '12 each, 12 oz', '16 fl oz']);
+  eq(['365 L NON GMO BRW EGG', 'WEG MILK-1 % L/F', 'GU 1 LF MLK', '7UP', 'BANANAS', 'ONEBITE3MEAT'].map(m), ['', '', '', '', '', '']);
+});
+
+test('[size] the pack a price is for: sure only when the receipt, your last answer or your own price says so', () => {
+  const { packOf, rangeOf } = require('../js/receipt');
+  const guide = require('../data/price-guide.json').items;
+  const p = (name, each, cmp, food, more = {}) => { const k = packOf({ name, each, cmp, food, range: rangeOf(guide, [food], cmp), ...more }); return [k.size, k.unit, k.sure, k.why]; };
+  eq(p('BANANAS', 0.58, 'lb', 'Bananas', { weighed: true }), [1, 'lb', true, '']);
+  eq(p('BASMATI RICE 10LB', 11.5, 'lb', 'Basmati rice'), [10, 'lb', true, '']);
+  eq(p('MILK 128OZ', 3.5, 'gal', 'Milk'), [128, 'fl oz', true, '']);
+  eq(p('AVOCADOS EACH HASS 40 CT', 0.99, 'each', 'Avocados'), [1, 'each', true, '']); // 40 to a box, not 40 bought
+  eq(p('EGGS 2 X 12', 7.49, 'box12', 'Eggs'), [2, 'dozen', true, '']);
+  // a lost point: 10.5 oz read as 105 oz
+  eq(p('CHEDDAR 105OZ', 4.5, 'lb', 'Cheddar cheese'), [105, 'oz', false, 'odd']);
+  eq(p('GV WHL MLK', 3.48, 'gal', 'Whole milk'), [1, 'gal', false, 'usual']);
+  eq(p('GV CUMIN', 1.48, 'lb', 'Cumin'), ['', 'lb', false, 'none']);
+  eq(p('AVOCADO BAG', 4.47, 'each', 'Avocados'), ['', 'each', false, 'none']);
+  // what it was last time: by item number whatever the price, by name only at about the same price
+  const kept = (price, exact) => ({ kept: [{ size: 0.5, unit: 'gal', price, exact }] });
+  eq([p('GV WHL MLK', 3.48, 'gal', 'Whole milk', kept(1.9, true)).slice(2), p('GV WHL MLK', 2, 'gal', 'Whole milk', kept(1.9, false)).slice(0, 3), p('GV WHL MLK', 3.48, 'gal', 'Whole milk', kept(1.9, false)).slice(2)], [[true, ''], [0.5, 'gal', true], [false, 'usual']]);
+  // your own price
+  const own = (...own) => ({ own });
+  eq(p('CARROTS', 1.98, 'lb', 'Carrots', own({ size: 2, unit: 'lb', price: 1.84 })), [2, 'lb', true, '']);
+  eq(p('CARROTS', 2.7, 'lb', 'Carrots', own({ size: 2, unit: 'lb', price: 1.84 })), [2, 'lb', false, 'moved']);
+  eq(p('RICE', 5.2, 'lb', 'Rice', own({ size: 2, unit: 'lb', price: 5 }, { size: 5, unit: 'lb', price: 5.6 })), [2, 'lb', false, 'mixed']);
+});
+
 test('[dup] same store, day and nearly the same total is the same trip', () => {
   const trips = [{ id: 'a', store: 'walmart', date: '2026-12-20', amount: 48.1 }, { id: 'b', store: 'walmart', date: '2026-12-20', amount: 12 }, { id: 'c', store: 'wegmans', date: '2026-12-19', amount: 30 }];
   const d = (store, date, total) => findDuplicate({ store, date, total }, trips)?.id || null;
@@ -486,16 +518,53 @@ test('[scan] Qty: filled in, changes the price of one, and a guess is never tick
 }));
 
 test('[scan] eggs at a new store: saved for the box, whatever way the receipt writes it', () => withScan(WEEK(), async (page) => {
-  for (const [line, qty, size, unit] of [['EGGS 12CT 3.25', '1', '1', 'dozen'], ['2 @ 3.25\nEGGS 12CT 6.50', '2', '1', 'dozen'], ['EGGS DOZEN 3.25', '1', '1', 'dozen'], ['EGGS 3.25', '1', '1', 'dozen'], ['EGGS 18CT 3.25', '1', '1', 'box of 18']]) {
+  for (const [line, qty, size, unit, sure = true] of [['EGGS 12CT 3.25', '1', '1', 'dozen'], ['2 @ 3.25\nEGGS 12CT 6.50', '2', '1', 'dozen'], ['EGGS DOZEN 3.25', '1', '1', 'dozen'], ['EGGS 3.25', '1', '1', 'dozen', false], ['EGGS 18CT 3.25', '1', '1', 'box of 18']]) {
     await scan(page, 'budget', lines('AL NOOR MARKET\n' + line + '\nTOTAL 6.50'));
     await page.click('[data-sc=addstore]');
-    eq([await page.inputValue('[data-f=qty]'), await page.inputValue('[data-f=size]'), await page.inputValue('[data-f=su]'), await ticks(page)], [qty, size, unit, [true]], line);
-    ok((await text(page, '.scsize span')).includes('$3.25 for'), line);
+    eq([await page.inputValue('[data-f=qty]'), await page.inputValue('[data-f=size]'), await page.inputValue('[data-f=su]'), await ticks(page)], [qty, size, unit, [sure]], line); // no number of eggs on it: asked, not assumed
+    ok((await text(page, '.scsize span:first-child')).includes('$3.25 for'), line);
     if (line !== 'EGGS 18CT 3.25') await page.click('#scClose');
   }
   await save(page);
   const e = (await stored(page)).products.find((p) => p.id === 'e').prices['al-noor-market'];
   eq([e.price, e.size, e.unit], [3.25, 1, 'box of 18']);
+}));
+
+test('[scan] a size that is not on the receipt is asked once, then remembered', () => withScan(WEEK(), async (page) => {
+  await scan(page, 'budget', walmart('GV SOUR CREAM 007874200001 F 2.18 N', '2.18'));
+  eq([await page.inputValue('[data-f=size]'), await page.inputValue('[data-f=su]'), await ticks(page)], ['16', 'oz', [false]]);
+  ok((await text(page, '.scask')).startsWith("Is it 16 oz? The receipt doesn't say."), await text(page, '.scask'));
+  await page.fill('[data-f=size]', '24');
+  await page.press('[data-f=size]', 'Tab');
+  eq(await ticks(page), [true]);
+  await save(page);
+  const e = (await stored(page)).products.find((p) => p.name === 'Sour cream').prices.walmart;
+  eq([e.price, e.size, e.unit], [2.18, 24, 'oz']);
+  await page.click('#scBody [data-sc=close]');
+  // much dearer than last time, but the same item number: the same tub
+  await scan(page, 'budget', walmart('GV SOUR CREAM 007874200001 F 3.98 N', '3.98'));
+  eq([await page.inputValue('[data-f=size]'), await page.inputValue('[data-f=su]'), await ticks(page), await page.locator('.scask').count()], ['24', 'oz', [true], 0]);
+}));
+
+test('[scan] a price per lb that cannot be right is not ticked, and says why', () => withScan(WEEK(), async (page) => {
+  await scan(page, 'budget', walmart('BASMATI RICE 1OZ 11.50 N', '11.50'));
+  eq(await ticks(page), [false]);
+  ok((await text(page, '.scask')).includes("isn't a usual price for Basmati rice"), await text(page, '.scask'));
+}));
+
+test('[scan] an unchanged price takes the date of the receipt, and never an older one', () => withScan(WEEK(), async (page) => {
+  const at = (n) => page.evaluate((at) => { const d = JSON.parse(localStorage.getItem('gco-v1')); Object.assign(d.products[1].prices.walmart, { at, ts: at }); localStorage.setItem('gco-v1', JSON.stringify(d)); }, day(n));
+  const seen = async () => { const p = (await stored(page)).products.find((x) => x.id === 'b'); return [p.prices.walmart.price, p.prices.walmart.at, (p.hist?.walmart || []).length]; };
+  await at(-30);
+  await page.reload();
+  await scan(page, 'budget', walmart('BANANAS\n2.00 lb @ 1 lb /0.60 1.20 N', '1.20', day(-3)));
+  ok((await text(page, '#scRows')).includes('Same as your Price list'));
+  ok((await save(page)).includes('1 price unchanged, now dated'));
+  eq(await seen(), [0.6, day(-3), 0]);
+  await page.click('#scBody [data-sc=close]');
+  await scan(page, 'budget', walmart('BANANAS\n2.00 lb @ 1 lb /0.60 1.20 N', '1.20', day(-9)));
+  ok(!(await save(page)).includes('unchanged'));
+  eq(await seen(), [0.6, day(-3), 0]);
 }));
 
 test('[scan] unreadable photo: shown with Type it in; closing saves nothing and forgets the photo', () => withScan(WEEK(), async (page) => {

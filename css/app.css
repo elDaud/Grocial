@@ -3639,6 +3639,9 @@ button.tadd {
   width: 100%;
   margin-top: 2px;
 }
+.scmore .scask {
+  font-weight: 600;
+}
 .scmore .scsize {
   display: flex;
   align-items: center;

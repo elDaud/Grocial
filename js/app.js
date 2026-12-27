@@ -5880,6 +5880,35 @@
     }
     return null;
   }
+  // The pack a line turned out to be is remembered the same way, with its price then, so it isn't asked again:
+  //   settings.scanSizes = { "walmart|GV WHL MLK": [size, unit, price], "#007874235186": ... }, never a name for any store
+  const scSizeKeys = (r) => (r.unit === "lb" ? [] : [...scKeys(r.name, r.code), ...(r.read && r.read !== r.name.trim() ? scKeys(r.read, r.code) : [])].filter((k) => k[0] !== "|"));
+  function scKept(r) {
+    const kept = settings.scanSizes || {};
+    return scSizeKeys(r)
+      .filter((k) => Object.hasOwn(kept, k) && Array.isArray(kept[k]))
+      .map((k) => ({ size: kept[k][0], unit: kept[k][1], price: kept[k][2], exact: k.includes("#") }));
+  }
+  function scLearnSizes(rows) {
+    const kept = { ...settings.scanSizes };
+    let n = 0;
+    for (const { r, k } of rows)
+      for (const key of scSizeKeys(r)) {
+        delete kept[key];
+        kept[key] = [+k.size, k.unit, k.price];
+        n++;
+      }
+    if (!n) return;
+    settings.scanSizes = Object.fromEntries(Object.entries(kept).slice(-2000));
+    saveSettings();
+  }
+  // what foods normally cost (data/price-guide.json), to notice a wrong size. Without it nothing is checked
+  let scGuide = null;
+  async function scLoadGuide() {
+    try {
+      scGuide ||= (await (await fetch("data/price-guide.json")).json()).items;
+    } catch (e) {}
+  }
   function scLearn(rows) {
     const kept = { ...settings.scanNames };
     let n = 0;
@@ -5950,25 +5979,18 @@
     const w = (size, unit) => +size * (factor(cmp, unit) ?? NaN);
     const same = (size, unit) =>
       own.filter((e) => Math.abs(w(e.size, e.unit) / w(size, unit) - 1) < 0.01).sort((a, b) => Math.abs(a.price - each) - Math.abs(b.price - each))[0] || null;
-    let size, unit;
-    if (r.size != null) [size, unit] = [r.size, r.su]; // typed on the review screen
-    else if (r.unit === "lb" && dim(cmp) === "lb") [size, unit] = [1, "lb"];
-    else {
-      const s = r.unit === "lb" ? null : R.sizeOf(r.name);
-      // eggs are sold by the box: "12CT" is a dozen, "18CT" a box of 18
-      const box = /^box/.test(cmp) && s?.unit === "each" && { 12: "dozen", 18: "box of 18" }[s.size];
-      if (box) [size, unit] = [1, box];
-      else if (s && factor(cmp, s.unit) != null) [size, unit] = [s.size, s.unit];
-      else {
-        // no size on the receipt: the pack you already have a price for, if the two prices are close enough to be it
-        const near = own.filter((e) => r.unit !== "lb" && each / e.price > 0.6 && each / e.price < 1.6).sort((a, b) => Math.abs(a.price - each) - Math.abs(b.price - each))[0];
-        if (near) [size, unit] = [near.size, near.unit];
-        else if (dim(cmp) === "each" && r.unit !== "lb") [size, unit] = [1, natU(cmp)];
-        else [size, unit] = ["", natU(cmp)];
-      }
-    }
-    const cur = +size > 0 ? same(size, unit) : null;
-    return { price: each, size, unit, cmp, cur, saved: cur && cur.src !== "estimate" ? +cur.price : null };
+    const names = p ? namesOf(p) : r.pid === "new" ? [scNewName(r)] : [],
+      range = R.rangeOf(scGuide, names, cmp),
+      rateOf1 = (size, unit) => (each / w(size, unit)) * (CMP[cmp] || CMP.each)[1];
+    let k;
+    if (r.size != null) {
+      // typed on the review screen, so it's yours to judge; an odd price per lb is still pointed out
+      const rate = +r.size > 0 ? rateOf1(r.size, r.su) : null;
+      k = { size: r.size, unit: r.su, sure: +r.size > 0, why: rate != null && range && (rate < range.lo - 0.005 || rate > range.hi + 0.005) ? "odd" : "", rate };
+    } else k = R.packOf({ name: r.name, each, weighed: r.unit === "lb", cmp, food: names[0] || "", kept: scKept(r), own: own.filter((e) => e.src !== "estimate"), range });
+    if (k.size === "") k.unit = natU(cmp);
+    const cur = +k.size > 0 ? same(k.size, k.unit) : null;
+    return { price: each, size: k.size, unit: k.unit, sure: k.sure, why: k.why, rate: k.rate, cmp, cur, saved: cur && cur.src !== "estimate" ? +cur.price : null };
   }
   function scGuess(r) {
     const g = (r.pid === "new" && guess(scNewName(r))) || guess(r.name) || guess(R.plain(r.name));
@@ -5985,7 +6007,7 @@
     if (!p) {
       if (r.pid !== "new") return { k, tick: false, text: null };
       const meat = meatOnly({ name: scNewName(r), category: scGuess(r).c || "" }) && !halalAt(sid);
-      return { k, tick: +k.size > 0 && !r.qtyGuess && !meat, text: "Add it to my Price list: " + money(k.price) + " at " + store + (meat ? ". Meat is only compared at " + halalNames() : "") };
+      return { k, tick: k.sure && !r.qtyGuess && !meat, text: "Add it to my Price list: " + money(k.price) + " at " + store + (meat ? ". Meat is only compared at " + halalNames() : "") };
     }
     const a = R.priceAdvice(k.saved, { price: k.price, off: r.off });
     const old = k.cur && dayOf(k.cur) > scan.date;
@@ -5998,7 +6020,19 @@
     if (old) text = money(k.price) + ", but your Price list has a newer one: " + money(k.cur.price);
     const noHalal = meatOnly(p) && !halalAt(sid);
     if (noHalal) text = money(k.price) + ". Meat is only compared at " + halalNames();
-    return { k, tick: a.tick && !r.qtyGuess && !old && !noHalal && +k.size > 0, text };
+    return { k, tick: a.tick && !r.qtyGuess && !old && !noHalal && k.sure, text };
+  }
+  // why a size has to be checked before its price is saved
+  function scAsk(r, k) {
+    const food = scProduct(r)?.name || (r.pid === "new" ? scNewName(r) : "this"),
+      per = k.rate > 0 ? rmoney(k.rate) + " per " + UL[k.cmp] : "";
+    if (k.why === "odd") return per + " isn't a usual price for " + food + ". Check the price and the size.";
+    if (k.sure || !k.why) return "";
+    if (k.why === "none") return "The receipt doesn't say how much is in it. Type the size to save the price.";
+    const pack = k.size + " " + k.unit;
+    if (k.why === "usual") return "Is it " + pack + "? The receipt doesn't say. Tick to save it, or fix the size.";
+    if (k.why === "moved") return "Is it still " + pack + "? The price is quite different from last time.";
+    return "Is it " + pack + "? It could be another size.";
   }
   const scSaves = (r) => {
     const a = scAdvice(r);
@@ -6064,6 +6098,7 @@
     me.photo = URL.createObjectURL(file);
     scShow("Reading your receipt…", '<progress id="scBar" max="1" value="0" aria-label="Reading"></progress><p class="sm mut">This takes a few seconds, longer the first time or for a creased receipt.</p><p><button type="button" class="ghost" data-sc="stop">Stop</button></p>');
     let got = null;
+    const guide = scLoadGuide();
     try {
       const parse = (rs) => R.bestOf(rs, { stores: [...STORES, ...storeList.filter((s) => !STORES.includes(s))], today: today() });
       const adds = (r) => r.items.length > 0 && !r.guessed && r.diff != null && Math.abs(r.diff) < 0.005;
@@ -6072,6 +6107,7 @@
     } catch (e) {
       if (scan !== me || e?.name === "AbortError") return;
     }
+    await Promise.race([guide, new Promise((ok) => setTimeout(ok, 1500))]);
     if (scan !== me) return;
     if (!got?.items.length)
       return scShow(
@@ -6271,15 +6307,18 @@
     else if (a?.text) {
       const yes = scSaves(r);
       h += '<label class="chk"><input type="checkbox" data-f="save"' + (yes ? " checked" : "") + " /> <span>Save this price to my Price list. <span class=\"mut\">" + esc(a.text) + "</span></span></label>";
-      if (yes || !(+a.k.size > 0))
+      if (yes || !a.k.sure || a.k.why)
         h +=
+          (scAsk(r, a.k) ? '<p class="scask">' + esc(scAsk(r, a.k)) + "</p>" : "") +
           '<div class="scsize"><span>' +
           money(a.k.price) +
           ' for</span><input data-f="size" type="number" min="0" step="any" inputmode="decimal" aria-label="Pack size" placeholder="size" value="' +
           esc(a.k.size) +
           '" /><select data-f="su" aria-label="Pack unit">' +
           SIZE[dim(a.k.cmp)].map((u) => "<option" + (u[0] === a.k.unit ? " selected" : "") + ">" + esc(u[0]) + "</option>").join("") +
-          "</select></div>";
+          '</select><span class="mut">' +
+          (a.k.rate > 0 && !(+a.k.size === 1 && a.k.unit === natU(a.k.cmp)) ? esc(rmoney(a.k.rate) + " per " + UL[a.k.cmp]) : "") +
+          "</span></div>";
     }
     return h;
   }
@@ -6404,11 +6443,25 @@
     // Claude's db answers a moment later: the next row of the same product must build on this one
     if (db) products = [...products.filter((x) => x.id !== f.id), f];
   }
+  // the price is what it was: it's from the receipt's day now, unless it was already newer
+  async function scSeen(p, cur) {
+    const sid = scStore(),
+      i = [p.prices?.[sid], ...(Array.isArray(p.more?.[sid]) ? p.more[sid] : [])].indexOf(cur);
+    if (i < 0 || dayOf(cur) >= scan.date) return false;
+    const f = JSON.parse(JSON.stringify(p)),
+      e = i ? f.more[sid][i - 1] : f.prices[sid];
+    Object.assign(e, { src: "manual", at: scan.date, ts: scan.date < today() ? scan.date + "T12:00:00.000Z" : new Date().toISOString() });
+    f.updated = today();
+    await putProduct(f);
+    if (db) products = [...products.filter((x) => x.id !== f.id), f];
+    return true;
+  }
   async function scSave() {
     const say = (t, el) => (($("#scMsg").textContent = t), el?.focus());
     scan.rows = scan.rows.filter((r) => r.name.trim() || +r.paid);
     const me = scan,
       saves = me.rows.filter(scSaves),
+      sames = me.rows.filter((r) => scAdvice(r)?.same),
       amount = scAmount();
     $("#scRows").innerHTML = me.rows.map(scRow).join("");
     scSide();
@@ -6444,6 +6497,7 @@
       done.push(adding.n + (adding.s ? " is compared again." : " added to your stores."));
     }
     let saved = 0;
+    const sizes = [...sames, ...saves.filter((r) => scPack(r).sure || r.save)].map((r) => ({ r, k: scPack(r) })).filter((x) => +x.k.size > 0);
     for (const r of saves) {
       try {
         if ((await scSavePrice(r)) !== false) saved++;
@@ -6451,8 +6505,19 @@
         err(e);
       }
     }
+    let seen = 0;
+    for (const r of sames) {
+      try {
+        const { cur } = scPack(r);
+        if (cur && (await scSeen(scProduct(r), cur))) seen++;
+      } catch (e) {
+        err(e);
+      }
+    }
     scLearn(me.rows);
+    scLearnSizes(sizes);
     if (saved) done.push(plural(saved, "price") + " saved to your Price list.");
+    if (seen) done.push(plural(seen, "price") + " unchanged, now dated " + (me.date === today() ? "today" : fmtWhen(me.date)) + ".");
     if (me.log && dup && me.dup === "skip") done.push("The trip was already in your budget, so it wasn't logged again.");
     else if (me.log) {
       const items = me.rows.map((r) => {
