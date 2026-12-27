@@ -808,4 +808,16 @@ test('[parse] Trader Joe\'s "2 0 $4.49" is 2 at 4.49, and a deposit in the subto
   eq([r.items.length, r.total, r.diff], [2, 21.68, 0]);
 });
 
+test('[parse] "FS" and "SCL" in front of names go, weights and numbers bought stay, and the item count is checked', () => {
+  const { choose } = require('../js/receipt');
+  const text = (n) => 'ZUBAIDAH SUPERMARKET\nItem Count: 7\nSCL FS TOMATO PLUM $4.36\n1.75 ib @ $2.49/1b\n1 FS SHEZAN MANGO DRINK 250 $3.49\nFS BUTTERBUN/ CREAMBUN $5.99\n' + n + 'FS MILKA $3.99\n1 FS OLIPS MIST $0.99\nFS CUT MEAT $12.40\n1 FS ONION TOLB YELLOW $2.99\nSubtotal $34.21\nGRAND TOTAL $34.21\nCredit $34.21';
+  let r = parse(text(''));
+  eq(r.items.map((x) => [x.name, x.qty, x.price]), [['TOMATO PLUM', 1.75, 4.36], ['SHEZAN MANGO DRINK 250', 1, 3.49], ['BUTTERBUN/ CREAMBUN', 1, 5.99], ['MILKA', 1, 3.99], ['OLIPS MIST', 1, 0.99], ['CUT MEAT', 1, 12.4], ['ONION 10LB YELLOW', 1, 2.99]]);
+  eq([r.total, r.diff, r.items.some((x) => x.unsure)], [34.21, 0, false]);
+  eq(r.items.map((x) => { const { add } = choose(x.name, []); return add.name + (add.kind ? ' ' + add.kind : '') + (add.clear ? '' : '?'); }), ['Tomatoes Plum', 'Mango drink', 'Buns', 'Chocolate', 'Candy', 'Cut meat', 'Onions Yellow']);
+  eq(parse(text('2 ')).items[3].qty, 2);
+  r = parse(text('').replace('Count: 7', 'Count: 8'));
+  eq(r.items[3].unsure, true);
+});
+
 run();
