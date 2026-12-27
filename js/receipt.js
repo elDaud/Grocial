@@ -19,6 +19,8 @@
 //
 // bestOf(readings, options)    the same, from several readings of one photo
 // matchItem(name, products, code)  which of [{ id, names }] a receipt name such as "GV WHL MLK" means
+// commonName(name, code)       what to call it when it's new: { name: "Cheddar cheese", kind: "Sharp", known }
+// choose(name, products, code) both of these: one of your products, or else what to add
 // closest(name, products)      the ids of the few products most like it, for picking one by hand
 // plain(name), sizeOf(name)    the name in full words; the pack size in it, if any
 // findDuplicate(trip, trips)   the logged trip that this receipt probably already is
@@ -38,7 +40,13 @@
   const POINTLESS = /^(.*\S)\s+\$?(\d{1,2}) ?(\d{2})\s?(?:[FBTNXHf]{1,2}\d?|[\u00a7\u00a2\u00a9\u00b0])\s*[^\w\s]?$/;
   function endPrice(text) {
     // Walmart's flag O touching the price reads as a third decimal: "0.050" is 0.05 O
-    text = text.replace(/(\s\d{1,3}\.\d{2})0$/, "$1 O");
+    text = text
+      .replace(/(\s\d{1,3}\.\d{2})0$/, "$1 O")
+      .replace(/(^|\s)([-$]?)\.(\d{2})(?=[^\d.]*$|-)/, "$1$20.$3") // ".50 F" is 0.50
+      .replace(/(\s\$?\d{1,3}\.)(\d)\s(\2\d)(?!\d)/, "$1$3") // "6.9 99": two pieces of one price
+      .replace(/(\d{2}-)\d$/, "$1"); // the flag after a minus, misread
+    // ".29-T" with its point lost
+    if (OFF.test(key(text))) text = text.replace(/\s(\d{2})-\s?[A-Z]?$/, " 0.$1-");
     const lost = !PRICE.test(text) && !/@|\/\s?(?:[l1I]b|ea)/i.test(text) && POINTLESS.exec(text);
     if (lost && letters(lost[1]) >= 3) return { n: +(lost[2] + "." + lost[3]), before: lost[1].trim(), fixed: true };
     const m = PRICE.exec(text) || PRICE.exec(text.replace(/\$(\d{1,3}) (\d{2})(?!\d)/, "$$$1,$2")); // "$1 99": the point is lost, so it's read as unsure
@@ -62,6 +70,13 @@
   // the @ reads as other things: "28 1.00" is 2 @ 1.00, "38 5/4 00" is 3 @ 5/4.00, "1.86 lb 8079 /lb" is 1.86 lb @0.79 /lb
   const unAt = (text) =>
     text
+      .replace(/^([\d.,]+\s?(?:lb|1b|Ib|\|b))\s+(?=1 ?(?:lb|1b|Ib|\|b)\s?\/)/i, "$1 @ ") // "1.03 lb  1 lb /1.88": not read at all
+      .replace(/^(\d{1,2})\s+(?=\$\d+[.,]\d{2} ?ea\b)/i, "$1 @ ")
+      .replace(/^@\s?(\d) for \$?(\d+[.,]\d{2})(?= +\$?(\d+[.,]\d{2}))/i, (m, n, of, paid) => Math.max(1, Math.round((num(paid) * n) / num(of))) + " @ " + n + "/" + of) // the count is missing
+      .replace(/^(\d{1,2} [8@\u00a90GQ] \d ?\/ ?\d{1,2}[.,]\d{2})(?: [A-Z]){1,3}$/, "$1")
+      .replace(/^(\d)0(\d\s?\/\s?\d{1,2}[.,]\d{2})$/, "$1 @ $2") // "102/4.00"
+      .replace(/^(\d)[0@](\d[.,]\d{2})(?=\s+[A-Za-z]{2}.*\d[.,]\d{2})/, "$1 @ $2") // "402.49 HONEY NUT CEREAL  9.96"
+      .replace(/^(\d{1,2}) (\d{2}) ?(?=[l1I|][bB] ?[@\u00a9])/, "$1.$2 ")
       .replace(/^(\d)[8@\u00a90GQ]\s+(\d{1,2}[.,]\d{2})$/, "$1 @ $2")
       .replace(/^(\d{1,2}?)\s?[8@\u00a90GQ]?\s*\b(\d)\s?\/\s?(\d{1,2})[.,\s](\d{2})$/, "$1 @ $2/$3.$4")
       .replace(/^(\d{1,2}\s?EA)\s+[A-Z08]\s+(\d{1,2})[.,](\d{2}\s?\/)/i, "$1 @ $2.$3")
@@ -90,7 +105,7 @@
         n = u[2] ? [null, "", u[2]] : /^(.*\D)\s(\d{1,2})$/.exec(rest) || (/^\d{1,2}\s/.test(rest) ? [null, rest.replace(/^\d+\s+/, ""), /^\d+/.exec(rest)[0]] : null);
       if (n && +n[2] > 0 && Math.abs(+n[2] * num(u[1]) - price) <= 0.02) return { text: u[2] ? rest : n[1], qty: +n[2] };
     }
-    const m = /(?:^|\s)QTY[\s:.]*(\d{1,2})(?=\s|$)/i.exec(text) || /\s[x×]\s?(\d{1,2})$/i.exec(text) || /^(\d{1,2})\s?[x×]\s(?=\s*[A-Za-z])/i.exec(text);
+    const m = /(?:^|\s)QTY[\s:.]*(\d{1,2})(?=\s|$)/i.exec(text) || /(?<!\d)\s[x×]\s?(\d{1,2})$/i.exec(text) || /^(\d{1,2})\s?[x×]\s(?=\s*[A-Za-z])/i.exec(text);
     if (m && +m[1] > 0) return { text: cut(text, m), qty: +m[1] };
     const l = /^(\d{1,2})\s+(?=[A-Za-z]{2})(?!(?:LBS?|OZ|CT|CNT|PK|PACK|GAL|QT|ML|KG|G|PC|PCS|IN|INCH|DOZ|DZ|UP)\b)/i.exec(text);
     return l && +l[1] > 0 ? { text, lead: +l[1] } : { text };
@@ -109,13 +124,13 @@
       .replace(/^(?:[A-Z0-9]{1,6} )?BAL ?ANCE(?= |$)/, "BALANCE");
   const BARCODE = /\d{10,}/; // a line with one is an item: "TOTAL 03 001600027484 F 3.54" is a box of Total
   const SUBTOTAL = /\bSUB ?T[O0]TA[L1]\b|\bNET SALES\b/;
-  const TAX = /^(?:[A-Z0-9]{1,2} ){0,2}(?:SALES )?(?:STATE |LOCAL |COUNTY |FOOD )?TA[XK](?:ES)?\d?\b(?! FREE)|\bSALES TAX\b|\bTOTAL TAX\b|\bTAXABLE \d/;
+  const TAX = /^(?:[A-Z0-9]{1,2} ){0,2}(?:SALES )?(?:STATE |LOCAL |COUNTY |FOOD )?TA[XK](?:ES)?\d?\b(?! FREE)|\bSALES TAX\b|^(?!.*\bINCL).*[A-Z0-9] TAX \d+ \d\d$|^ROUNDING\b|\bTOTAL TAX\b|\bTAXABLE \d/;
   const FEE = /\d\.\d+\s?%/; // "OVRLND GIF: 1.00% $0.34", below the subtotal
   // printed for information under an item: not another item, and not taken off again
-  const INFO = /\bREG(?:ULAR)? PRICE\b|\bREFUND VAL|\bTARE\b|\bSAV(?:E|ED|INGS?)\b/;
+  const INFO = /\b(?:REG(?:ULAR)?|RE[A-Z]|MVP|CARD|CLUB|MEMBER) ?PRICE\b|\bCARD ?SAV|\bPRICE YOU PAY\b|\bCARTWHEEL\b|\b\d+ OFF \d|\bREFUND VAL|\bTARE\b|\bNEW BAL\b|\bREDUCED TO CLEAR\b|\bWAS \d|^RABAIS\b|\bSAV(?:E|ED|INGS?)\b/;
   // money off that is sometimes printed without its minus
   const COUPON = /\b(E ?CPN|CPN|COUP[O0]N|DISCOUNT|CONTAINER TEND)\b/;
-  const TOTAL = /^(?:GRAND |ORDER |PURCHASE |YOUR )?T[O0]TA[L1](?: (?:DUE|PURCHASE|SALE|AMOUNT|USD))?(?: \d|$)|^(?:BALANCE(?: DUE)?|BAL[A-Z]{2,5} DUE|AMOUNT DUE)(?: \d|$)/;
+  const TOTAL = /^(?:GRAND |ORDER |PURCHASE |YOUR )?T[O0]TA[L1](?: (?:DUE|PURCHASE|SALE|AMOUNT|USD|INCL GST))?(?: \d|$)|^(?:BALANCE(?: DUE)?|BAL[A-Z]{2,5} DUE|AMOUNT DUE)(?: \d|$)/;
   // what the card paid is the total too, for when the total itself can't be read. Cash isn't: it comes with change
   const PAID = /\b(VISA|MASTERCARD|MASTER CARD|AMEX|DISCOVER|DEBIT|CREDIT|USD)\b/;
   // money lines that aren't things you bought
@@ -124,16 +139,20 @@
   // "CASH" and the like also start product names (cashews); only the whole word counts, and food words win
   const FOODY = /\b(CARD(AMOM)?S? POWDER|GREETING CARD|CASHEWS?|EGGS?)\b/;
   const OFF = /\b(DISC(OUNT)?S?|COUPONS?|CPN|SAVINGS?|SAVED?|SALE|PROMO(TION)?|MARKDOWN|ROLLBACK|SHOPPERS CLUB|CLUB|INSTANT|OFF|REWARDS?|MFR|MEMBER)\b/;
-  const VOID = /\b(VOID(ED)?|REFUND|RETURN(ED)?)\b/;
+  const VOID = /\b(VOID(ED)?|REFUND|RETURN(ED)?|CANCEL(LED)?)\b/;
+
+  // the parts of the store, printed above what comes from them
+  const PART = /^(?:GROCERY|PRODUCE|DAIRY|MEAT|DELI|BAKERY|BAKED GOODS|FROZEN|REFRIG(?:ERATED)?(?: FROZEN)?|SEAFOOD|LIQUOR|FLORAL|MISC(?:ELLANEOUS)?|GEN(?:ERAL)? MERCH\w*|HOME|CLOTHING|HEALTH BEAUTY COSMETICS|HEALTH AND BEAUTY|CLEANING SUPPLIES|ENTERTAINMENT ELECTRONICS|PET|BABY|STATIONERY|SPECIALTY|T|F|N)$/;
 
   // "GV WHL MLK  007874235186 F" -> "GV WHL MLK"
   function cleanName(s) {
     return s
+      .replace(/\s+(?:NewPRC|CANCEL)\s*$/i, "")
       .replace(/[$|_~*=“”"«»{}\[\]<>\\]+/g, " ")
       .replace(/\b[\dOoIlSB]*\d{5}[\dOoIlSB]*[A-Z]{0,2}\b/g, " ") // barcodes and item numbers
       .replace(/^\s*(?:\d{1,2}\s+(?=\D))?/, (m) => (/^\s*\d+\s+$/.test(m) && !/^\s*\d+\s+(?:LB|OZ|CT|PK|GAL|PC|UP)\b/i.test(s) ? "" : m))
       .replace(/^\s*(?:SC|WT|DP)\s+(?=[A-Z0-9])/, "") // Shoppers Club, weighed, deposit
-      .replace(/(?<!\bVIT(?:AMIN)?)(?:\s+(?:[FNTXOBAPREHI]|TF|K[FI]|NF|FS))+\s*$/i, "") // tax flags left at the end
+      .replace(/(?<!\bVIT(?:AMIN)?)(?:\s+(?:[FNTXOBAPREHI]|TF|K[FI]|[FN][FNTSCB]|TA))+\s*$/i, "") // tax flags left at the end
       .replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9%)]+$/g, "")
       .replace(/\s+/g, " ")
       .trim();
@@ -173,15 +192,21 @@
   const LAYOUT = [
     ["Sam's Club", /\bSAM ?S CLUB\b|\bCLUB MANAGER\b/],
     ["Walmart", /\bST.{0,2} \d+ [O0]P.{0,2} \d+|\bTC.? \d{4} \d{4}|SAVE MONEY LIVE BETTER|LOW PRICES YOU CAN TRUST/],
-    ["Wegmans", /\bSHOPPERS CLUB\b|\bDAY YOU GET \w{2,4} BEST\b|\b\d\d \d\d \d\d [O0]{0,2}P .{0,2}\d{5,6}\b/],
+    ["Wegmans", /(?:(?:^|\n)(?:SC )?(?:\d{4,6} )?W(?:EG|G|B) [A-Z]{2}[^]*){3}|\bSHOPPERS CLUB\b|\bDAY YOU GET \w{2,4} BEST\b|\b\d\d \d\d \d\d [O0]{0,2}P .{0,2}\d{5,6}\b/],
     ["Aldi", /\bCASHIER TODAY WAS\b|\bTELL ALDI\b|\bLIKE ALDI\b|\bALDI (?:US|TRUTH)\b/],
     ["Kroger", /\bKROGER (?:SAVINGS|PLUS)\b|\bCASHIER WAS CHEC\b/],
-    ["Whole Foods", /\bNET SALES\b|\b365 (?:[O0]G|WFM)\b|\bHEALTHIEST GROCERY\b/],
-    ["Costco", /\bBOTTOM OF BASKET\b|\bBOB COUNT\b|\bTPD \d|\bINSTANT SAVINGS\b|\bSHOP CARD\b|(?:\bKS [A-Z]{3}[^]*){3}/],
-    ["Target", /\bEXPECT M\w{2,3} PAY LESS\b|\bTARGET (?:COM|PHARMACY|CIRCLE)\b/],
+    ["Publix", /\bSAVINGS AT PUBLIX\b/],
+    ["Whole Foods", /(?:^|\n)WHOLE\nFOODS\b|\bNET SALES\b|\b365 (?:[O0]G|WFM)\b|\bHEALTHIEST GROCERY\b/],
+    ["Costco", /(?:^|\n).{0,3}WHOLESALE\n|\bBOTTOM OF BASKET\b|\bBOB COUNT\b|\bTPD \d|\bINSTANT SAVINGS\b|\bSHOP CARD\b|(?:\bKS [A-Z]{3}[^]*){3}/],
+    ["Target", /\bEXPECT M\w{2,3} PAY LESS\b|\bTARGET (?:COM|PHARMACY|CIRCLE)\b|\bRED ?CARD\b|(?:^|\n)HEALTH BEAUTY COSMETICS\b/],
     ["Trader Joe's", /\bTRADER JOE/],
   ];
+  // other big stores, by the name at the top
+  const CHAIN = /^(?:.{0,4} |O|W)?(ASDA|SAFEWAY|PUBLIX|MEIJER|FOOD ?LION|SHOP ?RITE|ALBERTSONS|H E B|HEB|WINCO|HARRIS TEETER|GIANT EAGLE|GIANT|STOP SHOP|STOP AND SHOP|PRICE CHOPPER|TOPS|LIDL|SPROUTS|HY VEE|FRED MEYER|RALPHS|COSTCO|TARGET|KROGER|W?EGMANS|ALDI|WALMART|WHOLE ?FOODS|TRADER ?JOE ?S)\b/;
   function layoutStore(texts) {
+    const top = texts.slice(0, 12).map((t) => CHAIN.exec(key(t))?.[1]).find(Boolean);
+    const known = { "FOOD LION": "Food Lion", FOODLION: "Food Lion", "SHOP RITE": "ShopRite", SHOPRITE: "ShopRite", HEB: "H-E-B", "H E B": "H-E-B", "TRADER JOE S": "Trader Joe's", "TRADERJOE S": "Trader Joe's", TRADERJOES: "Trader Joe's", EGMANS: "Wegmans", WHOLEFOODS: "Whole Foods", "HY VEE": "Hy-Vee", "STOP SHOP": "Stop & Shop", "STOP AND SHOP": "Stop & Shop", WINCO: "WinCo" };
+    if (top) return known[top] || top.toLowerCase().replace(/(^| )[a-z]/g, (c) => c.toUpperCase());
     const all = texts.map(key).join("\n");
     return LAYOUT.find(([, re]) => re.test(all))?.[0] || null;
   }
@@ -243,13 +268,24 @@
     return m && +(m[1] + "." + m[2]) > 0 ? +(m[1] + "." + m[2]) : null;
   };
 
+  const BARE = /^\W*(?:[A-Z]{1,2}\s+)?\d{4,9}\s+[A-Za-z]{3}/;
   // ---------- the whole receipt ----------
-  const tidy = (t) => String(t).replace(/[—–−]/g, "-").replace(/\s+/g, " ").trim();
+  const tidy = (t) =>
+    String(t)
+      .replace(/[—–−]/g, "-")
+      .replace(/£\s?/g, "$")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/^\W*was \$?\d+[.,]\d\d now (?=\$?\d)/i, "") // "was 9.49 now 5.50": only the second is paid
+      .replace(/(\d[.,]\d{2}-?) CT$/, "$1 T"); // Meijer's tax flag, not a count
   function parseReceipt(input, { stores = [], today = null } = {}) {
     const lines = (input || [])
       .map((l) => (typeof l === "string" ? { text: l, conf: 100 } : { text: String(l?.text ?? ""), conf: +(l?.conf ?? 100), y: l?.y, h: l?.h }))
       .map((l) => ({ ...l, text: tidy(l.text) }))
       .filter((l) => l.text);
+    // where prices under a dollar are printed ".50 F", "50 F" is one that lost its point
+    if (lines.some((l) => /[A-Z]{3} \.\d{2} [FTBN]$/.test(l.text)))
+      for (const l of lines) if (/[A-Z]{3} \d{2} [FTBN]$/.test(l.text)) Object.assign(l, { text: l.text.replace(/ (\d{2} [FTBN])$/, " .$1"), conf: Math.min(l.conf, SURE - 1) });
     const texts = lines.map((l) => l.text);
     const items = [];
     let tax = 0,
@@ -321,6 +357,13 @@
         pend = ahead = null;
         continue;
       }
+      // Safeway: "****  TAX  .51  BAL  3.47"
+      const bal = /\bTAX\s+(\d*\.\d{2})\s+BAL\w*\s+(\d*[.,]?\d{2})\s*$/i.exec(text);
+      if (bal) {
+        tax = +bal[1];
+        total = /[.,]/.test(bal[2]) ? num(bal[2]) : +bal[2] / 100;
+        continue;
+      }
       if (!food && (TAX.test(k) || (subtotal != null && FEE.test(text) && !/^-|\s-\$?\d/.test(text)))) {
         // the same tax again further down explains it: "A 8.250% TAX 3.63"
         if (p && p.n > 0 && !(p.n === tax && i - taxAt > 1)) {
@@ -330,9 +373,15 @@
         pend = ahead = null;
         continue;
       }
+      // Publix's order total is before the tax, and its grand total after it
+      if (/^ORDER TOTAL\b/.test(k) && texts.slice(i + 1, i + 5).some((t) => /^GRAND T[O0]TA[L1]\b/.test(key(t)))) {
+        if (p) subtotal = p.n;
+        pend = ahead = null;
+        continue;
+      }
       if (!coded && TOTAL.test(k) && !/\bSAV|\bITEMS?\b|\bDISC|\bNUMBER\b/.test(k)) {
         const n = p?.n ?? spaced(text);
-        if (n > 0) total = n;
+        if (n > 0 || (n === 0 && items.length && Math.abs(items.reduce((a, x) => a + x.paid, 0)) < 0.005)) total = n;
         pend = ahead = null;
         continue;
       }
@@ -340,6 +389,7 @@
         pend = null;
         continue;
       }
+      if (/\bSAVED \d+ \d\d OFF \d/.test(k) || (!items.length && /^(SPECIALS|COUPONS|SAVINGS)\b/.test(k))) continue;
       if (!coded && INFO.test(k) && !(p?.n < 0) && !COUPON.test(k) && !detail(text)) continue;
       // "2.66 lb @ .54/lb  1.44": belongs to the name above it, to the item above it, or to the item that follows
       const d = detail(text);
@@ -374,6 +424,10 @@
       if (!p) {
         // a name on its own; anything above the first item is the store's address
         const name = cleanName(text);
+        if (PART.test(k)) {
+          pend = null;
+          continue;
+        }
         if (VOID.test(k)) {
           voided = true;
           continue;
@@ -402,16 +456,17 @@
           code = codeOf(text, numbered),
           // taken back: the same item at the same price, which can be further up
           back = voided || VOID.test(k) || coded ? items.findLast((x) => Math.abs(x.paid - cutBy) < 0.005 && (VOID.test(k) || (code && x.code === code) || x.name === name)) : null,
-          last = ofCode(text) || items.at(-1);
+          last = ofCode(text) || (subtotal == null && items.at(-1)); // below the subtotal it's money off everything
         voided = false;
         if (back) items.splice(items.indexOf(back), 1);
-        else if (last && cutBy <= last.paid + 0.004) {
+        // paper coupons are rung up at the end, for anything on the receipt
+        else if (last && cutBy <= last.paid + 0.004 && !/\bSCANNED COUPON\b/.test(k)) {
           last.off = r2(last.off + cutBy);
           last.paid = r2(last.price - last.off);
           if (conf < SURE || p.fixed) last.unsure = true;
         } else {
           // a discount on the whole receipt
-          add(named ? name : "Discount", text, -cutBy, { conf, fixed: p.fixed, y, h });
+          add(named ? name.replace(/^[MHSV]C\s+(?=SCANNED)/, "") : "Discount", text, -cutBy, { conf, fixed: p.fixed, y, h });
         }
         pend = null;
         continue;
@@ -452,7 +507,24 @@
         run += items[i].paid;
       }
     }
+    // a price without a name that is about as much as everything above it: what the card paid, its line half covered
+    if (total == null && card == null && subtotal == null) {
+      let run = 0;
+      for (const [i, x] of items.entries()) {
+        if (i > 2 && x.name === "Item" && x.paid >= run - 0.005 && x.paid < 1.13 * run) {
+          total = x.paid;
+          tax = r2(total - run);
+          guessed = true;
+          items.length = i;
+          break;
+        }
+        run += x.paid;
+      }
+    }
     total = total ?? card;
+    if (total == null && subtotal > 0 && tax > 0) total = r2(subtotal + tax); // white on black, and not read
+    // Sam's Club's flag F touches the names: "ALMOND MILKF"
+    if (items.length > 3 && items.filter((x) => /[A-Z0-9]F$/.test(x.name)).length > 0.6 * items.length) for (const x of items) x.name = x.name.replace(/([A-Z0-9])F$/, "$1").trim();
     // coupons without a minus: taken off, unless the receipt only adds up without them
     const paid = () => items.reduce((a, x) => a + x.paid, 0),
       right = () => [total == null ? null : total - tax, subtotal].some((n) => n != null && Math.abs(n - paid()) < 0.005);
@@ -462,6 +534,16 @@
         x.off = r2(x.off + n);
         x.paid = r2(x.price - x.off);
       }
+    // one numbered item has no price (a pen went over it), and one price is missing: they belong together
+    const short = r2((subtotal ?? (total == null ? 0 : total - tax)) - paid()),
+      bare = lines.filter((l) => BARE.test(l.text) && !endPrice(l.text) && !detail(l.text) && !items.some((x) => x.raw === l.text));
+    if (numbered && short > 0.2 && short < 60 && bare.length === 1) {
+      line = bare[0].text;
+      const after = texts.slice(lines.indexOf(bare[0]) + 1),
+        at = items.findIndex((x) => after.includes(x.priceRaw));
+      add(cleanName(line.replace(/^\W*(?:[A-Z]{1,2}\s+)?\d{4,9}\s+/, "").replace(/\s\S{0,3}[.,]\S{0,2}$/, "")), line, short, { ...bare[0], conf: 0 });
+      if (at >= 0) items.splice(at, 0, items.pop());
+    }
     // the tax couldn't be read, but the items make up the subtotal: the rest is tax
     if (total != null && subtotal != null && Math.abs(subtotal - paid()) < 0.005 && total - subtotal >= 0 && total - subtotal < 0.13 * subtotal) tax = r2(total - subtotal);
     const store = findStore(texts, stores);
@@ -611,13 +693,13 @@
     drmstk: "drumstick", drum: "drumstick", tndr: "tenderloin", tndrln: "tenderloin", tenderlo: "tenderloin", tender: "tenderloin", bnls: "boneless", bnlss: "boneless", bl: "boneless", bnl: "boneless", sknls: "skinless", sknlss: "skinless", sl: "skinless",
     grnd: "ground", grd: "ground", gr: "ground", cutlt: "cutlet", cutl: "cutlet", cutlts: "cutlet", bf: "beef", bnna: "banana", bnn: "banana", tom: "tomato", toms: "tomato", tomat: "tomato", grp: "grape", pot: "potato", ptto: "potato", potat: "potato", onn: "onion", oni: "onion", grn: "green", rd: "red", ylw: "yellow", yel: "yellow", yllw: "yellow", wht: "white",
     blk: "black", brn: "brown", swt: "sweet", chs: "cheese", chz: "cheese", chse: "cheese", chees: "cheese", ched: "cheddar", chd: "cheddar", chdr: "cheddar", chddr: "cheddar", chedd: "cheddar", mozz: "mozzarella", parm: "parmesan", parmesn: "parmesan",
-    shp: "sharp", shrp: "sharp", xshp: "extra sharp", shr: "shredded", shrd: "shredded", shred: "shredded", slcd: "sliced", slc: "sliced", sli: "sliced", btr: "butter", bttr: "butter", bttrmlk: "buttermilk", brd: "bread", brea: "bread", ww: "whole wheat",
+    shp: "sharp", shrp: "sharp", xshp: "extra sharp", shr: "shredded", shrd: "shredded", shred: "shredded", slcd: "sliced", slcs: "sliced", slc: "sliced", sli: "sliced", btr: "butter", bttr: "butter", bttrmlk: "buttermilk", brd: "bread", brea: "bread", ww: "whole wheat",
     yog: "yogurt", ygrt: "yogurt", ygt: "yogurt", yogt: "yogurt", yogrt: "yogurt", yoghurt: "yogurt", grk: "greek", flr: "flour", sgr: "sugar", veg: "vegetable", oj: "orange juice", jce: "juice", juic: "juice", jui: "juice", avo: "avocado", avoc: "avocado",
-    strwbry: "strawberry", strwbrry: "strawberry", strawb: "strawberry", straw: "strawberry", strw: "strawberry", strbry: "strawberry", blubry: "blueberry", bluebry: "blueberry", blueb: "blueberry", raspb: "raspberry", raspbry: "raspberry", raspbrry: "raspberry", ltc: "lettuce", lett: "lettuce", ltuce: "lettuce", rom: "romaine", spin: "spinach",
+    strwbry: "strawberry", strwbrry: "strawberry", strawb: "strawberry", straw: "strawberry", strw: "strawberry", strbry: "strawberry", blubry: "blueberry", bluebry: "blueberry", blueb: "blueberry", raspb: "raspberry", spearmint: "spearmint gum", raspbry: "raspberry", raspbrry: "raspberry", ltc: "lettuce", lett: "lettuce", ltuce: "lettuce", rom: "romaine", spin: "spinach",
     pnt: "peanut", pb: "peanut butter", crm: "cream", crmy: "creamy", lg: "large", lrg: "large", lge: "large", bsmti: "basmati", bsmt: "basmati", ppr: "pepper", pepp: "pepper", peps: "pepper", grlc: "garlic", cuke: "cucumber", cuc: "cucumber", cucmbr: "cucumber", cilntro: "cilantro", cilan: "cilantro",
-    broc: "broccoli", brocc: "broccoli", brcl: "broccoli", caul: "cauliflower", caulif: "cauliflower", carr: "carrot", appl: "apple", apls: "apple", orng: "orange", orngs: "orange", hcrisp: "honeycrisp", hnycrsp: "honeycrisp", sdls: "seedless", sdlss: "seedless", seedle: "seedless", mush: "mushroom", mshrm: "mushroom", mushrm: "mushroom",
+    broc: "broccoli", brocc: "broccoli", brcl: "broccoli", caul: "cauliflower", caulif: "cauliflower", carr: "carrot", appl: "apple", apl: "apple", ons: "onion", pprs: "pepper", pepprs: "pepper", jasm: "jasmine", hrts: "heart", ban: "banana", bban: "banana", apls: "apple", orng: "orange", orngs: "orange", hcrisp: "honeycrisp", hnycrsp: "honeycrisp", sdls: "seedless", sdlss: "seedless", seedle: "seedless", mush: "mushroom", mshrm: "mushroom", mushrm: "mushroom",
     asprgs: "asparagus", aspar: "asparagus", zuc: "zucchini", zucc: "zucchini", rf: "reduced fat", ff: "fat free", nf: "nonfat", vit: "vitamin", uns: "unsalted", unslt: "unsalted", unsltd: "unsalted", sltd: "salted", slt: "salt", trky: "turkey", trk: "turkey", saus: "sausage", sausg: "sausage",
-    jal: "jalapeno", jalap: "jalapeno", chil: "chili", chile: "chili", chilli: "chili", cof: "coffee", coff: "coffee", spag: "spaghetti", evoo: "extra virgin olive oil", ck: "cake", ckie: "cookie", ckies: "cookie", choc: "chocolate", van: "vanilla", snk: "snack", drssng: "dressing", dress: "dressing", dtrgnt: "detergent",
+    jal: "jalapeno", jalap: "jalapeno", chil: "chili", chile: "chili", chilli: "chili", cof: "coffee", coff: "coffee", spag: "spaghetti", evoo: "extra virgin olive oil", ck: "cake", ckie: "cookie", ckies: "cookie", choc: "chocolate", van: "vanilla", snk: "snack", drssng: "dressing", almd: "almond", almds: "almond", watr: "water", wtr: "water", acv: "apple cider vinegar", cran: "cranberry", crans: "cranberry", cukes: "cucumber", syrp: "syrup", dmstk: "drumstick", dmstks: "drumstick", drumstk: "drumstick", sndwch: "sandwich", sndwh: "sandwich", mdjl: "medjool", stk: "steak", stks: "steak", rnd: "round", bsc: "biscuit", bisc: "biscuit", dgfd: "dog food", dg: "dog", hvy: "heavy", whp: "whipping", whip: "whipping", psta: "pasta", salame: "salami", strawpres: "strawberry preserve", pres: "preserve", phl: "philadelphia", chix: "chicken", bnty: "bounty", frtsn: "fruit snack", frt: "fruit", crck: "cracker", crckr: "cracker", crckrs: "cracker", conditionr: "conditioner", shmp: "shampoo", frz: "frozen", froz: "frozen", spearmnt: "spearmint", rtsr: "rotisserie", lnchmt: "lunchmeat", tac: "taco", flakes: "flake", eggo: "waffle", eggowaffles: "waffle", zooanimalcr: "animal cracker", sce: "sauce", soya: "soy", mince: "ground", tiss: "tissue", facl: "facial", ndl: "noodle", ndls: "noodle", yogu: "yogurt", brocl: "broccoli", crois: "croissant", croiss: "croissant", backrib: "rib", tort: "tortilla", gran: "granulated", granu: "granulated", oats: "oat", hommus: "hummus", dress: "dressing", dtrgnt: "detergent",
   };
   // words that don't say what the product is: brands, sizes, packaging, and the codes stores start their names with
   const NOISE = /^(gv|great|value|mm|marketside|weg|wego|wegf|wegh|wegmans|wb|wbo|wg|wgo|fyfga|sc|dp|wt|mr|kro|ks|kirkland|signature|cv|og|wfm|tj|organic|fresh|large|small|medium|sm|med|jumbo|xl|bag|bagged|box|pack|pk|ct|cnt|count|oz|lb|gal|gallon|half|each|ea|pc|np|btl|bottle|jug|plastic|plas|plst|pla|qt|qrt|quart|pint|pt|tub|carton|bunch|bulk|loose|size|sz|family|fam|fp|usda|the|of|and|a|with|food|you|feel|good|about|natural|nat|premium|prem|classic|original|orig|brand|dozen|doz|dz|plain|pln|regular|reg|iodized|table|goya|tyson|perdue|dole|sunkist|horizon|lactaid|fairlife|hood|skippy|jif|philly|philadelphia|kraft|heinz|simply|tropicana|holland|eggland|driscoll|ps|lrw|we|wl|fn|fc|frm|[b-z]|\d.*)$/;
@@ -625,14 +707,14 @@
   const words = (t) => new Set(t.split(" "));
   const KIND = Object.fromEntries(
     Object.entries({
-      milk: "whole reduced low lowfat nonfat skim fat free vitamin homogenized lactose percent",
+      milk: "2% 1% skim whole reduced low lowfat nonfat skim fat free vitamin homogenized lactose percent",
       egg: "grade aa white brown cage free range omega pasture raised extra",
       butter: "salted unsalted sweet cream creamy crunchy smooth stick quarter fat reduced red",
       yogurt: "greek whole lowfat nonfat low fat free vanilla strawberry blueberry peach chobani fage oikos yoplait stonyfield nonfat",
       cheese: "shredded sliced block sharp extra mild american",
       cheddar: "cheese shredded sliced block sharp extra mild white yellow",
       mozzarella: "cheese shredded sliced ball whole part skim low moisture",
-      bread: "white wheat whole grain multigrain multi green sandwich sliced loaf honey",
+      bread: "rye marble sourdough pumpernickel white wheat whole grain multigrain multi green sandwich sliced loaf honey",
       rice: "white long grain jasmine basmati extra",
       pasta: "spaghetti penne rotini elbow macaroni linguine fettuccine angel hair",
       cereal: "raisin bran cheerio corn flake frosted honey honeycomb crunch",
@@ -644,7 +726,9 @@
       thigh: "boneless skinless",
       beef: "lean grass fed chuck angus",
       salmon: "atlantic fillet filet portion wild caught farm raised sockeye",
-      apple: "gala fuji honeycrisp granny smith red green golden delicious pink lady braeburn macintosh mcintosh",
+      kiwi: "green gold super",
+      chard: "red green rainbow swiss",
+      apple: "gala fuji opal envy jazz empire mcintosh cortland ambrosia honeycrisp granny smith red green golden delicious pink lady braeburn macintosh mcintosh",
       banana: "yellow red",
       orange: "navel valencia cara",
       grape: "red green white black seedless",
@@ -675,7 +759,7 @@
   );
   // words that make it another product, unless yours has the word too: "TOMATO SOUP" isn't tomatoes
   const OTHER = words(
-    "lemonade limeade soup sauce salsa cracker cake cupcake cookie candy chocolate chip nugget gravy broth stock seasoning dressing mix scented cleaner detergent soap shampoo conditioner lotion bar snack pie muffin roll bagel pizza juice powder paste bread bun sausage bacon jerky pickle jam jelly preserve syrup vinegar water soda ice cream yogurt kale salad hummus dip spread frosting pudding cereal granola oatmeal enchilada burrito taco ravioli lasagna sticker dog cat baby kid popcorn pretzel puff ring tart danish donut bouillon base tuna wine beer candle creamer smoothie shake kombucha noodle ramen stuffing crouton curry spice rub marinade meal dinner entree bowl wrap sandwich patty burger",
+    "croissant quiche sub waffle wafer biscuit pastry strudel gum seltzer sparkling ball pattie flax peel lemonade limeade soup sauce salsa cracker cake cupcake cookie candy chocolate chip nugget gravy broth stock seasoning dressing mix scented cleaner detergent soap shampoo conditioner lotion bar snack pie muffin roll bagel pizza juice powder paste bread bun sausage bacon jerky pickle jam jelly preserve syrup vinegar water soda ice cream yogurt kale salad hummus dip spread frosting pudding cereal granola oatmeal enchilada burrito taco ravioli lasagna sticker dog cat baby kid popcorn pretzel puff ring tart danish donut bouillon base tuna wine beer candle creamer smoothie shake kombucha noodle ramen stuffing crouton curry spice rub marinade meal dinner entree bowl wrap sandwich patty burger",
   );
   const NOT = Object.fromEntries(
     Object.entries({
@@ -712,7 +796,7 @@
   const MEANS = [
     [/^(?!.*%).*\bvitamin d\b/, "whole milk"],
     [/\breduced fat 2\b.*\bgal|\b2%? reduced fat\b.*\bgal|\b[12]% (?:gal|l f|low ?fat|reduced fat)\b/, "milk"],
-    [/\bskippy\b|\bjif\b/, "peanut butter"],
+    [/\bskippy\b|\bjif\b|\bpeter pan\b/, "peanut butter"],
     [/\braisin bran\b|\bcheerio\b|\bcorn flake\b|\bfrosted flake\b|\blucky charm\b|\bhoneycomb\b/, "cereal"],
     [/\blarge aa\b|\baa (?:18|12)\b/, "egg"],
     [/\bbasmati\b|\bjasmine\b/, "rice"],
@@ -752,16 +836,23 @@
   const pluOf = (code) => PLU[/^9\d{4}$/.test(code || "") ? code.slice(1) : code] || null;
 
   const singular = (w) =>
-    w.length > 4 && w.endsWith("ies") ? w.slice(0, -3) + "y" : w.length > 4 && /(ches|shes|xes|oes|sses)$/.test(w) ? w.slice(0, -2) : w.length > 3 && w.endsWith("s") && !/(ss|us|is)$/.test(w) ? w.slice(0, -1) : w;
+    w === "cookies" || w === "brownies" ? w.slice(0, -1) : w.length > 4 && w.endsWith("ies") ? w.slice(0, -3) + "y" : w.length > 4 && /(ches|shes|xes|oes|sses)$/.test(w) ? w.slice(0, -2) : w.length > 3 && w.endsWith("s") && !/(ss|us|is)$/.test(w) ? w.slice(0, -1) : w;
   const wordsOf = (s) =>
     String(s || "")
       .replace(/([a-z])([A-Z])/g, "$1 $2") // "GrassFed"
       .toLowerCase()
+      .replace(/(?<![\d.])0(?=[a-z]{2})|(?<=[a-z])0(?![\d.])/g, "o") // a zero read for the letter: "y0gurt"
+      .replace(/\b([a-z]{4,})\d+\b/g, "$1") // "WATR500"
+      .replace(/^p(?=(?:nut)? butter)/, "peanut")
+      .replace(/\bm(?:a?c)\s?(?:&|\/)\s?ch(?:s|eese)?\b/g, "macaroni cheese")
+      .replace(/\b(ks |wtr |)al?mds? (?=orig|van|unsw)/, "almond milk ")
       .replace(/\bb\/s\b/g, "boneless skinless")
       .replace(/^[vuh]eg (?!oil|broth|stock|soup|juice|mix|med|blend|burger|tray|dip|short|etable)(?=\S+ )/, "weg ") // Wegmans' WEG, misread
       .replace(/(\d)\s%/g, "$1%")
       .replace(/&/g, " and ")
       .replace(/[^a-z0-9% ]+/g, " ")
+      .replace(/\b(?:wh(?:l|ole)?|100%) wht\b/g, "whole wheat")
+      .replace(/\bgr(?:an(?:ny)?)? sm(?:i?th?)?\b/g, "granny smith")
       .replace(/\b0(?=r?g\b)/g, "o") // "0G", "0RG"
       .replace(/\b(ckn|chkn)(?=[a-z]{3})/g, "$1 ")
       .split(" ")
@@ -771,9 +862,13 @@
   // a receipt name in full words, with what goes without saying added
   function readName(name, code) {
     let got = wordsOf(name);
+    // Publix starts its own brand with PB: "PB G BSC STHRN 20C" isn't peanut butter
+    if (/^pb \S+ \S+/i.test(name) && !/\b(cr\w*|jel\w*|cup\w*|honey|choc\w*|crunch\w*|smooth)\b/i.test(name)) got = got.slice(2);
     // CH is cheese next to a kind of cheese, and chicken elsewhere: too short to guess. WH milk is whole
     if (got.some((w) => /^(cheddar|swiss|cream|mozzarella|goat|curd|parmesan|sharp|philly)$/.test(w))) got = got.map((w) => (w === "ch" ? "cheese" : w));
     if (got.includes("milk")) got = got.map((w) => (w === "wh" ? "whole" : w));
+    if (got.includes("apple")) got = got.map((w) => (w === "hny" || w === "hc" ? "honeycrisp" : w));
+    if (got.includes("pepper")) got = got.map((w, i) => (w === "boneless" && /^bl$/i.test(String(name).split(/\s+/)[i] || "") ? "bell" : w));
     if (got.includes("juice")) got = got.map((w) => (w === "or" ? "orange" : w));
     const text = got.join(" "),
       say = MEANS.filter(([re]) => re.test(text)).map((x) => x[1]);
@@ -880,6 +975,87 @@
       .map((x) => x.id);
   }
 
+  // What to call something you buy for the first time: its everyday name, and the variety that this one is.
+  // Words on the left, all on the receipt, make the name on the right; the first that fits
+  const COMMON = [
+    "kale salad:Salad", "cobb salad:Salad", "caesar salad:Salad", "greek salad:Salad", "chicken salad:Chicken salad", "potato salad:Potato salad", "egg salad:Egg salad", "tuna salad:Tuna salad", "salad kit:Salad", "sub:Sub sandwich", "quiche:Quiche", "puff pastry:Puff pastry", "waffle:Waffles", "wafer:Wafers", "crescent roll:Crescent rolls", "cinnamon roll:Cinnamon rolls", "biscuit:Biscuits", "fish stick:Fish sticks", "potato pattie:Hash browns", "cheese ball:Cheese balls", "fruit snack:Fruit snacks", "animal cracker:Animal crackers", "taco shell whole:Taco shells", "taco seasoning:Taco seasoning", "hot cocoa:Hot cocoa", "cocoa:Cocoa", "stuffing:Stuffing", "bread mix:Bread mix", "bread crumb:Bread crumbs", "sardine:Sardines", "pickle:Pickles", "sauerkraut:Sauerkraut", "olive:Olives", "raisin chocolate:Chocolate raisins", "raisin:Raisins", "date:Dates", "flax seed:Flax seeds", "food color:Food coloring", "rotisserie:Rotisserie chicken", "frozen vegetable:Frozen vegetables", "root beer:Root beer", "rootbeer:Root beer", "apple cider vinegar:Apple cider vinegar", "sparkling apple:Sparkling apple juice", "cranberry whole:Cranberries", "pepper jack:Pepper jack cheese", "brie:Brie cheese", "gouda:Gouda cheese", "provolone:Provolone cheese", "colby:Colby cheese", "ricotta:Ricotta cheese", "goat cheese:Goat cheese", "dog snack:Dog treats", "paper towel:Paper towels", "baby wipe:Baby wipes", "wipe:Wipes", "round steak:Round steak", "steak:Steak", "lunchmeat:Lunch meat", "lunch meat:Lunch meat", "cat litter:Cat litter", "lip balm:Lip balm", "chapstick:Lip balm",
+    "grape tomato:Grape tomatoes", "cherry tomato:Cherry tomatoes", "potato wedge:Potato wedges", "potato sliced:Sliced potatoes", "bounty towel:Paper towels", "mashed potato:Mashed potatoes", "hash brown:Hash browns", "french fry:French fries", "fried rice:Fried rice", "rice cake:Rice cakes", "macaroni cheese:Macaroni and cheese", "mac cheese:Macaroni and cheese", "chicken noodle:Chicken noodle soup", "noodle:Noodles", "ramen:Ramen", "cole slaw:Coleslaw", "coleslaw:Coleslaw", "trail mix:Trail mix", "granola bar:Granola bars", "granola:Granola", "protein bar:Protein bars", "garbanzo:Chickpeas", "refried bean:Refried beans", "baked bean:Baked beans", "navy bean:Navy beans", "great northern bean:Great northern beans", "oyster sauce:Oyster sauce", "hoisin sauce:Hoisin sauce", "sriracha sauce:Sriracha", "sriracha:Sriracha", "teriyaki sauce:Teriyaki sauce", "teriyaki:Teriyaki sauce", "worcestershire:Worcestershire sauce", "bbq sauce:BBQ sauce", "barbecue sauce:BBQ sauce", "alfredo:Alfredo sauce", "pesto:Pesto", "sesame seed:Sesame seeds", "chia seed:Chia seeds", "vinegar:Vinegar", "maple syrup:Maple syrup", "pancake syrup:Pancake syrup", "pancake mix:Pancake mix", "cake mix:Cake mix", "brownie mix:Brownie mix", "baking powder:Baking powder", "baking soda:Baking soda", "vanilla extract:Vanilla extract", "chocolate chip cookie:Cookies", "chocolate chip:Chocolate chips", "semi sweet:Chocolate chips", "dark chocolate:Dark chocolate", "ranch dressing:Ranch dressing", "dressing:Salad dressing", "half half:Half and half", "creamer:Coffee creamer", "evaporated milk:Evaporated milk", "condensed milk:Condensed milk", "buttermilk:Buttermilk", "margarine:Margarine", "almond unsweetened:Almond milk", "coconut oil:Coconut oil", "canola:Canola oil", "cooking spray:Cooking spray", "sparkling water:Sparkling water", "spring water:Water", "purified water:Water", "drinking water:Water", "lemonade:Lemonade", "cranberry juice:Cranberry juice", "grape juice:Grape juice", "sports drink:Sports drink", "energy drink:Energy drink", "ginger ale:Ginger ale", "ground cinnamon:Cinnamon", "cat food:Cat food", "dog food:Dog food", "cat litter:Cat litter", "dog treat:Dog treats", "toothpaste:Toothpaste", "toothbrush:Toothbrush", "mouthwash:Mouthwash", "shampoo:Shampoo", "conditioner:Conditioner", "body wash:Body wash", "hand soap:Hand soap", "bar soap:Bar soap", "deodorant:Deodorant", "fabric softener:Fabric softener", "dryer sheet:Dryer sheets", "bleach:Bleach", "aluminum foil:Aluminum foil", "plastic wrap:Plastic wrap", "sandwich bag:Sandwich bags", "freezer bag:Freezer bags", "paper plate:Paper plates", "battery:Batteries", "diaper:Diapers", "baby wipe:Baby wipes", "napkin:Napkins", "sponge:Sponges", "hot dog bun:Hot dog buns", "hamburger bun:Hamburger buns", "hot dog:Hot dogs", "pork chop:Pork chops", "pork loin:Pork loin", "pork rib:Pork ribs", "strip steak:Strip steak", "ny strip:Strip steak", "ribeye:Ribeye steak", "sirloin:Sirloin steak", "beef stew:Stew beef", "beef rib:Beef ribs", "ham:Ham", "sausage:Sausage", "pepperoni:Pepperoni", "salami:Salami", "tuna:Tuna", "cod:Cod", "crab:Crab", "cream mushroom:Cream of mushroom soup", "tomato soup:Tomato soup", "vegetable soup:Vegetable soup", "soup:Soup", "pumpkin pie:Pumpkin pie", "apple pie:Apple pie", "croissant:Croissants", "muffin english:English muffins", "muffin:Muffins", "donut:Donuts", "doughnut:Donuts", "cookie:Cookies", "cracker:Crackers", "cake:Cake", "pie:Pie", "pizza:Pizza", "popcorn:Popcorn", "pretzel:Pretzels", "wheat thin:Crackers", "corn tortilla:Tortillas", "taco shell:Taco shells", "frozen vegetable:Frozen vegetables", "mixed vegetable:Mixed vegetables", "mini pepper:Mini peppers", "guacamole:Guacamole", "tofu:Tofu", "jam:Jam", "jelly:Jelly", "preserve:Jam",
+    "peanut butter:Peanut butter", "almond butter:Almond butter", "cream cheese:Cream cheese", "cottage cheese:Cottage cheese", "cheddar:Cheddar cheese", "mozzarella:Mozzarella cheese", "parmesan:Parmesan cheese", "swiss cheese:Swiss cheese", "feta:Feta cheese", "string cheese:String cheese", "sour cream:Sour cream", "ice cream:Ice cream", "whipping cream:Whipping cream", "heavy cream:Heavy cream", "orange juice:Orange juice", "apple juice:Apple juice", "almond milk:Almond milk", "oat milk:Oat milk", "soy milk:Soy milk", "coconut milk:Coconut milk", "chocolate milk:Chocolate milk", "coconut water:Coconut water",
+    "olive oil:Olive oil", "vegetable oil:Vegetable oil", "canola oil:Canola oil", "avocado oil:Avocado oil", "sesame oil:Sesame oil", "brown sugar:Brown sugar", "powdered sugar:Powdered sugar", "tomato sauce:Tomato sauce", "tomato paste:Tomato paste", "tomato diced:Diced tomatoes", "pasta sauce:Pasta sauce", "soy sauce:Soy sauce", "hot sauce:Hot sauce", "apple sauce:Applesauce", "salsa:Salsa", "hummus:Hummus", "chicken broth:Chicken broth", "chicken stock:Chicken stock", "chicken noodle soup:Chicken noodle soup",
+    "sweet potato:Sweet potatoes", "potato chip:Potato chips", "tortilla chip:Tortilla chips", "green onion:Green onions", "green bean:Green beans", "black bean:Black beans", "kidney bean:Kidney beans", "pinto bean:Pinto beans", "garlic bread:Garlic bread", "banana bread:Banana bread", "bell pepper:Bell peppers", "black pepper:Black pepper", "jalapeno:Jalapeños", "raisin bran:Raisin Bran", "corn flake:Corn flakes", "paper towel:Paper towels", "bath tissue:Toilet paper", "toilet paper:Toilet paper", "toilet tissue:Toilet paper", "facial tissue:Tissues", "dish soap:Dish soap", "laundry detergent:Laundry detergent", "dish detergent:Dish soap", "trash bag:Trash bags",
+    "ground beef:Ground beef", "ground turkey:Ground turkey", "ground chicken:Ground chicken", "ground pork:Ground pork", "chicken breast:Chicken breast", "chicken thigh:Chicken thighs", "chicken wing:Chicken wings", "chicken drumstick:Chicken drumsticks", "chicken tenderloin:Chicken tenders", "chicken leg:Chicken legs", "turkey breast:Turkey breast", "chicken nugget:Chicken nuggets", "chuck roast:Chuck roast",
+    "milk:Milk", "butter:Butter", "yogurt:Yogurt", "cheese:Cheese", "egg:Eggs", "bread:Bread", "bagel:Bagels", "tortilla:Tortillas", "pita:Pita bread", "rice:Rice", "spaghetti:Pasta", "penne:Pasta", "rotini:Pasta", "macaroni:Pasta", "linguine:Pasta", "pasta:Pasta", "cereal:Cereal", "oatmeal:Oatmeal", "oat:Oats", "sugar:Sugar", "flour:Flour", "salt:Salt", "honey:Honey", "ketchup:Ketchup", "mustard:Mustard", "mayonnaise:Mayonnaise", "coffee:Coffee", "tea:Tea",
+    "chicken:Chicken", "salmon:Salmon", "shrimp:Shrimp", "tilapia:Tilapia", "bacon:Bacon",
+    "banana:Bananas", "apple:Apples", "orange:Oranges", "clementine:Clementines", "grape:Grapes", "lemon:Lemons", "lime:Limes", "mango:Mangoes", "strawberry:Strawberries", "blueberry:Blueberries", "raspberry:Raspberries", "blackberry:Blackberries", "cherry:Cherries", "peach:Peaches", "pear:Pears", "plum:Plums", "pineapple:Pineapple", "watermelon:Watermelon", "cantaloupe:Cantaloupe", "kiwi:Kiwis", "avocado:Avocados", "coconut:Coconut",
+    "onion:Onions", "potato:Potatoes", "tomato:Tomatoes", "cucumber:Cucumbers", "carrot:Carrots", "lettuce:Lettuce", "spinach:Spinach", "broccoli:Broccoli", "cauliflower:Cauliflower", "cabbage:Cabbage", "celery:Celery", "kale:Kale", "zucchini:Zucchini", "squash:Squash", "eggplant:Eggplant", "okra:Okra", "asparagus:Asparagus", "mushroom:Mushrooms", "garlic:Garlic", "ginger:Ginger", "cilantro:Cilantro", "parsley:Parsley", "mint:Mint", "dill:Dill", "corn:Corn", "beet:Beets", "radish:Radishes", "lentil:Lentils", "chickpea:Chickpeas",
+    "cashew:Cashews", "pecan:Pecans", "walnut:Walnuts", "pistachio:Pistachios", "almond:Almonds", "peanut:Peanuts", "nectarine:Nectarines", "mandarin:Mandarins", "tangerine:Tangerines", "papaya:Papaya", "pomegranate:Pomegranate", "grapefruit:Grapefruit", "apricot:Apricots", "arugula:Arugula", "artichoke:Artichokes", "leek:Leeks", "turnip:Turnips", "serrano:Serrano peppers", "basil:Basil", "rosemary:Rosemary", "thyme:Thyme", "cumin:Cumin", "turmeric:Turmeric", "paprika:Paprika", "cinnamon:Cinnamon", "quinoa:Quinoa", "turkey:Turkey", "salad:Salad", "water:Water", "soda:Soda", "cola:Soda", "candy:Candy", "gum:Gum", "chip:Chips", "crisp:Chips", "pea:Peas", "chard:Swiss chard", "cranberry:Cranberries", "medjool:Dates", "chicken drumstick:Chicken drumsticks", "drumstick:Chicken drumsticks", "thigh:Chicken thighs", "rye:Bread", "picante:Salsa", "syrup:Syrup", "juice:Juice", "cream whipped:Whipped cream", "chocolate:Chocolate", "soap:Soap", "wine:Wine", "beer:Beer",
+  ].map((x) => [x.split(":")[0].split(" "), x.split(":")[1]]);
+  const SAID = new Set(COMMON.flatMap((x) => x[0]));
+  // makers whose name is, on nearly every receipt, one kind of thing
+  const MAKER = [
+    [/\blean cuisin\w*\b|\bstouffer\w*\b|\bmarie callend\w*\b/, "Frozen meals"], [/\breddi ?wh?ip\b/, "Whipped cream"], [/\bbreyers\b|\bben jerry\w*\b|\bhaagen\b/, "Ice cream"], [/\bpeet s\b|\bstarbucks\b|\bdunkin\b/, "Coffee"], [/\bh and h\b/, "Half and half"], [/\bkc master\w*\b|\bsweet baby ray\w*\b/, "BBQ sauce"], [/\bkraft ?din\w*\b|\bannie s? ?(?:mac|shells)\b|\bvelveeta shells\b/, "Macaroni and cheese"], [/\bnutell?a\w*\b/, "Nutella"], [/\bsplenda\b/, "Sweetener"], [/\bfolger\w*\b/, "Coffee"], [/\bsoftsoap\b/, "Hand soap"], [/\bziploc sn?a?nd\w*\b/, "Sandwich bags"], [/\bhugg?(?:ies)? wipe/, "Baby wipes"], [/\bl ?p sauce\b|\blea perrin\w*\b/, "Worcestershire sauce"], [/\bv8\b/, "Vegetable juice"], [/\bbiscoff\b/, "Cookies"],
+    [/\b(?:cabernet|merlot|chardonnay|pinot|sauvignon|riesling|malbec|prosecco|bordeaux|sancerre|zinfandel|shiraz|syrah|moscato|chianti)\b/, "Wine"],
+    [/\bbounty\b/, "Paper towels"], [/\bcottonelle\b|\bcharmin\b|\bchrmn\b|\bangel soft\b/, "Toilet paper"], [/\bpuffs\b|\bkleenex\b/, "Tissues"], [/\bduracell\b|\benergizer\b/, "Batteries"], [/\bcolgate\b|\bcrest\b|\bsensodyne\b|\bpronamel\b/, "Toothpaste"], [/\bgain\b|\btide\b|\bpersil\b/, "Laundry detergent"], [/\bcascade\b/, "Dishwasher detergent"], [/\bpowerade\b|\bgatorade\b/, "Sports drink"],
+    [/\bcountry crock\b|\bcntry crock\b/, "Margarine"], [/\blistoo?erine\b/, "Mouthwash"], [/\bbarebells\b|\bquest bar\b|\bkind bar\b/, "Protein bars"], [/\bcheetos?\b/, "Cheetos"], [/\bdoritos?\b/, "Doritos"], [/\bpringles?\b/, "Potato chips"], [/\bla ?croix\b|\bspindrift\b/, "Sparkling water"], [/\bwheat thins?\b|\btriscuits?\b|\britz\b/, "Crackers"], [/\boreos?\b|\bchips ahoy\b/, "Cookies"], [/\bpepsi\b|\bcoke\b|\bcoca ?cola\b|\bsprite\b|\bdr pepper\b/, "Soda"], [/\bprego\b|\bragu\b/, "Pasta sauce"], [/\bhellmann?s?\b/, "Mayonnaise"], [/\bfolgers\b|\bmaxwell house\b/, "Coffee"], [/\bhuggies\b|\bpampers\b|\bluvs\b/, "Diapers"],
+  ];
+  // said on every pack, so not a variety
+  const USUAL = /^(vitamin|homogenized|grade|aa|pure|loaf|cane|enriched|all|purpose|stick|brand|sliced|lean|cooking|pulp|not|from|concentrate|squeezed|ball|head|in|on|and|crown|pint|quart|percent|sandwich|each)$/;
+  // { name, kind, known }: "WEG SHARP CHED SHR" -> Cheddar cheese, "Sharp shredded". Not known: only the receipt's words
+  function commonName(name, code) {
+    // a long word with one letter misread: "STRAUBERRIES"
+    const got = readName(name, code).map((g) => (g.length >= 7 && !SAID.has(g) ? [...SAID].find((w) => w.length >= 7 && w[0] === g[0] && oneOff(g, w)) || g : g)),
+      cap = (t) => t && t[0].toUpperCase() + t.slice(1);
+    const low = String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, " "),
+      made = MAKER.find(([re]) => re.test(low));
+    if (made) return { name: made[1], kind: "", known: true, clear: true, head: null };
+    for (const [need, called] of COMMON) {
+      if (!need.every((w) => got.includes(w))) continue;
+      const head = need.at(-1),
+        kinds = need.map((w) => KIND[w]).filter(Boolean),
+        left = got.filter((w) => !need.includes(w) && (!NOISE.test(w) || /^\d%$/.test(w))),
+        // "TOMATO SOUP", "RICE KRISPIES": made of it, not it
+        nots = [OTHER.has(head) || need.length > 1 ? new Set() : OTHER, ...need.map((w) => (OTHER.has(head) ? null : NOT[w])).filter(Boolean)];
+      if (left.some((w) => !kinds.some((k) => k.has(w)) && nots.some((k) => k.has(w)))) break;
+      // words it doesn't know: a maker's in front of "cheese" is fine, not one after "milk" (Duds) or next to a flavor
+      const odd = left.filter((w) => w.length > 1 && !kinds.some((k) => k.has(w)) && !USUAL.test(w) && !NOISE.test(w)),
+        clear = !odd.length || need.length > 1 || (OTHER.has(head) && !FLAVOR.test(head)) || (!FLAVOR.test(head) && odd.every((w) => got.indexOf(w) < got.indexOf(head)));
+      const kind = left.filter((w) => kinds.some((k) => k.has(w)) && !USUAL.test(w) && !called.toLowerCase().includes(w));
+      return { name: called, kind: cap([...new Set(kind)].join(" ")) || "", known: true, clear, head };
+    }
+    // nothing it surely is: the receipt's own words, written out
+    const own = String(name || "")
+      .replace(/([a-z])([A-Z])/g, "$1 $2")
+      .toLowerCase()
+      .split(/[^a-z0-9%&']+/)
+      .filter((w) => w && !/^\d+$/.test(w) && !/^(gv|weg|wb|wgo?|kro|sc|dp|wt|mm|ks|sfwy|pc|np|mvp|\d+(oz|ct|pk|lb|g|kg|x|p))$/.test(w))
+      .map((w) => (Object.hasOwn(SHORT, w) ? SHORT[w] : w));
+    return { name: cap(own.join(" ")) || "", kind: "", known: false, clear: false, head: null };
+  }
+  // drinks, candy and soap come in these: "CRUSH GRAPE" isn't grapes
+  const FLAVOR = /^(apple|orange|grape|lemon|lime|cherry|strawberry|blueberry|raspberry|blackberry|peach|pear|plum|mango|pineapple|watermelon|kiwi|banana|coconut|honey|mint|ginger|lemonade|chocolate|almond|peanut|pecan|walnut|cinnamon|butter|cheese ball|cocoa|cranberry|chip|crisp|bar|corn|pepper|onion|garlic|salt|ball|date|soap|cream)$/;
+  // What a line on a receipt is: { id, sure } for one of your products, { id: null, add } for something new. add is
+  // commonName()'s answer; add.clear says that it's safe to fill in, else it's only offered
+  function choose(name, products, code) {
+    const m = matchItem(name, products, code),
+      add = commonName(name, code);
+    if (m?.sure) return { ...m, add };
+    if (add.known) {
+      const bare = (t) => wordsOf(t).filter((w) => !NOISE.test(w)).sort().join(" "),
+        is = bare(add.name),
+        same = products.find((p) => p.names.some((n) => bare(n) === is));
+      if (same) return { id: same.id, sure: add.clear, add };
+      if (m) {
+        // "Coconut water" isn't your Water, but Cheddar may well be your Cheese
+        const words = products.find((p) => p.id === m.id).names.flatMap((n) => wordsOf(n)),
+          more = wordsOf(add.name).filter((w) => !words.includes(w));
+        if (more.length && more.every((w) => !words.some((k) => KIND[k]?.has(w) || KIND[w]?.has(k)))) return { id: null, sure: false, add };
+      }
+    }
+    return m ? { ...m, add } : { id: null, sure: false, add };
+  }
+  // sold in kinds at different prices: Gala and Honeycrisp apples. Other kinds ("large" eggs) go by the product's name
+  const VARIED = /^(apple|orange|grape|potato|tomato|onion|mango|lettuce|rice|cherry|pear|plum|mushroom|bell|pepper)$/;
+
   // the name in full words, for guessing its category: "GRND BF" -> "ground beef"
   const plain = (name) => readName(name).join(" ");
   // the pack size in a receipt name: "BASMATI RICE 10LB" -> { size: 10, unit: "lb" }; units as the app writes them
@@ -924,7 +1100,7 @@
     return d < 0 ? { why: "lower", tick: false, price: p } : { why: "higher", tick: true, price: p };
   }
 
-  const api = { parseReceipt, bestOf, check, matchItem, closest, plain, sizeOf, findDuplicate, priceAdvice };
+  const api = { parseReceipt, bestOf, check, commonName, choose, VARIED, matchItem, closest, plain, sizeOf, findDuplicate, priceAdvice };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.GrocialReceipt = api;
 })(typeof window !== "undefined" ? window : this);

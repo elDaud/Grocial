@@ -70,12 +70,13 @@ One row per store price:
 
 ## Receipt scan
 
-`js/receipt-reader.js` turns the photo into text on the device with [Tesseract.js](vendor/tesseract/README.md) (about 7 MB, downloaded on the first scan and then kept). `js/receipt.js` makes the store, date, items, tax and total out of the text. The "receipt scan" section of `js/app.js` shows them for review. The photo is never uploaded or saved, and nothing is saved before **Save**. A clear receipt is read once; when the items don't add up, the photo is read up to twice more with other contrast and the readings are combined.
+`js/receipt-reader.js` turns the photo into text on the device with two small networks from [PP-OCRv6](vendor/ocr/README.md) (about 25 MB, downloaded on the first scan and then kept). `js/receipt.js` makes the store, date, items, tax and total out of the text. The "receipt scan" section of `js/app.js` shows them for review. The photo is never uploaded or saved, and nothing is saved before **Save**. It first finds the receipt in the photo and zooms in on it. A clear receipt is read once; when the items don't add up, it is read again larger and the two readings are combined.
 
 - **Unsure lines** are yellow, and a warning shows when the items don't add up to the printed total. The budget uses the printed total; a gap is logged as "Not read from the receipt".
 - **A store you don't have:** the review screen asks "Is this a new store?" with the name from the receipt, if it could be read. The store is only added when you say yes and then save. An archived or switched-off store is offered back the same way.
 - **Qty** is filled in from the receipt ("2 @ 1.49", "x2", "QTY 2") and the price saved is the price of one. A number in front of the name ("2 WHOLE MILK") is only a guess: the line is yellow and its price isn't ticked.
-- **Names on receipts** are put in full words ("WB VIT D MILK" is whole milk) and compared with your own Price list. There is no built-in product list, only how receipts shorten and describe foods ("CHKN", "seedless"). A full match is filled in, a likely one is asked ("Is this ...?"), and the rest is left for you.
+- **Names on receipts** are put in full words ("WB VIT D MILK" is whole milk) and compared with your own Price list. The built-in lists only say how receipts shorten and describe things ("CHKN", "seedless") and what they are commonly called. A full match is filled in, a likely one is asked ("Is this ...?"), and the rest is left for you.
+- **Bought for the first time:** a line that matches nothing gets an everyday name and a variety ("HNYCRSP APPLES 3LB" is Apples, Honeycrisp) and is added when you save; you can change both first. When the name is less sure, one tap adds it ("First time buying it? Add as Cut boards"). Varieties keep their own prices.
 - **Your picks are remembered** by name and item number when you save, first for that store and then for any store (`settings.scanNames`, the latest 2,000), also "Not in my Price list". The next receipt uses them first.
 - **Item numbers:** produce numbers (4011 is bananas) say what an item is. A UPC, such as Walmart prints, finds your earlier pick at any store.
 - **Discounts, voids and items on two lines** are put with the item they belong to.
@@ -125,7 +126,8 @@ js/app.js                  app logic (sections listed at the top of the file)
 js/optimizer.js            planStores: picks the stores; shared by the app and the tests
 js/receipt.js              receipt text to items and total, duplicate check, price rules; pure, shared with the tests
 js/receipt-reader.js       photo to text on the device
-vendor/tesseract/          the text reader's files, loaded on the first scan
+js/receipt-worker.js       the reading itself, beside the page
+vendor/ocr/                the text reader's files, loaded on the first scan
 data/starter-prices.json   starter prices for first-time users
 data/tour-practice.json    the first-time tour's practice list: fixed prices and trip settings, never saved
 tools/price-editor.html    editor for the starter prices file
