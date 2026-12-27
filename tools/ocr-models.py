@@ -3,6 +3,7 @@
     pip install onnx numpy
     python tools/ocr-models.py det <det.onnx> vendor/ocr/det.onnx
     python tools/ocr-models.py rec <rec.onnx> <ppocrv6_dict.txt> vendor/ocr/rec.onnx
+    gzip -9 -n vendor/ocr/det.onnx vendor/ocr/rec.onnx
 
 Both get their weights stored as 16-bit floats (half the size). The reader also loses its outputs for the 18,600
 characters that aren't on a receipt here, mostly Chinese; it prints the ones left, which are CHARS in

@@ -1,6 +1,6 @@
 // Grocial receipt reader: turns a photo of a receipt into lines of text, on this device.
 // The photo is never uploaded, saved or logged. The reading is done by js/receipt-worker.js with vendor/ocr, which is
-// about 25 MB, so nothing here is loaded until the first scan; after that it is kept on the device and also works offline.
+// about 13 MB, so nothing here is loaded until the first scan; after that it is kept on the device and also works offline.
 //
 //   const { readings } = await GrocialReader.read(file, (done) => ..., enough);   // done: 0 to 1
 //     readings: one or two, each [{ text, conf, y, h }] top to bottom; conf 0-100, y and h shares of the height.
@@ -12,7 +12,7 @@
 (function (root) {
   const DIR = new URL("vendor/ocr/", document.baseURI).href;
   // a new name drops the old files: change it when vendor/ocr changes
-  const CACHE = "grocial-reader-2";
+  const CACHE = "grocial-reader-3";
   const LOOK = 1100, // the longest side of the copy that is only looked at, to find the receipt in the photo
     SIZES = [30, 40], // how high its lines are made for reading, one after the other: each finds other lines
     MOST = 5e6, // dots in the picture that is read: more takes a phone too long
@@ -20,9 +20,16 @@
 
   // a file of the reader as a blob: address, from the copy kept on this device when there is one
   const urls = {};
+  const ZIPPED = /(?:onnx|wasm)$/; // stored as .gz: half the download. (Every browser that can run the reader can unzip)
+  async function unzip(res) {
+    const data = await res.arrayBuffer(),
+      [a, b] = new Uint8Array(data, 0, 2);
+    if (a !== 0x1f || b !== 0x8b) return data; // the server or the browser already did
+    return new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  }
   function local(name) {
     return (urls[name] ||= (async () => {
-      const url = DIR + name;
+      const url = DIR + name + (ZIPPED.test(name) ? ".gz" : "");
       let store = null,
         res = null;
       try {
@@ -35,7 +42,7 @@
         if (!res.ok) throw new Error("Reader file missing: " + name);
         await store?.put(url, res.clone()).catch(() => {});
       }
-      return URL.createObjectURL(new Blob([await res.arrayBuffer()], { type: /wasm$/.test(name) ? "application/wasm" : "text/javascript" }));
+      return URL.createObjectURL(new Blob([await unzip(res)], { type: /wasm$/.test(name) ? "application/wasm" : "text/javascript" }));
     })().catch((e) => {
       delete urls[name]; // try again on the next scan
       throw e;

@@ -648,7 +648,16 @@ test('[match] choose: one of yours when both ways agree, something new under its
   const { choose } = require('../js/receipt');
   const P = ['Milk', 'Dates', 'Water', 'Cheese', 'Butter'].map((n) => ({ id: n, names: [n] }));
   const m = (n) => { const x = choose(n, P); return x.id ? x.id + (x.sure ? '' : '?') : '+' + x.add.name + (x.add.clear ? '' : '?'); };
-  eq(['TERRA DATES', 'COCONUT WATER', 'P BUTTER', 'CHEDDAR SLCS', 'KS WATR500', 'CRUSH GRAPE', 'BNTY SAS TOWELS', 'RUCK SACK'].map(m), ['Dates?', '+Coconut water', '+Peanut butter', 'Cheese?', 'Water', '+Grapes?', '+Paper towels', '+Ruck sack?']);
+  eq(['TERRA DATES', 'COCONUT WATER', 'P BUTTER', 'CHEDDAR SLCS', 'KS WATR500', 'CRUSH GRAPE', 'BNTY SAS TOWELS', 'RUCK SACK'].map(m), ['Dates', '+Coconut water', '+Peanut butter', 'Cheese?', 'Water', '+Grapes?', '+Paper towels', '+Ruck sack?']);
+});
+
+test('[match] a missing space, the plural of a fruit, brands and French or Spanish words', () => {
+  const { commonName } = require('../js/receipt');
+  const m = (n) => { const x = commonName(n); return x.name + (x.known && x.clear ? '' : '?'); };
+  eq(['BUTTERYBREAD', '57554BLUEBERRIES', 'WLKRS SHORTBREAD', 'CORNBREAD'].map(m), ['Bread', 'Blueberries', 'Wlkrs shortbread?', 'Cornbread?']);
+  eq(['DRSCL OG STRAWBERRIES', 'DRSCL STRAWBERRY', 'FANTA GRAPE'].map(m), ['Strawberries', 'Strawberries?', 'Grapes?']); // one of them may be a flavor
+  eq(['CORONA EXTRA 12PK', 'SNICKERS', 'SNICKERS ICE CREAM', 'TIDY CATS'].map(m), ['Beer', 'Candy', 'Ice cream', 'Cat litter']);
+  eq(['POULET HACHE', 'CEBOLLA BLANCA', 'PAIN RELIEVER'].map(m), ['Chicken?', 'Onions?', 'Pain reliever?']);
 });
 
 test('[parse] a price without its name, or a name without its price', () => {
