@@ -27,7 +27,7 @@
         r.dataset.mode = localStorage.getItem("grocial-mode") || (localStorage.getItem("gco-v1") == null ? "lite" : "full");
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="css/app.css?v=2ccadbc86a" />
+    <link rel="stylesheet" href="css/app.css?v=52f0ed6690" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -93,14 +93,14 @@
             <div class="card">
               <h2>My shopping list</h2>
               <div class="row">
-                <div style="flex: 1 1 100%">
+                <div class="pickbox">
                   <label for="pick">Product</label
                   ><div class="combo"><input id="pick" placeholder="Start typing, e.g. milk" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sugg" /><ul id="sugg" class="sugg hide" role="listbox" aria-label="Matching products"></ul></div>
                 </div>
-                <div style="flex: 0 1 72px">
+                <div class="fullonly" style="flex: 0 1 72px">
                   <label for="pqty">Qty</label><input id="pqty" type="number" min="0" step="any" value="1" />
                 </div>
-                <div style="flex: 1 1 150px">
+                <div class="fullonly" style="flex: 1 1 150px">
                   <label for="punit">Unit</label
                   ><select id="punit" disabled>
                     <option value="">Unit</option>
@@ -325,7 +325,8 @@
             </div>
           </div>
           <div class="warn hide" id="meatCheck" role="status"></div>
-          <div class="opts" id="cats"></div>
+          <div class="opts fullonly" id="cats"></div>
+          <div class="liteonly catsel"><label for="catSel">Category</label><select id="catSel"></select></div>
           <div class="ask hide" id="commAsk" role="status"></div>
           <p class="sm mut">
             Rates are normalized to the product's unit. The highlighted rate is the cheapest. Meat shows
@@ -412,7 +413,7 @@
                 <h2 id="bMonth"></h2>
                 <button class="x" id="bNext" aria-label="Next month">›</button>
               </div>
-              <p class="bscan fullonly"><button type="button" class="pri scanb" data-scan="budget"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.6-2.5h6.8L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg>Scan receipt</button></p>
+              <p class="bscan"><button type="button" class="pri scanb" data-scan="budget"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.6-2.5h6.8L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg>Scan receipt</button></p>
               <div id="bSum"></div>
               <div class="row" style="margin-top: 14px">
                 <div style="flex: 0 1 220px">
@@ -611,6 +612,6 @@
     <script src="js/optimizer.js?v=f1bb4d1e62"></script>
     <script src="js/receipt.js?v=b27f484ac8"></script>
     <script src="js/receipt-reader.js?v=2ee14b7055"></script>
-    <script src="js/app.js?v=6b06c3d626"></script>
+    <script src="js/app.js?v=e6c185de3b"></script>
   </body>
 </html>

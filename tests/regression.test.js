@@ -2609,7 +2609,7 @@ test('[lite] each tab hides its advanced options, and saved lists unfold', async
   await go('#prices');
   eq(await seen(['#shareBox', '#area', '#startOver', '#q', '#storesBox']), ['#q', '#storesBox']);
   await go('#budget');
-  eq(await seen(['#v-budget .scanb', '#bLimit']), ['#bLimit']);
+  eq(await seen(['#v-budget .scanb', '#bLimit']), ['#v-budget .scanb', '#bLimit'], 'Budget is the same in both');
   await go('#settings');
   eq(await seen(['#setBs', '#setReset', '#setFs', '#setMode']), ['#setFs', '#setMode']);
   await page.click('#howtos > summary');
@@ -2640,6 +2640,35 @@ test('[lite] the full app is suggested on the 10th use, again 10 uses after Not 
   await page.click('#nudge [data-n=full]');
   eq(await modeOf(page), ['full', 'full']);
   ok((await text(page, '#nudge')).includes("You're in the full app"));
+  eq(errors, []);
+  await ctx.close();
+});
+test('[lite] one tap on a suggestion adds it, and an item opens for its unit, stores and Remove', async () => {
+  const { page, ctx, errors } = await open({ ...LITE_LIST, list: { items: [{ id: 'a', qty: 1 }] } }, { lite: true, ...PHONE });
+  const items = async () => (await stored(page)).list.items;
+  eq([await page.isVisible('#pqty'), await page.isVisible('#punit')], [false, false]);
+  for (const typed of ['oni', 'Onions']) { // part of the name, then all of it
+    await page.fill('#pick', typed);
+    await page.click('#sugg li');
+  }
+  eq(await items(), [{ id: 'a', qty: 1 }, { id: 'b', qty: 2 }], 'the second tap adds one more');
+  eq([await page.inputValue('#pick'), await page.evaluate(() => document.activeElement.id)], ['', 'pick'], 'ready for the next item');
+  eq(await page.$$eval('#slist [data-ls]', a => a.map(x => x.textContent)), ['Walmart $30.00 for 1 lb', 'Wegmans $40.00 for 2 lb']);
+  eq(await page.locator('#slist .pb:visible, #slist select:visible, #slist .x:visible, #lpLegend:visible').count(), 0, 'closed');
+  await page.fill('#slist [data-q^=b]', '1');
+  await page.locator('#slist [data-q^=b]').blur();
+  await page.click('#slist [data-lopen^=b]');
+  eq([await page.locator('#slist .pb:visible').count(), await page.locator('#slist select:visible').count(), await page.isVisible('#lpLegend')], [2, 1, true], 'one item open');
+  await page.click('#slist li.open [data-ps=walmart]');
+  ok((await page.textContent('#slist li.open [data-ls]')).startsWith('Walmart $23.00'), 'picked store shows on the line');
+  await page.selectOption('#slist li.open select', { index: 1 });
+  eq(await page.locator('#slist li.open').count(), 1, 'still open after a unit change');
+  await page.click('#slist li.open .x');
+  eq((await items()).length, 1);
+  await page.evaluate(() => (location.hash = '#prices'));
+  eq(await page.isVisible('#cats'), false);
+  await page.selectOption('#catSel', 'Vegetables');
+  eq(await page.locator('#ptable tbody tr').count(), 1);
   eq(errors, []);
   await ctx.close();
 });

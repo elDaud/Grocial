@@ -20,7 +20,8 @@ On phones (up to 600 px wide) the tabs are a bar at the bottom of the screen, al
 
 **Lite and full.** Someone new starts in **Lite**: the same tabs, data and prices with fewer buttons. Settings > Version switches between Lite and Full on each device; anyone who already has saved data stays in Full.
 
-- **Hidden in Lite:** ✎ New price, the second Scan receipt buttons, Share prices, ZIP code, Also called, the reset buttons, the category chart, button size, and all trip rules but one. Hidden parts are marked `fullonly` in the markup.
+- **Hidden in Lite:** ✎ New price, the second Scan receipt button in store, Share prices, ZIP code, Also called, the reset buttons, button size, and all trip rules but one. Hidden parts are marked `fullonly` in the markup.
+- **Shorter in Lite:** each list item is one line (name, store, price, quantity) that opens for its unit, other stores' prices and Remove; tapping a suggestion adds it right away with quantity 1; the Price list has one category menu. The Budget tab is the same in both.
 - **Trip rules in Lite:** "an extra store must save at least" starts at $2.50 and can be changed. The rest follow the list (`liteRules` in `js/app.js`): up to 2 stores for 6 items or fewer, 3 for up to 15, 4 above that; the least to buy at an extra store is about 20% of the list's worth, from $5 to $25; no separate trip cost. The full app's own rules are kept but not used in Lite, so the plan can differ between the two.
 - **Suggesting Full:** after 10 uses of Lite (30 minutes apart), or once 3 trips are logged, the Plan tab offers the full app. "Not now" asks again 10 uses later.
 

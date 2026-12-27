@@ -968,6 +968,8 @@
     $("#nudge").classList.add("hide");
     renderMode();
     renderHelp();
+    closeSugg();
+    updPickUnit();
     renderAll();
     renderBudget();
   }
@@ -1013,7 +1015,7 @@
   }
   function showNudge() {
     const can = [
-      budget.trips.length && "See which categories your money goes to",
+      budget.trips.length >= NUDGE_TRIPS && "Update shelf prices while you shop",
       list.items.length >= 8 && "Set your own store limit, minimum basket and trip cost",
       "Update shelf prices while you shop",
       "Share prices with friends",
@@ -1377,6 +1379,8 @@
     for (const el of document.querySelectorAll("#slist [data-lp]")) {
       const i = o.rows.findIndex((r) => r.k === el.dataset.lp);
       const at = i >= 0 ? o.lineAt[i] : null;
+      const ls = el.parentElement.querySelector("[data-ls]");
+      if (ls) i >= 0 ? liteLineText(o, i, ls) : (ls.textContent = "");
       if (!at || !Object.keys(at).length) {
         el.innerHTML = i >= 0 ? '<span class="sm mut">No price yet</span>' : "";
         continue;
@@ -1457,7 +1461,7 @@
               ")</p>"
             : "");
     }
-    $("#lpLegend").classList.toggle("hide", !any);
+    $("#lpLegend").classList.toggle("hide", !any || (lite() && !$("#slist li.open .pb")));
   }
   // ---------- plan bar (phones) ----------
   // a sticky bar above the list: the plan's total and store count, the cheapest single store beside it, or, with
@@ -1720,6 +1724,32 @@
   const fmtQty = (q) => String(+(+q).toFixed(2));
 
   // ---------- list ----------
+  // lite mode: an item is one line with its name, where to buy it and the quantity. Tapping it opens the unit, the other
+  // stores' prices and Remove, for one item at a time. renderListPrices fills in [data-ls].
+  let liteOpen = null; // the open item's line key
+  const liteLine = (it, p) => {
+    const k = lk(it),
+      open = k === liteOpen;
+    return (
+      "<li" + (open ? ' class="open"' : "") + '><button type="button" class="lsum" data-lopen="' + esc(k) + '" aria-expanded="' + open + '"><span>' +
+      esc(p.name) + '<span data-ls="' + esc(k) + '"></span></span></button>'
+    );
+  };
+  function liteLineText(o, i, el) {
+    const at = o.lineAt[i],
+      l = at && (o.best?.lines[i] || Object.values(at).sort((a, b) => a.cost - b.cost)[0]);
+    if (!l) return void (el.textContent = "No price yet");
+    el.innerHTML = '<i class="dot" style="--sc:' + (storeById(l.s)?.c || "#888") + '"></i>' + esc(sName(l.s)) + " <b>" + money(l.cost) + "</b> for " + fmtQty(l.qty) + " " + esc(qlabel(l.p.unit, l.u, l.qty));
+  }
+  function openLine(k) {
+    liteOpen = k === liteOpen ? null : k;
+    for (const b of document.querySelectorAll("#slist [data-lopen]")) {
+      const on = b.dataset.lopen === liteOpen;
+      b.parentElement.classList.toggle("open", on);
+      b.setAttribute("aria-expanded", String(on));
+    }
+    $("#lpLegend").classList.toggle("hide", !$("#slist li.open .pb"));
+  }
   function renderList() {
     const items = list.items
       .map((it) => ({ it, p: products.find((p) => p.id === it.id) }))
@@ -1728,7 +1758,8 @@
     $("#slist").innerHTML = items
       .map(
         ({ it, p }) =>
-          "<li><span>" +
+          (lite() ? liteLine(it, p) : "<li>") +
+          "<span>" +
           esc(p.name) +
           '<span class="cat">' +
           esc(p.category) +
@@ -1980,6 +2011,11 @@
       : '<option value="">Unit</option>';
     sel.dataset.cmp = u || "";
     sel.dataset.pid = p?.id || "";
+    if (lite()) {
+      // no Qty or Unit here: both are on the item's own line in the list
+      $("#pickHint").textContent = v && !matchProducts(v).length && !p ? "Not in the price list yet. Press Add to enter its prices." : "Tap a match to add it to your list.";
+      return;
+    }
     const chips = p ? packChips(p, sel.value) : "";
     $("#pickHint").innerHTML = p
       ? esc(
@@ -2096,7 +2132,7 @@
     const open = force === true || document.activeElement === $("#pick");
     // typed another name for a product you have (dhaniya for Cilantro): show that product first, don't just close the list
     const other = exact && nameKey(exact.name) !== nameKey(v);
-    sugg = !v || !open || (exact && !other) ? [] : other ? [exact, ...matchProducts(v).filter((p) => p !== exact)].slice(0, 6) : matchProducts(v);
+    sugg = !v || !open || (exact && !other && !lite()) ? [] : exact ? [exact, ...matchProducts(v).filter((p) => p !== exact)].slice(0, 6) : matchProducts(v);
     suggAt = -1;
     const items = sugg.map((p, i) => {
       const c = cheapest(p);
@@ -2134,6 +2170,16 @@
     }
     const p = sugg[+li.dataset.i];
     if (!p) return;
+    if (lite()) {
+      // one tap adds it; the box stays ready for the next item
+      addToList(p, 1);
+      $("#pick").value = "";
+      closeSugg();
+      updPickUnit();
+      $("#pickHint").textContent = "Added " + p.name + ". Change how many on the list below.";
+      $("#pick").focus({ preventScroll: true });
+      return;
+    }
     $("#pick").value = p.name;
     closeSugg();
     updPickUnit();
@@ -2189,6 +2235,7 @@
         // now the same line as another one (e.g. both Gala): add it into that line
         const k = lk(it),
           other = list.items.find((i) => i !== it && lk(i) === k);
+        if (liteOpen === uk) liteOpen = k; // the open line stays open
         if (other) {
           other.qty = cleanQty((+other.qty || 0) + ((+it.qty || 0) * qopt(p.unit, it.u)[3]) / qopt(p.unit, other.u)[3]);
           list.items = list.items.filter((i) => i !== it);
@@ -2211,6 +2258,8 @@
     }
   });
   $("#slist").addEventListener("click", (e) => {
+    const line = e.target.closest("[data-lopen]");
+    if (line) return openLine(line.dataset.lopen);
     const more = e.target.closest("[data-lpmore]");
     if (more) {
       lpOpen.add(more.dataset.lpmore);
@@ -3210,6 +3259,10 @@
 
   // ---------- price table ----------
   function renderCats() {
+    // lite mode shows the same choice as a menu
+    $("#catSel").innerHTML = ["All", ...CATS]
+      .map((c) => '<option value="' + c + '"' + (c === catF ? " selected" : "") + ">" + (c === "All" ? "All categories" : c) + " (" + (c === "All" ? products.length : products.filter((p) => p.category === c).length) + ")</option>")
+      .join("");
     $("#cats").innerHTML = ["All", ...CATS]
       .map(
         (c) =>
@@ -3225,6 +3278,12 @@
       )
       .join("");
   }
+  $("#catSel").onchange = (e) => {
+    catF = e.target.value;
+    pShown = PSTEP;
+    renderCats();
+    renderTable();
+  };
   $("#cats").onclick = (e) => {
     const b = e.target.closest("[data-c]");
     if (!b) return;
@@ -4098,7 +4157,7 @@
         .sort((a, b) => b[1] - a[1]);
       h += '<div class="bsec"><h3>By store</h3><div class="bars">' + barRows(st, st[0][1]) + "</div></div>";
       h +=
-        '<div class="bsec fullonly"><h3>By category</h3><div class="catsum">' + donut(ct) + '<div class="bars" id="bCats">' + barRows(ct, ct[0][1]) + "</div></div>";
+        '<div class="bsec"><h3>By category</h3><div class="catsum">' + donut(ct) + '<div class="bars" id="bCats">' + barRows(ct, ct[0][1]) + "</div></div>";
       if (ct.length === 1 && ct[0][0] === "Not split")
         h += '<p class="mut sm">To see categories here, log your trip under Done shopping on the In store tab, or tap ✎ on a trip and add what you bought.</p>';
       h += "</div>";
@@ -5506,7 +5565,7 @@
   // ---------- help ----------
   // Settings > Help: each how-to points at the real screen, one hint at a time. A step whose element isn't on
   // screen (an empty list has no prices to tap) is skipped; a list of elements means the first one on screen.
-  // A how-to with full: true, or a step ending in "full", is about something lite mode hides, so lite leaves it out.
+  // A how-to with full: true, or a step ending in "full", is about something lite mode hides, so lite leaves it out. A step ending in "lite" is only for lite.
   // The list shows them by need (g is a key of HOWTO_GROUPS), one group open at a time.
   const HOWTO_GROUPS = { plan: "Plan my shopping", store: "At the store and after", prices: "Prices" };
   const HOWTOS = [
@@ -5533,8 +5592,9 @@
       t: "Buy by the bag",
       g: "plan",
       steps: [
-        ["plan", "#pick", "Type a product here. If your stores sell it in bags, or you saved varieties of it, an Also sold as line shows under the box."],
-        ["plan", ["#pickHint .packs", "#punit"], "Tap a size under Also sold as, such as 3 lb bag, to buy it that way. Tap it again to go back. The Unit menu has the same choices."],
+        ["plan", "#pick", "Type a product here. If your stores sell it in bags, or you saved varieties of it, an Also sold as line shows under the box.", null, "full"],
+        ["plan", ["#pickHint .packs", "#punit"], "Tap a size under Also sold as, such as 3 lb bag, to buy it that way. Tap it again to go back. The Unit menu has the same choices.", null, "full"],
+        ["plan", ["#slist .lsum", "#pick"], "Tap an item on your list to open it, then pick a bag or another size in the menu.", null, "lite"],
       ],
     },
     {
@@ -5570,7 +5630,7 @@
       steps: [
         ["shop", "#shopBar .scanb", "Back from the store? Tap Scan receipt, then take or pick a photo. It is read on this device and isn't sent anywhere."],
         ["shop", "#shopBar .scanb", "Check the items and fix the yellow lines. Save logs the trip to your Budget and updates the prices you ticked."],
-        ["budget", "#v-budget .scanb", "The same button is on the Budget tab, for example for an older receipt.", null, "full"],
+        ["budget", "#v-budget .scanb", "The same button is on the Budget tab, for example for an older receipt."],
       ],
     },
     {
@@ -5579,7 +5639,7 @@
       steps: [
         ["budget", "#bSum", "What you spent this month, from the trips you logged."],
         ["budget", "#bLimit", "Set a monthly budget here."],
-        ["budget", ["#bBy", "#bLimit"], "Below the monthly budget, the trips you logged show by store and by category. Tap a part of the circle, or its row, to see its share.", null, "full"],
+        ["budget", ["#bBy", "#bLimit"], "Below the monthly budget, the trips you logged show by store and by category. Tap a part of the circle, or its row, to see its share."],
       ],
     },
     {
@@ -5625,7 +5685,7 @@
       location.hash = "#plan";
       return openTour();
     }
-    runHint({ ...h, steps: h.steps.filter((s) => !(s[4] === "full" && lite())) }, 0);
+    runHint({ ...h, steps: h.steps.filter((s) => !s[4] || s[4] === (lite() ? "lite" : "full")) }, 0);
   };
   let hintAt = null; // the element a hint points at
   function endHint() {
@@ -6778,6 +6838,7 @@
   buildStoreForms();
   buildTripStores();
   renderMode();
+  if (lite()) updPickUnit(); // its own hint under the Product box
   renderAll();
   liteUse();
   document.addEventListener("visibilitychange", liteUse);
