@@ -925,6 +925,123 @@
     saveDisplay({ ...display, [k]: e.target.value });
   });
   $("#setReset").onclick = () => saveDisplay({ ...display, fs: "1", bs: "1" });
+  // ---------- lite mode ----------
+  // Lite is the same app and the same data with the advanced options hidden: anything marked .fullonly is hidden in
+  // lite, .liteonly in full (css/app.css). index.html's <head> picks the mode before the first paint: what was chosen
+  // on this device, else lite for a browser with nothing saved and full for everyone else.
+  // The one trip rule left in lite is "an extra store must save at least" (LITE_SAVE until it's changed). The others
+  // follow the shopping list (liteRules), so they never need setting. The full app's own rules are left as they are.
+  const MODE = "grocial-mode",
+    LITE = "grocial-lite", // { uses, at (last seen), next (use to suggest the full app on), off }
+    LITE_SAVE = 2.5,
+    NUDGE_EVERY = 10, // uses of lite before the full app is suggested, and again after "Not now"
+    NUDGE_TRIPS = 3, // or this many shopping trips logged, if that comes first
+    USE_GAP = 30 * 60000; // coming back sooner than this is the same use
+  const lite = () => document.documentElement.dataset.mode === "lite";
+  let modeNew = false; // the mode was decided on this start, not chosen or kept from before
+  function keepMode(m) {
+    document.documentElement.dataset.mode = m;
+    try {
+      localStorage.setItem(MODE, m);
+    } catch (e) {}
+  }
+  try {
+    modeNew = localStorage.getItem(MODE) == null;
+  } catch (e) {}
+  keepMode(lite() ? "lite" : "full"); // also turns an unknown saved value into full
+  function renderMode() {
+    document.querySelector('input[name="mode"][value="' + (lite() ? "lite" : "full") + '"]').checked = true;
+    $("#modeNote").textContent = lite()
+      ? "The basics, with fewer buttons. Trip rules adjust to your list. Switch any time; your data stays the same."
+      : "Every option, with your own trip rules. Switch any time; your data stays the same.";
+    const s = $("#tripSum"); // only the full app's summary folds
+    if (lite()) for (const a of ["role", "tabindex", "aria-expanded", "aria-label"]) s.removeAttribute(a);
+    else {
+      s.setAttribute("role", "button");
+      s.setAttribute("tabindex", "0");
+      s.setAttribute("aria-label", "Trip settings summary: tap to show more or less");
+    }
+  }
+  function setMode(m) {
+    keepMode(m);
+    modeNew = false;
+    $("#nudge").classList.add("hide");
+    renderMode();
+    renderHelp();
+    closeSugg();
+    updPickUnit();
+    renderAll();
+    renderBudget();
+  }
+  $("#setMode").addEventListener("change", (e) => setMode(e.target.value));
+  $("#slFold").onclick = () => foldSaved(!$("#savedBox").classList.contains("open"));
+  function foldSaved(open) {
+    $("#savedBox").classList.toggle("open", open);
+    $("#slFold").setAttribute("aria-expanded", String(open));
+  }
+  // the hidden trip rules, from how many items are on the list and about what they cost (meat left out: its halal
+  // store is a free stop). No separate trip cost: the savings rule alone says what a stop is worth.
+  function liteRules(items, worth) {
+    return {
+      maxStores: items <= 6 ? 2 : items <= 15 ? 3 : 4,
+      minBasket: Math.min(25, Math.max(5, Math.round((worth * 0.2) / 5) * 5)),
+      trip: 0,
+    };
+  }
+  let liteList = { items: 0, worth: 0 }; // the list as last planned
+  const readLite = () => {
+    try {
+      return JSON.parse(localStorage.getItem(LITE) || "{}") || {};
+    } catch (e) {
+      return {};
+    }
+  };
+  const saveLite = (d) => {
+    try {
+      localStorage.setItem(LITE, JSON.stringify(d));
+    } catch (e) {}
+  };
+  // counts a use of lite, and suggests the full app on the Plan tab when it's time. Runs on opening the app, on coming
+  // back to it, and on leaving (which notes the time).
+  function liteUse() {
+    if (!lite()) return;
+    const d = readLite(),
+      away = Date.now() - (+d.at || 0);
+    if (!document.hidden && (away < 0 || away > USE_GAP)) d.uses = (+d.uses || 0) + 1;
+    d.at = Date.now();
+    saveLite(d);
+    const next = +d.next || NUDGE_EVERY;
+    if (!document.hidden && !d.off && (d.uses >= next || (!d.next && budget.trips.length >= NUDGE_TRIPS))) showNudge();
+  }
+  function showNudge() {
+    const can = [
+      budget.trips.length >= NUDGE_TRIPS && "Update shelf prices while you shop",
+      list.items.length >= 8 && "Set your own store limit, minimum basket and trip cost",
+      "Update shelf prices while you shop",
+      "Share prices with friends",
+      "Set your own store limit, minimum basket and trip cost",
+    ].filter(Boolean);
+    $("#nudge").innerHTML =
+      "<h2>Ready for more?</h2><p>You know your way around Grocial now. In the full app you can also:</p><ul>" +
+      [...new Set(can)].slice(0, 3).map((t) => "<li>" + t + "</li>").join("") +
+      '</ul><div class="row"><button type="button" class="pri nf" data-n="full">Try the full app</button><button type="button" class="ghost nf" data-n="later">Not now</button><button type="button" class="linkb nf" data-n="off">Don\'t ask again</button></div>';
+    $("#nudge").classList.remove("hide");
+  }
+  $("#nudge").addEventListener("click", (e) => {
+    const n = e.target.closest("[data-n]")?.dataset.n;
+    if (!n) return;
+    const d = readLite();
+    if (n === "later") saveLite({ ...d, next: (+d.uses || 0) + NUDGE_EVERY });
+    if (n === "off") saveLite({ ...d, off: true });
+    if (n === "full") {
+      saveLite({ ...d, next: (+d.uses || 0) + NUDGE_EVERY });
+      setMode("full");
+      $("#nudge").innerHTML =
+        '<h2>You\'re in the full app</h2><p>Your list, prices and budget are all here. The plan now follows your own Trip settings, so it can differ a little. To go back, pick Lite in <a href="#settings">Settings</a>.</p><div class="row"><button type="button" class="pri nf" data-n="ok">Got it</button></div>';
+      return $("#nudge").classList.remove("hide");
+    }
+    $("#nudge").classList.add("hide");
+  });
   // the add-product form lives at the top of the Price list tab (#add opens it)
   function openForm(focus) {
     $("#addBox").open = true;
@@ -994,10 +1111,19 @@
   const ruleOn = (k) => !(settings.on && settings.on[k] === false);
   function ruleValue(k) {
     const v = settings[k];
-    return v !== undefined && v !== null && v !== "" && isFinite(+v) ? +v : OPT_DEF[k];
+    return v !== undefined && v !== null && v !== "" && isFinite(+v) ? +v : lite() && k === "minSave" ? LITE_SAVE : OPT_DEF[k];
   }
   function optSettings() {
     const o = {};
+    if (lite()) {
+      const on = ruleOn("minSave");
+      return {
+        ...liteRules(liteList.items, liteList.worth),
+        minSave: on ? ruleValue("minSave") : 0,
+        on: { ...Object.fromEntries(RULES.map((k) => [k, true])), minSave: on },
+        zubaidahFixed: true,
+      };
+    }
     for (const k of RULES) o[k] = ruleOn(k) ? ruleValue(k) : RULE_OFF[k];
     if (!ruleOn("maxStores")) o.maxStores = STORES.length;
     o.on = Object.fromEntries(RULES.map((k) => [k, ruleOn(k)]));
@@ -1099,6 +1225,9 @@
     });
     const pricedIdx = rows.map((r, i) => i).filter((i) => Object.keys(lineAt[i]).length);
     const unpriced = rows.filter((r, i) => !pricedIdx.includes(i)).map((r) => r.p.name);
+    // lite mode sets its hidden trip rules from the items that aren't tied to a halal store
+    const open = pricedIdx.filter((i) => !meatOnly(rows[i].p));
+    liteList = { items: open.length, worth: open.reduce((t, i) => t + Math.min(...Object.values(lineAt[i]).map((l) => l.cost)), 0) };
     const os = optSettings();
     const hasMeat = pricedIdx.some((i) => meatOnly(rows[i].p));
     // the halal meat stop: one halal store is a fixed stop; with several, the plan picks one as the free stop
@@ -1196,7 +1325,7 @@
       const skipped = res.options.some((o) => !o.chosen && o.plan.total < ch.total - 0.005);
       h +=
         '<details class="tradeoff"' +
-        (skipped ? " open" : "") +
+        (skipped && !lite() ? " open" : "") +
         "><summary>Compare plans with fewer or more stores</summary>" +
         '<p class="sm">Cheaper plans can be skipped if a store isn\'t worth the trip.</p>' +
         '<div class="scroll"><table><thead><tr><th>Stores</th><th class="num">Groceries</th><th class="num">With trips</th><th></th></tr></thead><tbody>' +
@@ -1250,6 +1379,8 @@
     for (const el of document.querySelectorAll("#slist [data-lp]")) {
       const i = o.rows.findIndex((r) => r.k === el.dataset.lp);
       const at = i >= 0 ? o.lineAt[i] : null;
+      const ls = el.parentElement.querySelector("[data-ls]");
+      if (ls) i >= 0 ? liteLineText(o, i, ls) : (ls.textContent = "");
       if (!at || !Object.keys(at).length) {
         el.innerHTML = i >= 0 ? '<span class="sm mut">No price yet</span>' : "";
         continue;
@@ -1330,7 +1461,7 @@
               ")</p>"
             : "");
     }
-    $("#lpLegend").classList.toggle("hide", !any);
+    $("#lpLegend").classList.toggle("hide", !any || (lite() && !$("#slist li.open .pb")));
   }
   // ---------- plan bar (phones) ----------
   // a sticky bar above the list: the plan's total and store count, the cheapest single store beside it, or, with
@@ -1475,6 +1606,7 @@
     const o = optimize();
     renderListPrices(o);
     renderBar(o);
+    if (lite()) renderTripSum(); // its rules follow the list
     const { rows, best, unpriced, singles, res, os } = o;
     if (!rows.length) {
       el.innerHTML =
@@ -1592,6 +1724,32 @@
   const fmtQty = (q) => String(+(+q).toFixed(2));
 
   // ---------- list ----------
+  // lite mode: an item is one line with its name, where to buy it and the quantity. Tapping it opens the unit, the other
+  // stores' prices and Remove, for one item at a time. renderListPrices fills in [data-ls].
+  let liteOpen = null; // the open item's line key
+  const liteLine = (it, p) => {
+    const k = lk(it),
+      open = k === liteOpen;
+    return (
+      "<li" + (open ? ' class="open"' : "") + '><button type="button" class="lsum" data-lopen="' + esc(k) + '" aria-expanded="' + open + '"><span>' +
+      esc(p.name) + '<span data-ls="' + esc(k) + '"></span></span></button>'
+    );
+  };
+  function liteLineText(o, i, el) {
+    const at = o.lineAt[i],
+      l = at && (o.best?.lines[i] || Object.values(at).sort((a, b) => a.cost - b.cost)[0]);
+    if (!l) return void (el.textContent = "No price yet");
+    el.innerHTML = '<i class="dot" style="--sc:' + (storeById(l.s)?.c || "#888") + '"></i>' + esc(sName(l.s)) + " <b>" + money(l.cost) + "</b> for " + fmtQty(l.qty) + " " + esc(qlabel(l.p.unit, l.u, l.qty));
+  }
+  function openLine(k) {
+    liteOpen = k === liteOpen ? null : k;
+    for (const b of document.querySelectorAll("#slist [data-lopen]")) {
+      const on = b.dataset.lopen === liteOpen;
+      b.parentElement.classList.toggle("open", on);
+      b.setAttribute("aria-expanded", String(on));
+    }
+    $("#lpLegend").classList.toggle("hide", !$("#slist li.open .pb"));
+  }
   function renderList() {
     const items = list.items
       .map((it) => ({ it, p: products.find((p) => p.id === it.id) }))
@@ -1600,7 +1758,8 @@
     $("#slist").innerHTML = items
       .map(
         ({ it, p }) =>
-          "<li><span>" +
+          (lite() ? liteLine(it, p) : "<li>") +
+          "<span>" +
           esc(p.name) +
           '<span class="cat">' +
           esc(p.category) +
@@ -1852,6 +2011,11 @@
       : '<option value="">Unit</option>';
     sel.dataset.cmp = u || "";
     sel.dataset.pid = p?.id || "";
+    if (lite()) {
+      // no Qty or Unit here: both are on the item's own line in the list
+      $("#pickHint").textContent = v && !matchProducts(v).length && !p ? "Not in the price list yet. Press Add to enter its prices." : "Tap a match to add it to your list.";
+      return;
+    }
     const chips = p ? packChips(p, sel.value) : "";
     $("#pickHint").innerHTML = p
       ? esc(
@@ -1968,7 +2132,7 @@
     const open = force === true || document.activeElement === $("#pick");
     // typed another name for a product you have (dhaniya for Cilantro): show that product first, don't just close the list
     const other = exact && nameKey(exact.name) !== nameKey(v);
-    sugg = !v || !open || (exact && !other) ? [] : other ? [exact, ...matchProducts(v).filter((p) => p !== exact)].slice(0, 6) : matchProducts(v);
+    sugg = !v || !open || (exact && !other && !lite()) ? [] : exact ? [exact, ...matchProducts(v).filter((p) => p !== exact)].slice(0, 6) : matchProducts(v);
     suggAt = -1;
     const items = sugg.map((p, i) => {
       const c = cheapest(p);
@@ -2006,6 +2170,16 @@
     }
     const p = sugg[+li.dataset.i];
     if (!p) return;
+    if (lite()) {
+      // one tap adds it; the box stays ready for the next item
+      addToList(p, 1);
+      $("#pick").value = "";
+      closeSugg();
+      updPickUnit();
+      $("#pickHint").textContent = "Added " + p.name + ". Change how many on the list below.";
+      $("#pick").focus({ preventScroll: true });
+      return;
+    }
     $("#pick").value = p.name;
     closeSugg();
     updPickUnit();
@@ -2061,6 +2235,7 @@
         // now the same line as another one (e.g. both Gala): add it into that line
         const k = lk(it),
           other = list.items.find((i) => i !== it && lk(i) === k);
+        if (liteOpen === uk) liteOpen = k; // the open line stays open
         if (other) {
           other.qty = cleanQty((+other.qty || 0) + ((+it.qty || 0) * qopt(p.unit, it.u)[3]) / qopt(p.unit, other.u)[3]);
           list.items = list.items.filter((i) => i !== it);
@@ -2083,6 +2258,8 @@
     }
   });
   $("#slist").addEventListener("click", (e) => {
+    const line = e.target.closest("[data-lopen]");
+    if (line) return openLine(line.dataset.lopen);
     const more = e.target.closest("[data-lpmore]");
     if (more) {
       lpOpen.add(more.dataset.lpmore);
@@ -2174,6 +2351,22 @@
     sumShort = localStorage.getItem(SUM_KEY) === "short";
   } catch {}
   function renderTripSum() {
+    if (lite()) {
+      $("#tripSettings > summary").textContent = "Trip settings";
+      $("#pbTrip").dataset.changed = "";
+      const r = optSettings(),
+        cap = Math.min(r.maxStores, STORES.length),
+        n = liteList.items;
+      $("#tripSumText").innerHTML =
+        '<p class="tshead">Set for your list</p><p>' +
+        (n
+          ? "For " + plural(n, "item") + " worth about " + dollars(Math.max(1, Math.round(liteList.worth))) + ": up to <strong>" + plural(cap, "store") + "</strong>" +
+            (cap > 1 ? ", and at least <strong>" + dollars(r.minBasket) + "</strong> of items at an extra store" : "") + "."
+          : "The number of stores and the least to buy at each one adjust to your list.") +
+        (halalStores().length ? " " + esc(halalNames()) + " for meat doesn't count as an extra store." : "") +
+        "</p>";
+      return;
+    }
     const tc = tripChanged();
     $("#tripSettings > summary").textContent = tc ? "Trip settings (changed)" : "Trip settings";
     $("#pbTrip").dataset.changed = tc ? "1" : "";
@@ -2225,6 +2418,7 @@
   // "See less" / "See more" sits at the end of the summary text, on the same line; a tap anywhere on the summary switches
   const sizeBtn = () => '<span class="tsmore" id="tripSumSize">' + (sumShort ? "See more" : "See less") + "</span>";
   function toggleSum() {
+    if (lite()) return;
     sumShort = !sumShort;
     try {
       localStorage.setItem(SUM_KEY, sumShort ? "short" : "full");
@@ -3065,6 +3259,10 @@
 
   // ---------- price table ----------
   function renderCats() {
+    // lite mode shows the same choice as a menu
+    $("#catSel").innerHTML = ["All", ...CATS]
+      .map((c) => '<option value="' + c + '"' + (c === catF ? " selected" : "") + ">" + (c === "All" ? "All categories" : c) + " (" + (c === "All" ? products.length : products.filter((p) => p.category === c).length) + ")</option>")
+      .join("");
     $("#cats").innerHTML = ["All", ...CATS]
       .map(
         (c) =>
@@ -3080,6 +3278,12 @@
       )
       .join("");
   }
+  $("#catSel").onchange = (e) => {
+    catF = e.target.value;
+    pShown = PSTEP;
+    renderCats();
+    renderTable();
+  };
   $("#cats").onclick = (e) => {
     const b = e.target.closest("[data-c]");
     if (!b) return;
@@ -3569,7 +3773,7 @@
         sub +
         "</label>" +
         (l
-          ? '<button type="button" class="upd" data-reg="' + esc(k) + '" aria-expanded="' + (editing === "reg:" + k) + '" aria-label="New price for ' + esc(p.name) + " at " + esc(sName(l.s)) + '">✎ New price</button>'
+          ? '<button type="button" class="upd fullonly" data-reg="' + esc(k) + '" aria-expanded="' + (editing === "reg:" + k) + '" aria-label="New price for ' + esc(p.name) + " at " + esc(sName(l.s)) + '">✎ New price</button>'
           : "") +
         "</div>";
       if (l && editing === "reg:" + k) {
@@ -5103,8 +5307,9 @@
   const TSTEPS = ["cards", "add", "cheap", "slide", "peek", "done"];
   function tourStepNo() {
     // what a screen reader hears and the small counter shows: the two cards are steps 1 and 2
-    const i = TSTEPS.indexOf(tour.step);
-    return (i === 0 ? tour.card + 1 : i + 2) + " of " + (practice ? 7 : 3);
+    const steps = TSTEPS.filter((s) => s !== "peek" || !lite()), // lite has no other trip settings to look at
+      i = steps.indexOf(tour.step);
+    return (i === 0 ? tour.card + 1 : i + 2) + " of " + (practice ? steps.length + 1 : 3);
   }
   async function openTour() {
     tour = { step: "cards", card: 0, added: 0, save: practice?.settings.minSave ?? 5, adding: false };
@@ -5211,7 +5416,7 @@
           '<h2 id="tourT">You decide when a trip is worth it</h2><label for="tSave">An extra store is worth it if it saves at least <b id="tSaveV">' + money(tour.save) +
           '</b></label><input id="tSave" type="range" min="0" max="10" step="0.5" value="' + tour.save + '" /><p id="tSaveHint" aria-live="polite">' +
           esc(two ? fill(practice.hints?.two, { save: money(pl.save ?? 0) }) : "Drag it lower and watch the plan change.") +
-          '</p><div class="row"><button type="button" class="pri" data-t="go" data-s="peek">' + (two ? "Got it" : "Skip this step") + "</button></div>";
+          '</p><div class="row"><button type="button" class="pri" data-t="go" data-s="' + (lite() ? "done" : "peek") + '">' + (two ? "Got it" : "Skip this step") + "</button></div>";
       if (st === "peek") {
         const v = (k) => (ruleOn(k) ? ruleValue(k) : null);
         const rows = [
@@ -5229,7 +5434,7 @@
       if (st === "done")
         coach =
           '<h2 id="tourT">You\'re set</h2><p>' + (practice ? "The practice list is gone and nothing in it was saved. " : "") +
-          'Add your own list on the Plan tab. How-tos are in Settings, under Help.</p><div class="row"><button type="button" class="pri" data-t="finish">Start my list</button></div>';
+          'Add your own list on the Plan tab. How-tos are in Settings, under Help.' + (lite() ? " You're starting in Lite, which keeps things simple. The full app is one tap away in Settings." : "") + '</p><div class="row"><button type="button" class="pri" data-t="finish">Start my list</button></div>';
       h = '<div class="tboard">' + (practice ? tourBoard(st === "add" ? "list" : st === "done" ? "" : "bar") : "") + '</div><div class="tcoach">' + coach + "</div>";
       if (st !== "done") h += skip;
     }
@@ -5360,6 +5565,7 @@
   // ---------- help ----------
   // Settings > Help: each how-to points at the real screen, one hint at a time. A step whose element isn't on
   // screen (an empty list has no prices to tap) is skipped; a list of elements means the first one on screen.
+  // A how-to with full: true, or a step ending in "full", is about something lite mode hides, so lite leaves it out. A step ending in "lite" is only for lite.
   // The list shows them by need (g is a key of HOWTO_GROUPS), one group open at a time.
   const HOWTO_GROUPS = { plan: "Plan my shopping", store: "At the store and after", prices: "Prices" };
   const HOWTOS = [
@@ -5386,8 +5592,9 @@
       t: "Buy by the bag",
       g: "plan",
       steps: [
-        ["plan", "#pick", "Type a product here. If your stores sell it in bags, or you saved varieties of it, an Also sold as line shows under the box."],
-        ["plan", ["#pickHint .packs", "#punit"], "Tap a size under Also sold as, such as 3 lb bag, to buy it that way. Tap it again to go back. The Unit menu has the same choices."],
+        ["plan", "#pick", "Type a product here. If your stores sell it in bags, or you saved varieties of it, an Also sold as line shows under the box.", null, "full"],
+        ["plan", ["#pickHint .packs", "#punit"], "Tap a size under Also sold as, such as 3 lb bag, to buy it that way. Tap it again to go back. The Unit menu has the same choices.", null, "full"],
+        ["plan", ["#slist .lsum", "#pick"], "Tap an item on your list to open it, then pick a bag or another size in the menu.", null, "lite"],
       ],
     },
     {
@@ -5396,14 +5603,14 @@
       steps: [
         ["plan", "#tripSettings", "Trip settings decide when an extra store is worth the trip.", () => ($("#tripSettings").open = true)],
         ["plan", "#s-minSave", "An extra store only joins your plan if it saves at least this much."],
-        ["plan", "#tripMore", "More rules: the least to buy at an extra store, the cost of each trip and the most stores.", () => ($("#tripMore").open = true)],
+        ["plan", "#tripMore", "More rules: the least to buy at an extra store, the cost of each trip and the most stores.", () => ($("#tripMore").open = true), "full"],
       ],
     },
     {
       t: "Save and reuse a list",
       g: "plan",
       steps: [
-        ["plan", "#slName", "Name your list, such as Weekly staples, and tap Save list."],
+        ["plan", "#slName", "Name your list, such as Weekly staples, and tap Save list.", () => foldSaved(true)],
         ["plan", ["#savedLists", "#savedEmpty"], "Your saved lists show here. Load replaces your list; + Add adds the items to it."],
       ],
     },
@@ -5413,7 +5620,7 @@
       steps: [
         ["shop", "#shopOut", "Your plan as a big checklist for each store. Tick items as they go in the cart."],
         ["shop", "#shopOut .tp", "Paid a different price today, such as a sale? Tap the price. It changes this trip only."],
-        ["shop", "#shopOut .upd", "Has the shelf price changed for good? Tap ✎ New price to update your price list."],
+        ["shop", "#shopOut .upd", "Has the shelf price changed for good? Tap ✎ New price to update your price list.", null, "full"],
         ["shop", "#finish", "When you're done, log what you paid. It goes to your Budget."],
       ],
     },
@@ -5438,6 +5645,7 @@
     {
       t: "Share prices with friends",
       g: "prices",
+      full: true,
       steps: [
         ["prices", "#shName", "Type your name so friends know whose prices these are. For Save together you can leave it empty.", () => ($("#shareBox").open = true)],
         ["prices", "#shSend", "Save together adds your prices to the shared list that everyone's Grocial uses."],
@@ -5446,15 +5654,19 @@
       ],
     },
   ];
-  const howtoBtns = (g) => HOWTOS.map((h, i) => (h.g === g ? '<li><button type="button" class="ghost" data-h="' + i + '">' + esc(h.t) + "</button></li>" : ""));
-  $("#helpList").innerHTML =
-    howtoBtns(undefined).join("") + // the tour: a plain button above the groups
-    Object.entries(HOWTO_GROUPS)
-      .map(([g, name]) => {
-        const li = howtoBtns(g).filter(Boolean);
-        return '<li><details class="hgrp"><summary>' + esc(name) + ' <span class="mut">(' + li.length + ')</span></summary><ul class="helplist">' + li.join("") + "</ul></details></li>";
-      })
-      .join("");
+  const howtoBtns = (g) => HOWTOS.map((h, i) => (h.g === g && !(h.full && lite()) ? '<li><button type="button" class="ghost" data-h="' + i + '">' + esc(h.t) + "</button></li>" : ""));
+  function renderHelp() {
+    $("#helpList").innerHTML =
+      howtoBtns(undefined).join("") + // the tour: a plain button above the groups
+      Object.entries(HOWTO_GROUPS)
+        .map(([g, name]) => {
+          const li = howtoBtns(g).filter(Boolean);
+          return '<li><details class="hgrp"><summary>' + esc(name) + ' <span class="mut">(' + li.length + ')</span></summary><ul class="helplist">' + li.join("") + "</ul></details></li>";
+        })
+        .join("");
+    $("#howtoN").textContent = "(" + HOWTOS.filter((h) => !(h.full && lite())).length + ")";
+  }
+  renderHelp();
   const foldGroups = (except) => {
     for (const d of document.querySelectorAll("#helpList .hgrp")) if (d !== except) d.open = false;
   };
@@ -5464,7 +5676,6 @@
     if (s) foldGroups(s.parentElement);
   });
   $("#howtos").addEventListener("toggle", () => $("#howtos").open || foldGroups()); // all folded when you come back
-  $("#howtoN").textContent = "(" + HOWTOS.length + ")";
   $("#helpLink").addEventListener("click", () => ($("#howtos").open = true)); // already on #help: no route()
   $("#helpList").onclick = (e) => {
     const b = e.target.closest("[data-h]");
@@ -5474,7 +5685,7 @@
       location.hash = "#plan";
       return openTour();
     }
-    runHint(h, 0);
+    runHint({ ...h, steps: h.steps.filter((s) => !s[4] || s[4] === (lite() ? "lite" : "full")) }, 0);
   };
   let hintAt = null; // the element a hint points at
   function endHint() {
@@ -5601,7 +5812,7 @@
     const btn = box.querySelector("button"),
       say = box.querySelector("#instCopied");
     // packed before the tap: Safari only allows copying right at the tap, not after waiting for something
-    encodePack({ data: allData(), display: readDisplay() }).then((code) => {
+    encodePack({ data: allData(), display: readDisplay(), mode: lite() ? "lite" : "full" }).then((code) => {
       btn.disabled = false;
       btn.onclick = async () => {
         try {
@@ -5625,6 +5836,7 @@
     try {
       localStorage.setItem(LS, JSON.stringify(d.data)); // cleaned by lsLoad when the app restarts
       if (d.display && typeof d.display === "object") localStorage.setItem(DISPLAY, JSON.stringify(d.display));
+      localStorage.setItem(MODE, d.mode === "lite" ? "lite" : "full"); // an older copy has no mode: it was the full app
     } catch (e) {
       return "Your phone is out of space for this app, so nothing was changed.";
     }
@@ -6790,7 +7002,11 @@
   lsLoad();
   buildStoreForms();
   buildTripStores();
+  renderMode();
+  if (lite()) updPickUnit(); // its own hint under the Product box
   renderAll();
+  liteUse();
+  document.addEventListener("visibilitychange", liteUse);
   seedLocal();
   importFromLink();
   loadCommunity();
@@ -6834,6 +7050,7 @@
         renderAll();
         if (!s.metadata.fromCache && seedDb.products == null) {
           seedDb.products = s.size;
+          if (s.size && modeNew && lite()) setMode("full"); // an account that was in use before, on a new device
           if (!s.size) maybeTour(); // a new account inside Claude
           syncCommunity();
           maybeSeedDb();

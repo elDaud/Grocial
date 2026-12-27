@@ -3693,3 +3693,119 @@ button.tadd {
 #scBody > .row {
   margin-bottom: 14px;
 }
+
+/* ---------- lite mode: <html data-mode="lite"> hides the advanced options (js/app.js "lite mode") ---------- */
+:root[data-mode="lite"] .fullonly,
+:root:not([data-mode="lite"]) .liteonly {
+  display: none !important;
+}
+:root[data-mode="lite"] .saved:not(.open) {
+  display: none;
+}
+:root[data-mode="lite"] #tripSum {
+  cursor: default;
+}
+.slfold {
+  margin-top: 14px;
+}
+.nudge {
+  position: relative;
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  border: 1.5px solid var(--lo-bd);
+  border-radius: 14px;
+  background: var(--lo-bg);
+}
+.nudge h2 {
+  margin: 0 0 4px;
+}
+.nudge ul {
+  margin: 6px 0 12px;
+  padding-left: 20px;
+}
+.nudge p {
+  margin: 0 0 10px;
+}
+.nudge .row {
+  align-items: center;
+}
+.nudge.hide {
+  display: none;
+}
+#modeNote {
+  margin: 8px 0 0;
+}
+.pickbox {
+  flex: 1 1 100%;
+}
+:root[data-mode="lite"] .pickbox {
+  flex: 1 1 0;
+}
+/* the row's Add button stays beside the box, not at the bottom of the open suggestions */
+:root[data-mode="lite"] .pickbox ~ #addItem {
+  align-self: flex-start;
+  margin-top: calc(21px * var(--fs));
+}
+.catsel {
+  max-width: 320px;
+  margin: 12px 0;
+}
+/* one line per list item: name, store and price (tap to open) and the quantity; the rest shows once it's open */
+:root[data-mode="lite"] #slist li {
+  grid-template-columns: minmax(0, 1fr) 64px;
+}
+:root[data-mode="lite"] #slist li > :is(span, select, .x, .lp) {
+  display: none;
+}
+:root[data-mode="lite"] #slist li.open > :is(select, .lp) {
+  display: block;
+}
+:root[data-mode="lite"] #slist li.open > .x {
+  display: inline-flex;
+  width: 64px;
+  align-items: center;
+  justify-content: center;
+}
+.lsum {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: calc(44px * var(--bs));
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  text-align: start;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.lsum::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 6px 4px auto;
+  border: solid var(--mut);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+li.open > .lsum::after {
+  margin-bottom: -4px;
+  transform: rotate(225deg);
+}
+.lsum > span {
+  overflow-wrap: anywhere;
+}
+.lsum [data-ls] {
+  display: block;
+  color: var(--mut);
+  font-weight: 500;
+  font-size: calc(14px * var(--fs));
+}
+.lsum [data-ls] b {
+  color: var(--ink);
+}
+.lsum .dot {
+  background: var(--sc);
+}

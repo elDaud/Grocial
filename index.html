@@ -23,9 +23,11 @@
         if (+d.fs) r.style.setProperty("--fs", d.fs);
         if (+d.bs) r.style.setProperty("--bs", d.bs);
         if (d.theme === "light" || d.theme === "dark") r.dataset.theme = d.theme;
+        // lite or full app: a browser with nothing saved yet starts in lite, everyone else keeps the full app
+        r.dataset.mode = localStorage.getItem("grocial-mode") || (localStorage.getItem("gco-v1") == null ? "lite" : "full");
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="css/app.css?v=c0849fb52b" />
+    <link rel="stylesheet" href="css/app.css?v=5d8c21a486" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -75,6 +77,8 @@
     <main>
       <section id="v-plan" class="band">
         <div class="wrap">
+          <!-- lite mode, after about 10 uses: a suggestion to try the full app (js/app.js "lite mode") -->
+          <div class="nudge hide" id="nudge" role="status"></div>
           <!-- phones only: the plan's total stays in view while you build the list; tap it for the plan by store -->
           <div class="pbar hide" id="planBar">
             <div class="pbhead">
@@ -89,14 +93,14 @@
             <div class="card">
               <h2>My shopping list</h2>
               <div class="row">
-                <div style="flex: 1 1 100%">
+                <div class="pickbox">
                   <label for="pick">Product</label
                   ><div class="combo"><input id="pick" placeholder="Start typing, e.g. milk" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sugg" /><ul id="sugg" class="sugg hide" role="listbox" aria-label="Matching products"></ul></div>
                 </div>
-                <div style="flex: 0 1 72px">
+                <div class="fullonly" style="flex: 0 1 72px">
                   <label for="pqty">Qty</label><input id="pqty" type="number" min="0" step="any" value="1" />
                 </div>
-                <div style="flex: 1 1 150px">
+                <div class="fullonly" style="flex: 1 1 150px">
                   <label for="punit">Unit</label
                   ><select id="punit" disabled>
                     <option value="">Unit</option>
@@ -117,7 +121,8 @@
               <div class="row" style="margin-top: 10px">
                 <button class="ghost nf" id="clearList">Clear list</button>
               </div>
-              <div class="saved">
+              <button type="button" class="ghost liteonly slfold" id="slFold" aria-expanded="false" aria-controls="savedBox">Saved lists</button>
+              <div class="saved" id="savedBox">
                 <h3>Saved lists</h3>
                 <div class="row">
                   <div>
@@ -147,7 +152,7 @@
                   <input id="s-minSave" type="range" min="0" max="20" step="0.5" value="5" aria-label="Least an extra store must save" />
                   <span class="numbox"><span class="cur">$</span><input id="n-minSave" type="number" min="0" max="20" step="0.01" inputmode="decimal" value="5" aria-label="Least an extra store must save, typed" /></span>
                 </div>
-                <details class="more" id="tripMore">
+                <details class="more fullonly" id="tripMore">
                   <summary>More options</summary>
                   <p class="sm mut">The plan starts from the store with most of your list and adds another only when it passes every ticked rule. <button type="button" class="info" data-info="i-trip" aria-expanded="false" aria-controls="i-trip" aria-label="About Trip settings">i</button></p>
                   <p class="sm infotext" id="i-trip" hidden>
@@ -210,8 +215,8 @@
                 </select>
               </div>
             </div>
-            <label class="chk akachk"><input type="checkbox" id="akaOn" /> Also called (other names for this product)</label>
-            <div class="hide" id="akaBox">
+            <label class="chk akachk fullonly"><input type="checkbox" id="akaOn" /> Also called (other names for this product)</label>
+            <div class="hide fullonly" id="akaBox">
               <label for="faka">Other names, separated by commas</label
               ><input id="faka" placeholder="e.g. capsicum, shimla mirch" maxlength="300" />
               <p class="sm mut" id="akaKnown" style="margin: 4px 0 0"></p>
@@ -281,7 +286,7 @@
               </details>
             </div>
           </details>
-          <details class="card addcard" id="shareBox">
+          <details class="card addcard fullonly" id="shareBox">
             <summary>Share prices with friends <span class="mut" id="shCount"></span></summary>
             <div class="addbody">
               <p class="sm mut">
@@ -313,14 +318,15 @@
             <div style="flex: 2 1 240px">
               <label for="q">Search</label><input id="q" placeholder="Search products" />
             </div>
-            <div id="areaBox">
+            <div id="areaBox" class="fullonly">
               <label for="area">Your ZIP code</label
               ><input id="area" placeholder="e.g. 14226" inputmode="numeric" maxlength="10" />
               <p class="sm mut" style="margin: 4px 0 0">Only shared prices from your area (same first 3 digits) are used.</p>
             </div>
           </div>
           <div class="warn hide" id="meatCheck" role="status"></div>
-          <div class="opts" id="cats"></div>
+          <div class="opts fullonly" id="cats"></div>
+          <div class="liteonly catsel"><label for="catSel">Category</label><select id="catSel"></select></div>
           <div class="ask hide" id="commAsk" role="status"></div>
           <p class="sm mut">
             Rates are normalized to the product's unit. The highlighted rate is the cheapest. Meat shows
@@ -355,8 +361,8 @@
             <div class="scroll"><table id="ctable"><tbody></tbody></table></div>
           </div>
           <div class="row starter">
-            <button class="ghost nf hide" id="starterReset">Reset to starter prices</button>
-            <button class="ghost nf danger hide" id="startOver">Start over</button>
+            <button class="ghost nf hide fullonly" id="starterReset">Reset to starter prices</button>
+            <button class="ghost nf danger hide fullonly" id="startOver">Start over</button>
             <p class="msg sm" id="starterMsg" role="status"></p>
           </div>
           <p class="sm mut hide" id="localNote">Your data stays on this device. Clearing your browser data erases it.</p>
@@ -368,7 +374,8 @@
             <h2>In-store checklist</h2>
             <button class="ghost nf" id="shopReset">Untick all</button>
           </div>
-          <p class="hint hide" id="shopHint" role="button" tabindex="0" aria-expanded="true">
+          <p class="hint liteonly" id="shopHintLite">Paid a different price today? <strong>Tap the price</strong> to change it for this trip.</p>
+          <p class="hint hide fullonly" id="shopHint" role="button" tabindex="0" aria-expanded="true">
             Two ways to change a price<span id="shopHintMore">: <strong>tap the price</strong> for what you paid at the counter today (a sale or offer, this trip only), or
             <strong>✎ New price</strong> when the shelf price has changed for good (updates your price list)</span>.
             <span class="tsmore" id="shopHintSize">See less</span>
@@ -384,7 +391,7 @@
             <p class="mut sm">
               Enter what you actually paid at each store. It's logged to this month's budget.
             </p>
-            <p><button type="button" class="ghost scanb" data-scan="shop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.6-2.5h6.8L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg>Scan receipt instead</button></p>
+            <p class="fullonly"><button type="button" class="ghost scanb" data-scan="shop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.6-2.5h6.8L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg>Scan receipt instead</button></p>
             <div class="row" id="paidRow"></div>
             <label class="chk"
               ><input type="checkbox" id="finClear" checked /> Remove the items I bought from my list</label
@@ -478,6 +485,12 @@
           <div class="card setapp">
             <h2>App settings</h2>
             <p class="sm mut">Make Grocial easier to read and tap. Changes show right away and are kept on this device.</p>
+            <fieldset class="seg" id="setMode">
+              <legend>Version</legend>
+              <label><input type="radio" name="mode" value="lite" /><span>Lite</span></label>
+              <label><input type="radio" name="mode" value="full" /><span>Full</span></label>
+            </fieldset>
+            <p class="sm mut" id="modeNote" role="status"></p>
             <fieldset class="seg" id="setFs">
               <legend>Text size</legend>
               <label><input type="radio" name="fs" value="0.9" /><span style="font-size: 14px">Small</span></label>
@@ -485,7 +498,7 @@
               <label><input type="radio" name="fs" value="1.15" /><span style="font-size: 18px">Large</span></label>
               <label><input type="radio" name="fs" value="1.3" /><span style="font-size: 21px">Extra large</span></label>
             </fieldset>
-            <fieldset class="seg" id="setBs">
+            <fieldset class="seg fullonly" id="setBs">
               <legend>Button size</legend>
               <label><input type="radio" name="bs" value="0.85" /><span>Compact</span></label>
               <label><input type="radio" name="bs" value="1" /><span>Normal</span></label>
@@ -498,7 +511,7 @@
               <label><input type="radio" name="theme" value="light" /><span>Light</span></label>
               <label><input type="radio" name="theme" value="dark" /><span>Dark</span></label>
             </fieldset>
-            <div class="setprev" aria-label="Preview">
+            <div class="setprev fullonly" aria-label="Preview">
               <p class="sm mut">Preview</p>
               <p>Whole milk, 1 gal: <strong>$3.48</strong> at Walmart</p>
               <div class="row">
@@ -506,7 +519,7 @@
                 <button type="button" class="ghost" tabindex="-1">Clear list</button>
               </div>
             </div>
-            <div class="row" style="margin-top: 14px">
+            <div class="row fullonly" style="margin-top: 14px">
               <button type="button" class="ghost nf" id="setReset">Back to normal sizes</button>
             </div>
           </div>
@@ -599,6 +612,6 @@
     <script src="js/optimizer.js?v=f1bb4d1e62"></script>
     <script src="js/receipt.js?v=81eb079b74"></script>
     <script src="js/receipt-reader.js?v=afb30066c8"></script>
-    <script src="js/app.js?v=d52b9c705c"></script>
+    <script src="js/app.js?v=ef5eeb3394"></script>
   </body>
 </html>

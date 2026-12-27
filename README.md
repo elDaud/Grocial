@@ -18,6 +18,13 @@ It starts with four stores (Walmart, Wegmans, Zubaidah Grocery Store and Al-Aqsa
 
 On phones (up to 600 px wide) the tabs are a bar at the bottom of the screen, always in view. Tapping one opens that tab at its top. On wider screens they are in the header.
 
+**Lite and full.** Someone new starts in **Lite**: the same tabs, data and prices with fewer buttons. Settings > Version switches between Lite and Full on each device; anyone who already has saved data stays in Full.
+
+- **Hidden in Lite:** ✎ New price, the second Scan receipt button in store, Share prices, ZIP code, Also called, the reset buttons, button size, and all trip rules but one. Hidden parts are marked `fullonly` in the markup.
+- **Shorter in Lite:** each list item is one line (name, store, price, quantity) that opens for its unit, other stores' prices and Remove; tapping a suggestion adds it right away with quantity 1; the Price list has one category menu. The Budget tab is the same in both.
+- **Trip rules in Lite:** "an extra store must save at least" starts at $2.50 and can be changed. The rest follow the list (`liteRules` in `js/app.js`): up to 2 stores for 6 items or fewer, 3 for up to 15, 4 above that; the least to buy at an extra store is about 20% of the list's worth, from $5 to $25; no separate trip cost. The full app's own rules are kept but not used in Lite, so the plan can differ between the two.
+- **Suggesting Full:** after 10 uses of Lite (30 minutes apart), or once 3 trips are logged, the Plan tab offers the full app. "Not now" asks again 10 uses later.
+
 Other things worth knowing:
 
 - **Categories:** Dairy, Vegetables, Fruits, Cereals, Meats, Spices, Condiments, Snacks and Miscellaneous (for anything that fits none of the others). Typing a product name fills in its category and compare-by unit (Milk gives Dairy, per gallon).
@@ -118,7 +125,7 @@ node tests/receipt.test.js              # the receipt scan: parser, reader and d
 node tests/feedback-script.test.js      # the feedback script, under a second
 ```
 
-Areas: `[math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui] [bar] [stores] [feedback] [install]`. Each case checks exact numbers or state. Add one case for each bug you fix.
+Areas: `[math] [halal] [detect] [form] [list] [bags] [saved] [shop] [budget] [table] [variety] [settings] [storage] [ui] [bar] [stores] [feedback] [install] [lite]`. Each case checks exact numbers or state. Add one case for each bug you fix.
 
 **After editing `css/app.css` or a file in `js/`, run `node tools/stamp.js`.** It adds a hash to their links in `index.html` (`js/app.js?v=…`) so phones never mix a new page with an old cached script. The regression suite fails while a stamp is out of date.
 
