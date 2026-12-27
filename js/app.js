@@ -5850,8 +5850,9 @@
   // Scan receipt (In store and Budget tabs): a photo is read on this device (js/receipt-reader.js), made into items
   // and a total (js/receipt.js) and shown for review. Nothing is saved before Save, and the photo is never kept.
   //   scan: { from: "shop" | "budget", photo: blob address, store, date, total, tax, rows, ... } while the dialog is open
-  //   row:  { name, paid, off, qty, qtyGuess, unit, unsure, pid, picked, save, size, su } - pid: the product it was matched to;
-  //         picked: chosen by hand; save: "Save this price" (null = not touched yet); size, su: the pack the price is for
+  //   row:  { name, read, code, paid, off, qty, qtyGuess, unit, unsure, pid, picked, known, save, size, su } - pid: the product
+  //         it was matched to; read: the name before you changed it; code: the item number next to it; picked: chosen by
+  //         hand; known: filled in because you chose it for this name on an earlier receipt; save: "Save this price" (null = not touched yet); size, su: the pack the price is for
   const R = window.GrocialReceipt;
   let scan = null;
   const scStore = () => (scan.store && scan.store !== "other" ? scan.store : null);
@@ -5860,14 +5861,53 @@
   const scName = (id) => (scan.adding?.id === id ? scan.adding.n : storeName(id));
   const scProduct = (r) => (r.pid && r.pid !== "new" ? products.find((p) => p.id === r.pid) : null) || null;
   const scNamed = (p) => ({ id: p.id, names: namesOf(p) });
+  // What you picked for a receipt name is remembered on Save, and filled in on the next receipt:
+  //   settings.scanNames = { "walmart|GV WHL MLK": product id, "|GV WHL MLK": the same for any store, "#007874235186": by item number }
+  // "" = you said it's not in your Price list, so it isn't guessed again
+  function scKeys(name, code) {
+    const n = name.toUpperCase().replace(/[^A-Z0-9%]+/g, " ").trim(),
+      s = scStore() || "";
+    return [
+      ...(!code ? [] : code.length > 9 ? ["#" + code] : s ? [s + "#" + code] : []), // a short number is the store's own
+      ...(n ? (s ? [s + "|" + n, "|" + n] : ["|" + n]) : []),
+    ];
+  }
+  function scKnown(name, code) {
+    const kept = settings.scanNames || {};
+    for (const k of scKeys(name, code)) {
+      if (!Object.hasOwn(kept, k)) continue;
+      if (kept[k] === "" || products.some((p) => p.id === kept[k])) return kept[k];
+    }
+    return null;
+  }
+  function scLearn(rows) {
+    const kept = { ...settings.scanNames };
+    let n = 0;
+    for (const r of rows) {
+      const p = scProduct(r),
+        fixed = r.read && r.read !== r.name.trim();
+      if (r.pid === "new" || !(r.picked || (p && fixed))) continue;
+      for (const k of new Set([...scKeys(r.name, r.code), ...(fixed ? scKeys(r.read, r.code) : [])])) {
+        delete kept[k]; // the newest go last
+        kept[k] = p?.id || "";
+        n++;
+      }
+    }
+    if (!n) return;
+    settings.scanNames = Object.fromEntries(Object.entries(kept).slice(-2000));
+    saveSettings();
+  }
   function scMatch(r) {
     if (r.picked) return;
     const name = r.name.trim(),
-      exact = findProduct(name),
+      known = scKnown(name, r.code);
+    r.known = !!known;
+    if (known != null) return void Object.assign(r, { pid: known || null, maybe: null, save: null, size: null });
+    const exact = findProduct(name),
       on = new Set(list.items.map((i) => i.id));
     // something on today's list wins over the same words elsewhere in the price list
-    const l = R.matchItem(name, products.filter((p) => on.has(p.id)).map(scNamed)),
-      a = R.matchItem(name, products.map(scNamed)),
+    const l = R.matchItem(name, products.filter((p) => on.has(p.id)).map(scNamed), r.code),
+      a = R.matchItem(name, products.map(scNamed), r.code),
       m = exact ? { id: exact.id, sure: true } : l && (l.sure || !a?.sure) ? l : a;
     r.pid = m?.sure ? m.id : null;
     r.maybe = m && !m.sure ? m.id : null; // offered as "Is this ...?", never used on its own
@@ -6028,7 +6068,7 @@
       total: got?.total ?? "",
       guess: got?.guessed ? got.total : null, // the total, when it was worked out and not read
       tax: got?.tax || "",
-      rows: (got?.items || []).map((x) => ({ name: x.name, paid: x.paid, off: x.off, qty: x.qty, unit: x.unit, qtyGuess: x.qtyGuess, unsure: x.unsure })),
+      rows: (got?.items || []).map((x) => ({ name: x.name, read: x.name, code: x.code, paid: x.paid, off: x.off, qty: x.qty, unit: x.unit, qtyGuess: x.qtyGuess, unsure: x.unsure })),
       log: true,
       dup: "skip",
       take: null, // take the bought items off the list (or tick them): null = not touched
@@ -6181,6 +6221,7 @@
     if (r.qtyGuess) bits.push("Did you buy " + fmtQty(r.qty) + "? Check the Qty");
     if (r.off > 0) bits.push(money(r.off) + " off");
     if (on) bits.push("on your list");
+    if (p && r.known && !r.picked) bits.push("you picked this last time");
     let h =
       '<span class="mut" aria-hidden="true">In my Price list</span><button type="button" class="scpid" data-sc="find" data-f="pid" aria-expanded="false" aria-label="Product in your Price list: ' +
       esc(p ? p.name : r.pid === "new" ? SC_NEW : SC_NONE) +
@@ -6372,6 +6413,7 @@
         err(e);
       }
     }
+    scLearn(me.rows);
     if (saved) done.push(plural(saved, "price") + " saved to your Price list.");
     if (me.log && dup && me.dup === "skip") done.push("The trip was already in your budget, so it wasn't logged again.");
     else if (me.log) {

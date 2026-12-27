@@ -4,11 +4,13 @@
 // parseReceipt(lines, { stores, today })
 //   lines:  strings, or { text, conf } from js/receipt-reader.js (conf 0-100: how sure the reader was)
 //   stores: [{ id, n }], the user's stores; today: "YYYY-MM-DD", so a date in the future is not believed
-//   returns { store, storeName, date, items, tax, subtotal, total, guessed, sum, diff }
+//   returns { store, storeName, date, items, tax, subtotal, total, guessed, card, sum, diff }
 //     store, date, subtotal, total: null when not found
 //     storeName: the name at the top when it's none of your stores, to ask "Is this a new store?"; else null
 //     guessed: true when no line said "total" and the last price is taken for it, because the items add up to it
-//     items: [{ name, raw, qty, unit, price, off, paid, unsure }]
+//     items: [{ name, raw, qty, unit, price, off, paid, unsure, code, y, h }]
+//       code: the item number printed next to the name (a UPC, a produce number or the store's own), if any
+//       y, h: where the line is on the photo, to find the same line in another reading
 //       price: the line's price before its discount, off: the discount (0 or more), paid: price - off
 //       qty and unit ("each" or "lb"): from a "2 @ 1.49" or "2.66 lb @ .54" line, "x2" or "QTY 2", else 1 and "each"
 //       qtyGuess: the count is only a number in front of the name ("2 WHOLE MILK"), which can be part of the name
@@ -16,7 +18,7 @@
 //     sum: items + tax; diff: total - sum (null without a total). 0 means everything adds up.
 //
 // bestOf(readings, options)    the same, from several readings of one photo
-// matchItem(name, products)    which of [{ id, names }] a receipt name such as "GV WHL MLK" means
+// matchItem(name, products, code)  which of [{ id, names }] a receipt name such as "GV WHL MLK" means
 // closest(name, products)      the ids of the few products most like it, for picking one by hand
 // plain(name), sizeOf(name)    the name in full words; the pack size in it, if any
 // findDuplicate(trip, trips)   the logged trip that this receipt probably already is
@@ -31,8 +33,14 @@
   const fixDigits = (s) => s.replace(/[Oo]/g, "0").replace(/[Il]/g, "1").replace(/S/g, "5").replace(/B/g, "8");
   // a price at the end of a line: "3.48", "$3.48", "-1.00", "1.00-", "3.48 N", "3 .48 F", "3,48". After it may come tax
   // flags and what the reader makes of them, of creases and of specks: "$0.99 *", "1.99 \u00a9", "0.99 Ff." - never a unit or a %
-  const PRICE = new RegExp("(^|[\\s$-])(-\\s?)?\\$?\\s?(-)?(" + DIG + "{1,3})\\s?([.,])\\s?(" + DIG + "{2})(?![\\d%])(-(?=\\s|$))?((?:\\s?(?!LB|lb|1b|Ib|OZ|oz|KG|kg|EA|ea|CT|PK|%|\\/|-?\\$?\\d[.,\\d])(?:[A-Za-z*]{1,2}\\d?|\\d(?!\\d)|[^\\w\\s%]{1,3}[A-Za-z]?)){0,3})\\s*$");
+  const PRICE = new RegExp("(^|[\\s$-])(-\\s?)?\\$?\\s?(-)?(" + DIG + "{1,3})\\s?([.,])\\s?(" + DIG + "{2})(?![\\d%])(-(?=[\\sA-Za-z*\\d]|$))?((?:\\s?(?!LB|lb|1b|Ib|OZ|oz|KG|kg|EA|ea|CT|PK|%|\\/|-?\\$?\\d[.,\\d])(?:[A-Za-z*]{1,2}\\d?|\\d(?!\\d)|[^\\w\\s%]{1,3}[A-Za-z]?)){0,3})\\s*$");
+  // the same with the point lost, for lines that end in a tax flag: "BLACKBERRIES 6 OZ 4 49 F", "WB VIT D MILK 339 F"
+  const POINTLESS = /^(.*\S)\s+\$?(\d{1,2}) ?(\d{2})\s?(?:[FBTNXHf]{1,2}\d?|[\u00a7\u00a2\u00a9\u00b0])\s*[^\w\s]?$/;
   function endPrice(text) {
+    // Walmart's flag O touching the price reads as a third decimal: "0.050" is 0.05 O
+    text = text.replace(/(\s\d{1,3}\.\d{2})0$/, "$1 O");
+    const lost = !PRICE.test(text) && !/@|\/\s?(?:[l1I]b|ea)/i.test(text) && POINTLESS.exec(text);
+    if (lost && letters(lost[1]) >= 3) return { n: +(lost[2] + "." + lost[3]), before: lost[1].trim(), fixed: true };
     const m = PRICE.exec(text) || PRICE.exec(text.replace(/\$(\d{1,3}) (\d{2})(?!\d)/, "$$$1,$2")); // "$1 99": the point is lost, so it's read as unsure
     if (!m) return null;
     const digits = m[4] + m[6];
@@ -47,11 +55,20 @@
   }
   // "2.66 lb @ 1 lb /0.54", "1.25 lb @ $0.59/lb", "2 @ 1.49", "2 AT 1 FOR 1.98", "3 @ 2/5.00"
   const NUM = "(\\d*[.,]?\\d+)";
-  const LB = "(?:[lI1|i][bB][sS]?|LBS?|1b|Ib)";
+  const LB = "(?:[lI1|iW][bB][sS]?|LBS?|1b|Ib)";
   const WEIGHT = new RegExp(NUM + "\\s*(" + LB + "|kg|oz)\\.?\\s*(?:@|©|®|&|a|at|x)[\\s\'`.:-]*\\$?\\s*(?:[1lI|](?:[.,][0O]+)?\\s*" + LB + "\\s*/?\\s*)?\\$?\\s*" + NUM + "\\s*(?:/?\\s*" + LB + ")?", "i");
   const COUNT = new RegExp("(?:^|\\s)(\\d{1,2})\\s*(?:EA\\.?\\s*)?(?:@|©|®|AT|X)\\s*(?:(\\d{1,2})\\s*(?:/|FOR)\\s*)?\\$?\\s*" + "(\\d{0,3}[.,]\\d{2})(?:\\s*(?:/\\s*)?(?:EA|EACH))?", "i");
   const num = (s) => +String(s).replace(",", ".");
+  // the @ reads as other things: "28 1.00" is 2 @ 1.00, "38 5/4 00" is 3 @ 5/4.00, "1.86 lb 8079 /lb" is 1.86 lb @0.79 /lb
+  const unAt = (text) =>
+    text
+      .replace(/^(\d)[8@\u00a90GQ]\s+(\d{1,2}[.,]\d{2})$/, "$1 @ $2")
+      .replace(/^(\d{1,2}?)\s?[8@\u00a90GQ]?\s*\b(\d)\s?\/\s?(\d{1,2})[.,\s](\d{2})$/, "$1 @ $2/$3.$4")
+      .replace(/^(\d{1,2}\s?EA)\s+[A-Z08]\s+(\d{1,2})[.,](\d{2}\s?\/)/i, "$1 @ $2.$3")
+      .replace(/([.,]\d+\s*(?:lb|1b|Ib|Wb|\|b)\.?)\s+[^\s\d]{1,2}\s+(?=\$?\d+[.,]\d{2}\s?\/)/, "$1 @ ")
+      .replace(/([.,]\d+\s*(?:lb|1b|Ib|\|b)\.?)\s+[8@\u00a9]\s?(\d)[.,]?(\d{2}\s?\/)/, "$1 @ $2.$3");
   function detail(text) {
+    text = unAt(text);
     let m = WEIGHT.exec(text);
     if (m) {
       const oz = /oz/i.test(m[2]),
@@ -82,8 +99,22 @@
 
   // ---------- what a line is ----------
   const key = (s) => s.toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
-  const SUBTOTAL = /\bSUB ?T[O0]TA[L1]\b/;
-  const TAX = /^(?:[A-Z]{2} )?(?:SALES )?(?:STATE |LOCAL |COUNTY |FOOD )?TAX(?:ES)?\b(?! FREE)|\bSALES TAX\b/;
+  // "T OT A L", "10TAL", "SUBTOT", "SHOUNT DUE", "sxxe BALANCE": the words that matter most, as they get misread
+  const money = (text) =>
+    key(text)
+      .replace(/\bT ?[O0] ?T ?A ?[L1I]\b/g, "TOTAL")
+      .replace(/\b[1I][O0]TA[L1]\b/g, "TOTAL")
+      .replace(/\b(?:SUB|SUS|SU8|S8|SB|B) ?T[O0]T(?:A[L1I]?)?\b/g, "SUBTOTAL")
+      .replace(/\b[A-Z]{1,3}OUNT DUE\b/, "AMOUNT DUE")
+      .replace(/^(?:[A-Z0-9]{1,6} )?BAL ?ANCE(?= |$)/, "BALANCE");
+  const BARCODE = /\d{10,}/; // a line with one is an item: "TOTAL 03 001600027484 F 3.54" is a box of Total
+  const SUBTOTAL = /\bSUB ?T[O0]TA[L1]\b|\bNET SALES\b/;
+  const TAX = /^(?:[A-Z0-9]{1,2} ){0,2}(?:SALES )?(?:STATE |LOCAL |COUNTY |FOOD )?TA[XK](?:ES)?\d?\b(?! FREE)|\bSALES TAX\b|\bTOTAL TAX\b|\bTAXABLE \d/;
+  const FEE = /\d\.\d+\s?%/; // "OVRLND GIF: 1.00% $0.34", below the subtotal
+  // printed for information under an item: not another item, and not taken off again
+  const INFO = /\bREG(?:ULAR)? PRICE\b|\bREFUND VAL|\bTARE\b|\bSAV(?:E|ED|INGS?)\b/;
+  // money off that is sometimes printed without its minus
+  const COUPON = /\b(E ?CPN|CPN|COUP[O0]N|DISCOUNT|CONTAINER TEND)\b/;
   const TOTAL = /^(?:GRAND |ORDER |PURCHASE |YOUR )?T[O0]TA[L1](?: (?:DUE|PURCHASE|SALE|AMOUNT|USD))?(?: \d|$)|^(?:BALANCE(?: DUE)?|BAL[A-Z]{2,5} DUE|AMOUNT DUE)(?: \d|$)/;
   // what the card paid is the total too, for when the total itself can't be read. Cash isn't: it comes with change
   const PAID = /\b(VISA|MASTERCARD|MASTER CARD|AMEX|DISCOVER|DEBIT|CREDIT|USD)\b/;
@@ -101,7 +132,8 @@
       .replace(/[$|_~*=“”"«»{}\[\]<>\\]+/g, " ")
       .replace(/\b[\dOoIlSB]*\d{5}[\dOoIlSB]*[A-Z]{0,2}\b/g, " ") // barcodes and item numbers
       .replace(/^\s*(?:\d{1,2}\s+(?=\D))?/, (m) => (/^\s*\d+\s+$/.test(m) && !/^\s*\d+\s+(?:LB|OZ|CT|PK|GAL|PC|UP)\b/i.test(s) ? "" : m))
-      .replace(/(?<!\bVIT(?:AMIN)?)(?:\s+(?:[FNTXOBAPREH]|TF|KF|NF|FS))+\s*$/i, "") // tax flags left at the end
+      .replace(/^\s*(?:SC|WT|DP)\s+(?=[A-Z0-9])/, "") // Shoppers Club, weighed, deposit
+      .replace(/(?<!\bVIT(?:AMIN)?)(?:\s+(?:[FNTXOBAPREHI]|TF|K[FI]|NF|FS))+\s*$/i, "") // tax flags left at the end
       .replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9%)]+$/g, "")
       .replace(/\s+/g, " ")
       .trim();
@@ -116,6 +148,7 @@
     while (i < a.length && a[i] === b[i]) i++;
     return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i);
   }
+  const PLAIN = /^(WHOLE|FRESH|SAVE|SUPER|FAMILY|FARM|FARMERS|GREEN|INDIAN|ASIAN|INTERNATIONAL)$/; // also on items: "WHOLE MILK" isn't Whole Foods
   const GENERIC = /^(THE|STORE|STORES|SHOP|MARKET|SUPERMARKET|GROCERY|GROCERIES|FOOD|FOODS|HALAL|MEAT|MEATS|INC|LLC|AND|OF|MART)$/;
   function findStore(texts, stores) {
     // only the top and the bottom name the store: in between, "Wegmans" can be a brand name on an item
@@ -123,7 +156,7 @@
     for (const s of stores) {
       const words = key(s.n).split(" ").filter((w) => w.length > 1);
       const own = words.filter((w) => !GENERIC.test(w));
-      const want = own.length ? own : words;
+      const want = own.length && !own.every((w) => PLAIN.test(w)) ? own : words;
       if (!want.length) continue;
       const joined = want.join("");
       const hit = near.some((t) => {
@@ -133,12 +166,24 @@
       });
       if (hit) return s.id;
     }
-    // the logo is often unreadable, but the layout gives these two away
+    const name = layoutStore(texts);
+    return (name && stores.find((s) => key(s.n).replace(/ /g, "").includes(name.toUpperCase().replace(/[^A-Z]/g, "")))?.id) || null;
+  }
+  // the logo is often unreadable, but the words and the layout give these away
+  const LAYOUT = [
+    ["Sam's Club", /\bSAM ?S CLUB\b|\bCLUB MANAGER\b/],
+    ["Walmart", /\bST.{0,2} \d+ [O0]P.{0,2} \d+|\bTC.? \d{4} \d{4}|SAVE MONEY LIVE BETTER|LOW PRICES YOU CAN TRUST/],
+    ["Wegmans", /\bSHOPPERS CLUB\b|\bDAY YOU GET \w{2,4} BEST\b|\b\d\d \d\d \d\d [O0]{0,2}P .{0,2}\d{5,6}\b/],
+    ["Aldi", /\bCASHIER TODAY WAS\b|\bTELL ALDI\b|\bLIKE ALDI\b|\bALDI (?:US|TRUTH)\b/],
+    ["Kroger", /\bKROGER (?:SAVINGS|PLUS)\b|\bCASHIER WAS CHEC\b/],
+    ["Whole Foods", /\bNET SALES\b|\b365 (?:[O0]G|WFM)\b|\bHEALTHIEST GROCERY\b/],
+    ["Costco", /\bBOTTOM OF BASKET\b|\bBOB COUNT\b|\bTPD \d|\bINSTANT SAVINGS\b|\bSHOP CARD\b|(?:\bKS [A-Z]{3}[^]*){3}/],
+    ["Target", /\bEXPECT M\w{2,3} PAY LESS\b|\bTARGET (?:COM|PHARMACY|CIRCLE)\b/],
+    ["Trader Joe's", /\bTRADER JOE/],
+  ];
+  function layoutStore(texts) {
     const all = texts.map(key).join("\n");
-    const by = (re) => stores.find((s) => re.test(key(s.n)))?.id;
-    if (/\bST \d+ OP \d+/.test(all) || /\bTC \d{4} \d{4}/.test(all) || /SAVE MONEY LIVE BETTER/.test(all)) return by(/WALMART|WAL MART/) || null;
-    if (/\bSHOPPERS CLUB\b/.test(all)) return by(/WEGMANS?/) || null;
-    return null;
+    return LAYOUT.find(([, re]) => re.test(all))?.[0] || null;
   }
   // the name at the top of a receipt from a store you don't have, only ever offered as a question: the first clear line
   // before the prices that is words, and not an address, a phone number, a greeting or a slogan
@@ -184,11 +229,25 @@
     return (good.find((x) => x[1]) || good[0])?.[0] || null;
   }
 
+  // the item number on a line: Walmart's 12 digits ("007874235186"), a produce number ("000000004011KI" is 4011), or
+  // the short number a store like Costco prints in front of the name
+  function codeOf(text, numbered) {
+    const long = /\b(\d{10,14})(?!\d)/.exec(text)?.[1];
+    if (long) return /^0{5,}[1-9]\d{3,4}$/.test(long) ? long.replace(/^0+/, "") : long;
+    if (/^\d{4,9}$/.test(text)) return text;
+    return (numbered && /^\W*(?:[A-Z]{1,2}\s+)?(\d{2,7})\s+[A-Za-z]/.exec(text)?.[1]) || null;
+  }
+  // "BALANCE 29 74": on a total, a space between two numbers is the point
+  const spaced = (text) => {
+    const m = /\s\$?(\d{1,3}) (\d{2})\W*$/.exec(text);
+    return m && +(m[1] + "." + m[2]) > 0 ? +(m[1] + "." + m[2]) : null;
+  };
+
   // ---------- the whole receipt ----------
   const tidy = (t) => String(t).replace(/[—–−]/g, "-").replace(/\s+/g, " ").trim();
   function parseReceipt(input, { stores = [], today = null } = {}) {
     const lines = (input || [])
-      .map((l) => (typeof l === "string" ? { text: l, conf: 100 } : { text: String(l?.text ?? ""), conf: +(l?.conf ?? 100) }))
+      .map((l) => (typeof l === "string" ? { text: l, conf: 100 } : { text: String(l?.text ?? ""), conf: +(l?.conf ?? 100), y: l?.y, h: l?.h }))
       .map((l) => ({ ...l, text: tidy(l.text) }))
       .filter((l) => l.text);
     const texts = lines.map((l) => l.text);
@@ -198,11 +257,27 @@
       total = null,
       card = null, // what the card paid
       pend = null, // a name whose price is on the next line: { name, raw, conf }
-      ahead = null; // a "2 @ 1.49" line that came before its item
+      ahead = null, // a "2 @ 1.49" line that came before its item
+      taxAt = 0,
+      voided = false, // the line above says the next one is taken back
+      above = null; // an item number on a line of its own, above its item
+    const maybes = []; // money off without a minus: [item, amount], settled by the total
+    // Costco and others print an item number in front of every name; "365 BALSAMIC" or "7UP" on its own is a name
+    const NUMBERED = /^\W*(?:[A-Z]{1,2}\s+)?\d{2,9}\s+[A-Za-z]/i,
+      priced = lines.filter((l) => endPrice(l.text)?.n > 0 && ![SUBTOTAL, TAX, TOTAL, SKIP].some((re) => re.test(money(l.text)))),
+      numbered = priced.length > 2 && priced.filter((l) => NUMBERED.test(l.text)).length >= priced.length / 2;
     const add = (name, raw, price, how, d) => {
       const priceRaw = line; // the line the price is on, which can be the one below the name
+      if (numbered && name && NUMBERED.test(raw))
+        name = name
+          .replace(/^[A-Z]{1,2}\s+(?=[A-Z0-9])/i, (m) => (/^\W*[A-Z]{1,2}\s+\d/i.test(raw) ? "" : m))
+          .replace(/^\d{2,7}\s+(?=[A-Za-z])/, "")
+          .replace(/\s[I1F]$/, "");
       items.push({
         name: name || "Item",
+        code: codeOf(raw, numbered) || above,
+        y: how.y,
+        h: how.h,
         raw,
         priceRaw,
         qty: d?.qty || 1,
@@ -215,40 +290,57 @@
         unsure: how.conf < SURE || how.fixed || letters(name) < 3 || price >= 200 || (!!d && Math.abs(d.cost - price) > 0.02),
       });
     };
+    // "0000325310 / 990929  2.40-", "TPD/1797225 2.00-": money off the item with that number
+    const ofCode = (t) => {
+      const m = /\/\s?(\d{3,7})\b/.exec(t);
+      return m && items.findLast((x) => x.code === m[1]);
+    };
     // an item (not a total or a payment) at this price
     const costs = (t, price) => !!t && Math.abs((endPrice(t)?.n ?? NaN) - price) <= 0.02 && ![SUBTOTAL, TAX, TOTAL, SKIP].some((re) => re.test(key(t)));
     const fits = (d, price) => (d && Math.abs(d.cost - price) <= 0.02 ? d : null);
     let line = "";
-    for (const [i, { text, conf }] of lines.entries()) {
+    for (const [i, { text, conf, y, h }] of lines.entries()) {
       line = text;
-      const k = key(text),
-        food = FOODY.test(k);
+      const coded = BARCODE.test(text) || (numbered && /^\W*(?:[A-Z]{1,2}\s+)?\d{4,9}\s+[A-Za-z]/.test(text) && !SUBTOTAL.test(key(text))),
+        k = coded ? key(text) : money(text),
+        food = coded || FOODY.test(k);
+      if (/^\W*\d{4,14}\W*$/.test(text)) {
+        above = codeOf(text.replace(/\D/g, ""), false) || null;
+        continue;
+      }
       const p = endPrice(text);
-      if (total != null) break; // after the total come cards, points and offers
+      if (total != null || (items.length && /\bSAVINGS SUMMARY\b/.test(k))) break; // after the total come cards, points and offers
       if (PAID.test(k) && !food && !/\b(SAV|OFF|CASH BACK)/.test(k)) {
         if (p && p.n > 0 && items.length) card = card ?? p.n;
         pend = ahead = null;
         continue;
       }
       if (SUBTOTAL.test(k)) {
-        if (p) subtotal = p.n;
+        const n = p?.n ?? spaced(text);
+        if (n != null) subtotal = n;
         pend = ahead = null;
         continue;
       }
-      if (!food && TAX.test(k)) {
-        if (p && p.n > 0) tax = r2(tax + p.n);
+      if (!food && (TAX.test(k) || (subtotal != null && FEE.test(text) && !/^-|\s-\$?\d/.test(text)))) {
+        // the same tax again further down explains it: "A 8.250% TAX 3.63"
+        if (p && p.n > 0 && !(p.n === tax && i - taxAt > 1)) {
+          tax = /\bTOTAL TAX\b/.test(k) ? p.n : r2(tax + p.n);
+          taxAt = i;
+        }
         pend = ahead = null;
         continue;
       }
-      if (TOTAL.test(k) && !/\bSAV|\bITEMS?\b|\bDISC/.test(k)) {
-        if (p && p.n > 0) total = p.n;
+      if (!coded && TOTAL.test(k) && !/\bSAV|\bITEMS?\b|\bDISC|\bNUMBER\b/.test(k)) {
+        const n = p?.n ?? spaced(text);
+        if (n > 0) total = n;
         pend = ahead = null;
         continue;
       }
-      if (!food && SKIP.test(k)) {
+      if (!food && SKIP.test(k) && !COUPON.test(k)) {
         pend = null;
         continue;
       }
+      if (!coded && INFO.test(k) && !(p?.n < 0) && !COUPON.test(k) && !detail(text)) continue;
       // "2.66 lb @ .54/lb  1.44": belongs to the name above it, to the item above it, or to the item that follows
       const d = detail(text);
       if (d) {
@@ -256,7 +348,7 @@
         const whole = p && detail(p.before),
           cost = whole ? p.n : null;
         const own = cleanName(whole ? whole.rest : d.rest),
-          at = { conf, fixed: !!whole && p.fixed },
+          at = { conf, fixed: !!whole && p.fixed, y, h },
           last = items.at(-1);
         if (letters(own) >= 3 && !/^(EA|EACH|LBS?|FOR|NET|TARE|WT)$/i.test(own)) {
           if (cost != null) add(own, text, cost, at, d);
@@ -264,7 +356,7 @@
         } else if (cost == null && !(!pend && last?.qty === 1 && Math.abs(last.price - d.cost) <= 0.02) && costs(lines[i + 1]?.text, d.cost)) {
           ahead = d; // the next line costs exactly this: it's that item's, whatever name (or store) is above
         } else if (pend && (cost != null || d.cost > 0)) {
-          add(pend.name, pend.raw, cost ?? d.cost, { conf: Math.min(conf, pend.conf), fixed: at.fixed }, d);
+          add(pend.name, pend.raw, cost ?? d.cost, { conf: Math.min(conf, pend.conf), fixed: at.fixed, y, h }, d);
           pend = null;
         } else if (last && !last.off && last.qty === 1 && Math.abs(last.price - (cost ?? d.cost)) <= 0.02) {
           last.qty = d.qty;
@@ -282,7 +374,10 @@
       if (!p) {
         // a name on its own; anything above the first item is the store's address
         const name = cleanName(text);
-        if (VOID.test(k)) continue;
+        if (VOID.test(k)) {
+          voided = true;
+          continue;
+        }
         pend = letters(name) >= 3 ? { name, raw: text, conf } : pend;
         continue;
       }
@@ -294,27 +389,40 @@
         qty = q.qty || (letters(name) < 2 && pend?.qty),
         said = qty ? { qty, unit: "each", cost: p.n } : null,
         named = letters(name) >= 2;
-      if (p.n < 0) {
-        const last = items.at(-1),
-          cutBy = -p.n;
-        if (last && VOID.test(k) && Math.abs(last.paid - cutBy) < 0.005) items.pop();
+      if (voided && p.n > 0 && !items.some((x) => x.price === p.n && x.name === name)) voided = false;
+      if (!coded && p.n > 0 && items.length && COUPON.test(k)) {
+        const about = ofCode(text) || items.at(-1);
+        maybes.push([about, p.n]);
+        about.unsure = true;
+        pend = null;
+        continue;
+      }
+      if (p.n < 0 || voided) {
+        const cutBy = Math.abs(p.n),
+          code = codeOf(text, numbered),
+          // taken back: the same item at the same price, which can be further up
+          back = voided || VOID.test(k) || coded ? items.findLast((x) => Math.abs(x.paid - cutBy) < 0.005 && (VOID.test(k) || (code && x.code === code) || x.name === name)) : null,
+          last = ofCode(text) || items.at(-1);
+        voided = false;
+        if (back) items.splice(items.indexOf(back), 1);
         else if (last && cutBy <= last.paid + 0.004) {
           last.off = r2(last.off + cutBy);
           last.paid = r2(last.price - last.off);
           if (conf < SURE || p.fixed) last.unsure = true;
         } else {
           // a discount on the whole receipt
-          add(named ? name : "Discount", text, p.n, { conf, fixed: p.fixed });
+          add(named ? name : "Discount", text, -cutBy, { conf, fixed: p.fixed, y, h });
         }
         pend = null;
         continue;
       }
       // "WAS 5.00", "REG 3.99": what it used to cost, not another item
       if (/^(WAS|REG(ULAR)?|ORIG(INAL)?|COMPARE)\b/.test(k) || (OFF.test(k) && /^(YOU |SHOPPERS CLUB |MEMBER |TOTAL )?SAV/.test(k))) continue;
-      if (named) add(name, text, p.n, { conf, fixed: p.fixed, lead: q.lead }, fits(ahead, p.n) || said);
-      else if (pend) add(pend.name, pend.raw, p.n, { conf: Math.min(conf, pend.conf), fixed: p.fixed }, pend.d || fits(ahead, p.n) || said);
-      else add("", text, p.n, { conf, fixed: true }); // a price with no readable name
-      pend = ahead = null;
+      if (named) add(name, text, p.n, { conf, fixed: p.fixed, lead: q.lead, y, h }, fits(ahead, p.n) || said);
+      else if (pend) add(pend.name, pend.raw, p.n, { conf: Math.min(conf, pend.conf), fixed: p.fixed, y, h }, pend.d || fits(ahead, p.n) || said);
+      else if (/^\W*\d+([.,]\d+)? \d/.test(text)) continue; // "19 1.940 0.44": a weight that couldn't be read
+      else add("", text, p.n, { conf, fixed: true, y, h }); // a price with no readable name
+      pend = ahead = above = null;
     }
     // numbers in front of the names: 1, 2, 3 down the receipt are line numbers; a column with a 1 in it is the count;
     // else it's a guess, and a big one is more likely part of the name
@@ -345,9 +453,20 @@
       }
     }
     total = total ?? card;
+    // coupons without a minus: taken off, unless the receipt only adds up without them
+    const paid = () => items.reduce((a, x) => a + x.paid, 0),
+      right = () => [total == null ? null : total - tax, subtotal].some((n) => n != null && Math.abs(n - paid()) < 0.005);
+    if (maybes.length && !right())
+      for (const [x, n] of maybes) {
+        if (!items.includes(x)) continue;
+        x.off = r2(x.off + n);
+        x.paid = r2(x.price - x.off);
+      }
+    // the tax couldn't be read, but the items make up the subtotal: the rest is tax
+    if (total != null && subtotal != null && Math.abs(subtotal - paid()) < 0.005 && total - subtotal >= 0 && total - subtotal < 0.13 * subtotal) tax = r2(total - subtotal);
     const store = findStore(texts, stores);
     const sumItems = r2(items.reduce((a, x) => a + x.paid, 0));
-    return { store, storeName: store ? null : guessStore(lines), date: findDate(texts, today), items, tax, subtotal, total, guessed, ...check(sumItems, tax, total) };
+    return { store, storeName: store ? null : layoutStore(texts) || guessStore(lines), date: findDate(texts, today), items, tax, subtotal, total, card, guessed, ...check(sumItems, tax, total) };
   }
   // ---------- several readings of one photo ----------
   // A creased or faded receipt reads differently each time: one reading loses a line, another a digit. bestOf takes
@@ -367,7 +486,7 @@
       const m = merge(all.map((x) => x.lines)),
         got = parseReceipt(m, opts);
       if (got.items.length >= best.items.length || addsUp(got)) best = got;
-      fit(best, m, all.map((x) => x.r));
+      settle(best, [got, ...all.map((x) => x.r)].filter((r) => r !== best));
     }
     // what this reading missed and another one has
     for (const f of ["store", "date"]) best[f] = best[f] ?? common(all.map((x) => x.r[f]).filter((v) => v != null));
@@ -410,28 +529,72 @@
         const n = proven ? proven.n : common(priced.map((x) => x.n)),
           from = proven ? [proven.l] : priced.length ? priced.filter((x) => x.n === n).map((x) => x.l) : r.all;
         const l = from.sort((a, b) => b.conf - a.conf)[0];
-        const alts = [...new Set(priced.map((x) => x.n))].filter((x) => x !== n && x > 0);
-        return { text: l.text, conf: alts.length ? Math.min(l.conf, SURE - 1) : l.conf, alts };
+        const alts = priced.filter((x) => x.n !== n && x.n > 0);
+        return { text: l.text, conf: alts.length ? Math.min(l.conf, SURE - 1) : l.conf, y: r.y, h: r.h };
       });
   }
-  // the readings disagree on some prices: take the other ones when exactly those make it add up
-  function fit(r, lines, others) {
-    const totals = [r.total, ...others.map((o) => o.total)].filter((v) => v != null),
-      total = common(totals);
-    if (total == null || addsUp(r)) return;
-    const taxes = [...new Set([r.tax, ...others.map((o) => o.tax)])];
-    const open = r.items.map((x) => ({ x, alts: lines.find((l) => l.text === x.priceRaw)?.alts || [] })).filter((o) => o.alts.length);
-    const sum = r.items.reduce((a, x) => a + x.paid, 0);
-    // one price at most, and only when there is one way to do it: two wrong prices can cancel each other out
+  // The receipt doesn't add up, but it says itself what the items cost together. One change that makes it right is
+  // taken and marked unsure: another price seen for an item, an item only another reading has, or a line that isn't
+  // one, or else two prices seen for two items. Only when there is a single way to do it: wrong prices can cancel out.
+  function settle(r, others) {
+    const all = [r, ...others],
+      total = common(all.map((o) => o.total).filter((v) => v != null)) ?? common(all.map((o) => o.card).filter((v) => v != null)),
+      sub = common(all.map((o) => o.subtotal).filter((v) => v != null));
+    const S = r2(r.items.reduce((a, x) => a + x.paid, 0)),
+      near = (a, b) => a.y != null && b.y != null && Math.abs(a.y - b.y) < 0.6 * Math.min(a.h || 0.01, b.h || 0.01);
+    // what the items should come to, and the tax and the total that go with it
+    const aims = [];
+    const aim = (sum, tax, of) => sum > 0 && tax >= 0 && tax < 0.13 * sum && !aims.some((a) => a.sum === r2(sum)) && aims.push({ sum: r2(sum), tax: r2(tax), total: r2(of) });
+    if (total != null) for (const tax of new Set(all.map((o) => o.tax))) aim(total - tax, tax, total);
+    if (total != null && sub != null) aim(sub, total - sub, total);
+    else if (sub != null) aim(sub, r.tax, sub + r.tax);
     const ways = [];
-    for (const tax of taxes) {
-      if (Math.abs(sum + tax - total) < 0.005) ways.push({ tax });
-      for (const { x, alts } of open) for (const n of alts) if (Math.abs(sum + n - x.price + tax - total) < 0.005) ways.push({ tax, x, n });
+    for (const a of aims) {
+      const gap = r2(a.sum - S);
+      if (!gap) {
+        ways.length = 0;
+        ways.push({ a });
+        break;
+      }
+      for (const x of r.items) {
+        for (const o of others) {
+          const y = o.items.find((y) => near(x, y));
+          if (y && y.price > 0 && Math.abs(y.paid - x.paid - gap) < 0.005) ways.push({ a, x, y });
+        }
+        if (x.unsure && x.paid > 0 && r.items.length > 2 && Math.abs(x.paid + gap) < 0.005) ways.push({ a, x });
+      }
+      for (const o of others)
+        for (const y of o.items) if (gap > 0 && y.y != null && Math.abs(y.paid - gap) < 0.005 && !r.items.some((x) => near(x, y))) ways.push({ a, y });
     }
-    const way = ways.find((w) => !w.x) || (ways.length === 1 ? ways[0] : null);
-    if (!way) return;
-    if (way.x) Object.assign(way.x, { price: way.n, paid: r2(way.n - way.x.off), unsure: true });
-    Object.assign(r, { tax: way.tax, total }, check(r.items.reduce((a, x) => a + x.paid, 0), way.tax, total));
+    const one = ways.filter((w, i) => ways.findIndex((v) => v.a === w.a && v.x === w.x && (v.y === w.y || (v.y && w.y && v.y.paid === w.y.paid && (v.x || near(v.y, w.y))))) === i);
+    if (!one.length) {
+      // two prices that both read differently another time, in the only pair that makes it right
+      const pairs = [];
+      for (const a of aims.slice(0, 1)) {
+        const swaps = r.items.flatMap((x) => {
+          const seen = others.map((o) => o.items.find((y) => near(x, y))).filter((y) => y && y.price > 0 && y.paid !== x.paid);
+          return seen.filter((y, i) => seen.findIndex((z) => z.paid === y.paid) === i).map((y) => ({ x, y, d: y.paid - x.paid }));
+        });
+        for (const [i, s] of swaps.entries()) for (const t of swaps.slice(i + 1)) if (s.x !== t.x && Math.abs(s.d + t.d - (a.sum - S)) < 0.005) pairs.push([a, s, t]);
+      }
+      if (pairs.length === 1) {
+        const [a, ...two] = pairs[0];
+        for (const { x, y } of two) Object.assign(x, { price: y.price, off: y.off, paid: y.paid, unsure: true });
+        return void Object.assign(r, { tax: a.tax, total: a.total }, check(a.sum, a.tax, a.total));
+      }
+    }
+    if (one.length !== 1) {
+      if (total != null && r.total == null) Object.assign(r, { total }, check(S, r.tax, total));
+      return;
+    }
+    const { a, x, y } = one[0];
+    if (x && y) Object.assign(x, { price: y.price, off: y.off, paid: y.paid, unsure: true });
+    else if (x) r.items.splice(r.items.indexOf(x), 1);
+    else if (y) {
+      const at = r.items.findIndex((z) => z.y > y.y);
+      r.items.splice(at < 0 ? r.items.length : at, 0, { ...y, unsure: true });
+    }
+    Object.assign(r, { tax: a.tax, total: a.total }, check(r.items.reduce((a, x) => a + x.paid, 0), a.tax, a.total));
   }
   // sum and diff again after the user fixes something on the review screen
   function check(itemsSum, tax, total) {
@@ -440,27 +603,185 @@
   }
 
   // ---------- which product a receipt name means ----------
-  // the short forms receipts use; anything else is matched by its letters (CHKN -> chicken)
+  // Nothing here knows your products: these lists only say how receipts write things. A receipt name is put in full
+  // words and those are compared with the names in your Price list. When in doubt the answer is "Is this ...?".
+  // The short forms receipts use; anything else is matched by its letters (CHKN -> chicken)
   const SHORT = {
-    whl: "whole", mlk: "milk", org: "organic", chkn: "chicken", ckn: "chicken", chk: "chicken", brst: "breast", thgh: "thigh", bnls: "boneless", sknls: "skinless",
-    grnd: "ground", bf: "beef", bnna: "banana", bnn: "banana", tom: "tomato", toms: "tomato", pot: "potato", ptto: "potato", onn: "onion", grn: "green", rd: "red", ylw: "yellow", wht: "white",
-    brn: "brown", swt: "sweet", chs: "cheese", chz: "cheese", chdr: "cheddar", mozz: "mozzarella", btr: "butter", bttr: "butter", brd: "bread", yog: "yogurt", ygrt: "yogurt", ygt: "yogurt",
-    flr: "flour", sgr: "sugar", veg: "vegetable", oj: "orange juice", jce: "juice", avo: "avocado", strwbry: "strawberry", blubry: "blueberry", ltc: "lettuce", rom: "romaine", spin: "spinach",
-    pnt: "peanut", pb: "peanut butter", crm: "cream", lg: "large", lrg: "large", egg: "egg", bsmti: "basmati", ppr: "pepper", grlc: "garlic", cuke: "cucumber", cilntro: "cilantro",
+    whl: "whole", mlk: "milk", org: "organic", og: "organic", orgnc: "organic", chkn: "chicken", ckn: "chicken", chk: "chicken", chckn: "chicken", brst: "breast", brsts: "breast", brs: "breast", bst: "breast", thgh: "thigh", thig: "thigh",
+    drmstk: "drumstick", drum: "drumstick", tndr: "tenderloin", tndrln: "tenderloin", tenderlo: "tenderloin", tender: "tenderloin", bnls: "boneless", bnlss: "boneless", bl: "boneless", bnl: "boneless", sknls: "skinless", sknlss: "skinless", sl: "skinless",
+    grnd: "ground", grd: "ground", gr: "ground", cutlt: "cutlet", cutl: "cutlet", cutlts: "cutlet", bf: "beef", bnna: "banana", bnn: "banana", tom: "tomato", toms: "tomato", tomat: "tomato", grp: "grape", pot: "potato", ptto: "potato", potat: "potato", onn: "onion", oni: "onion", grn: "green", rd: "red", ylw: "yellow", yel: "yellow", yllw: "yellow", wht: "white",
+    blk: "black", brn: "brown", swt: "sweet", chs: "cheese", chz: "cheese", chse: "cheese", chees: "cheese", ched: "cheddar", chd: "cheddar", chdr: "cheddar", chddr: "cheddar", chedd: "cheddar", mozz: "mozzarella", parm: "parmesan", parmesn: "parmesan",
+    shp: "sharp", shrp: "sharp", xshp: "extra sharp", shr: "shredded", shrd: "shredded", shred: "shredded", slcd: "sliced", slc: "sliced", sli: "sliced", btr: "butter", bttr: "butter", bttrmlk: "buttermilk", brd: "bread", brea: "bread", ww: "whole wheat",
+    yog: "yogurt", ygrt: "yogurt", ygt: "yogurt", yogt: "yogurt", yogrt: "yogurt", yoghurt: "yogurt", grk: "greek", flr: "flour", sgr: "sugar", veg: "vegetable", oj: "orange juice", jce: "juice", juic: "juice", jui: "juice", avo: "avocado", avoc: "avocado",
+    strwbry: "strawberry", strwbrry: "strawberry", strawb: "strawberry", straw: "strawberry", strw: "strawberry", strbry: "strawberry", blubry: "blueberry", bluebry: "blueberry", blueb: "blueberry", raspb: "raspberry", raspbry: "raspberry", raspbrry: "raspberry", ltc: "lettuce", lett: "lettuce", ltuce: "lettuce", rom: "romaine", spin: "spinach",
+    pnt: "peanut", pb: "peanut butter", crm: "cream", crmy: "creamy", lg: "large", lrg: "large", lge: "large", bsmti: "basmati", bsmt: "basmati", ppr: "pepper", pepp: "pepper", peps: "pepper", grlc: "garlic", cuke: "cucumber", cuc: "cucumber", cucmbr: "cucumber", cilntro: "cilantro", cilan: "cilantro",
+    broc: "broccoli", brocc: "broccoli", brcl: "broccoli", caul: "cauliflower", caulif: "cauliflower", carr: "carrot", appl: "apple", apls: "apple", orng: "orange", orngs: "orange", hcrisp: "honeycrisp", hnycrsp: "honeycrisp", sdls: "seedless", sdlss: "seedless", seedle: "seedless", mush: "mushroom", mshrm: "mushroom", mushrm: "mushroom",
+    asprgs: "asparagus", aspar: "asparagus", zuc: "zucchini", zucc: "zucchini", rf: "reduced fat", ff: "fat free", nf: "nonfat", vit: "vitamin", uns: "unsalted", unslt: "unsalted", unsltd: "unsalted", sltd: "salted", slt: "salt", trky: "turkey", trk: "turkey", saus: "sausage", sausg: "sausage",
+    jal: "jalapeno", jalap: "jalapeno", chil: "chili", chile: "chili", chilli: "chili", cof: "coffee", coff: "coffee", spag: "spaghetti", evoo: "extra virgin olive oil", ck: "cake", ckie: "cookie", ckies: "cookie", choc: "chocolate", van: "vanilla", snk: "snack", drssng: "dressing", dress: "dressing", dtrgnt: "detergent",
   };
-  // words that don't say what the product is: brands, sizes, packaging
-  const NOISE = /^(gv|great|value|mm|marketside|weg|wegmans|organic|fresh|large|small|medium|bag|bagged|box|pack|pk|ct|count|oz|lb|gal|gallon|half|each|ea|family|fam|usda|the|of|and|a|food|you|feel|good|about|natural|premium|classic|original|brand|dozen|doz|dz|plain|pln|regular|iodized|table|\d.*)$/;
+  // words that don't say what the product is: brands, sizes, packaging, and the codes stores start their names with
+  const NOISE = /^(gv|great|value|mm|marketside|weg|wego|wegf|wegh|wegmans|wb|wbo|wg|wgo|fyfga|sc|dp|wt|mr|kro|ks|kirkland|signature|cv|og|wfm|tj|organic|fresh|large|small|medium|sm|med|jumbo|xl|bag|bagged|box|pack|pk|ct|cnt|count|oz|lb|gal|gallon|half|each|ea|pc|np|btl|bottle|jug|plastic|plas|plst|pla|qt|qrt|quart|pint|pt|tub|carton|bunch|bulk|loose|size|sz|family|fam|fp|usda|the|of|and|a|with|food|you|feel|good|about|natural|nat|premium|prem|classic|original|orig|brand|dozen|doz|dz|plain|pln|regular|reg|iodized|table|goya|tyson|perdue|dole|sunkist|horizon|lactaid|fairlife|hood|skippy|jif|philly|philadelphia|kraft|heinz|simply|tropicana|holland|eggland|driscoll|ps|lrw|we|wl|fn|fc|frm|[b-z]|\d.*)$/;
+  // what a product can say about itself and still be that product: "red" and "sweet" onions are onions
+  const words = (t) => new Set(t.split(" "));
+  const KIND = Object.fromEntries(
+    Object.entries({
+      milk: "whole reduced low lowfat nonfat skim fat free vitamin homogenized lactose percent",
+      egg: "grade aa white brown cage free range omega pasture raised extra",
+      butter: "salted unsalted sweet cream creamy crunchy smooth stick quarter fat reduced red",
+      yogurt: "greek whole lowfat nonfat low fat free vanilla strawberry blueberry peach chobani fage oikos yoplait stonyfield nonfat",
+      cheese: "shredded sliced block sharp extra mild american",
+      cheddar: "cheese shredded sliced block sharp extra mild white yellow",
+      mozzarella: "cheese shredded sliced ball whole part skim low moisture",
+      bread: "white wheat whole grain multigrain multi green sandwich sliced loaf honey",
+      rice: "white long grain jasmine basmati extra",
+      pasta: "spaghetti penne rotini elbow macaroni linguine fettuccine angel hair",
+      cereal: "raisin bran cheerio corn flake frosted honey honeycomb crunch",
+      sugar: "granulated white pure cane",
+      flour: "all purpose ap white unbleached bleached enriched",
+      oil: "pure",
+      chicken: "breast thigh tenderloin drumstick wing leg quarter boneless skinless whole cutlet split free range halal",
+      breast: "boneless skinless cutlet split",
+      thigh: "boneless skinless",
+      beef: "lean grass fed chuck angus",
+      salmon: "atlantic fillet filet portion wild caught farm raised sockeye",
+      apple: "gala fuji honeycrisp granny smith red green golden delicious pink lady braeburn macintosh mcintosh",
+      banana: "yellow red",
+      orange: "navel valencia cara",
+      grape: "red green white black seedless",
+      lemon: "yellow",
+      lime: "persian green",
+      mango: "red yellow ataulfo tommy",
+      strawberry: "red pint quart",
+      avocado: "hass has",
+      onion: "red yellow white sweet vidalia spanish cooking",
+      potato: "red white yellow gold golden russet yukon idaho baking baby new",
+      tomato: "red roma plum grape cherry cherub vine ripe beefsteak slicing campari on",
+      pepper: "bell green red yellow orange mini sweet rainbow multi color",
+      cucumber: "seedless seeded english mini persian garden select green",
+      carrot: "baby whole cut peeled shredded orange",
+      lettuce: "green red leaf romaine iceberg boston butter living heart head",
+      spinach: "baby leaf flat",
+      broccoli: "crown floret green",
+      cauliflower: "white floret head",
+      mushroom: "white baby bella cremini crimini whole sliced button portabella",
+      garlic: "white peeled head",
+      ginger: "root",
+      cilantro: "leaf",
+      coffee: "ground dark medium light roast k cup bean colombian breakfast blend house",
+      tea: "black green",
+      juice: "pulp calcium simply tropicana squeezed not from concentrate",
+      ketchup: "tomato squeeze",
+    }).map(([k, v]) => [k, words(v)]),
+  );
+  // words that make it another product, unless yours has the word too: "TOMATO SOUP" isn't tomatoes
+  const OTHER = words(
+    "lemonade limeade soup sauce salsa cracker cake cupcake cookie candy chocolate chip nugget gravy broth stock seasoning dressing mix scented cleaner detergent soap shampoo conditioner lotion bar snack pie muffin roll bagel pizza juice powder paste bread bun sausage bacon jerky pickle jam jelly preserve syrup vinegar water soda ice cream yogurt kale salad hummus dip spread frosting pudding cereal granola oatmeal enchilada burrito taco ravioli lasagna sticker dog cat baby kid popcorn pretzel puff ring tart danish donut bouillon base tuna wine beer candle creamer smoothie shake kombucha noodle ramen stuffing crouton curry spice rub marinade meal dinner entree bowl wrap sandwich patty burger",
+  );
+  const NOT = Object.fromEntries(
+    Object.entries({
+      milk: "coconut almond oat soy soymilk cashew rice goat evaporated condensed dry strawberry vanilla",
+      butter: "peanut almond cashew apple cocoa shea body",
+      egg: "plant reese cadbury substitute white",
+      cheese: "cottage goat mac macaroni feta blue ricotta parmesan string curl kraft velveeta amy",
+      potato: "sweet yam fry hash mashed tot",
+      onion: "green french crispy",
+      pepper: "black crushed ground flake roasted hot jalapeno chili serrano dr",
+      rice: "krispie cauliflower puffed fried brown spanish vinegar",
+      sugar: "snap brown powdered confectioner free pea",
+      bread: "garlic banana crumb corn pudding",
+      orange: "chicken fanta crush mandarin",
+      apple: "cider dried pineapple caramel",
+      tomato: "sun dried canned diced crushed stewed condensed",
+      corn: "syrup starch dog",
+      ginger: "ale snap gingerale",
+      garlic: "salt minced granulated",
+      lemon: "coffee pepper lime",
+      lime: "tortilla",
+      grape: "tomato leaf",
+      oil: "olive tuna motor essential",
+      coffee: "filter maker",
+      chicken: "breakfast noodle canned rotisserie buffalo",
+      beef: "corned liver",
+      carrot: "cake",
+      spinach: "artichoke",
+      tea: "tree",
+      flour: "almond coconut wheat rice corn chickpea",
+    }).map(([k, v]) => [k, words(v)]),
+  );
+  // names that say what it is without the word itself
+  const MEANS = [
+    [/^(?!.*%).*\bvitamin d\b/, "whole milk"],
+    [/\breduced fat 2\b.*\bgal|\b2%? reduced fat\b.*\bgal|\b[12]% (?:gal|l f|low ?fat|reduced fat)\b/, "milk"],
+    [/\bskippy\b|\bjif\b/, "peanut butter"],
+    [/\braisin bran\b|\bcheerio\b|\bcorn flake\b|\bfrosted flake\b|\blucky charm\b|\bhoneycomb\b/, "cereal"],
+    [/\blarge aa\b|\baa (?:18|12)\b/, "egg"],
+    [/\bbasmati\b|\bjasmine\b/, "rice"],
+    [/\b(?:green|red|black|white) seedless\b|\bseedless (?:green|red|black|white)\b/, "grape"],
+    [/\b(?:gala|fuji|honeycrisp|braeburn)\b|\bgranny (?:sm|smith)\b|\bpink lady\b/, "apple"],
+    [/\bnavel\b/, "orange"],
+    [/\brusset\b|\byukon\b/, "potato"],
+    [/\bboneless (?:skinless )?(?:breast|thigh)\b/, "chicken"],
+    [/\bphilly\b|\bphiladelphia\b/, "cream cheese"],
+    [/\bchobani\b|\bfage\b|\boikos\b|\byoplait\b/, "yogurt"],
+    [/\b(?:cheddar|mozzarella|parmesan|provolone|gouda|colby|swiss)\b/, "cheese"],
+    [/\bromaine\b|\biceberg\b|\b(?:green|red) leaf\b/, "lettuce"],
+    [/\bcremini\b|\bcrimini\b|\bportabella\b/, "mushroom"],
+    [/\bsimply (?:lemon|lime)\b/, "lemonade"],
+    [/\bsimply orange\b|\btropicana\b/, "orange juice"],
+    [/^(?!.*\b(?:flour|pasta|tortilla|spaghetti|pita|bagel|bun|cracker|wrap)\b).*(?:100% whole wheat|\bwheat (?:loaf|multi)|\bwhite (?:green|grain)\b)/, "bread"],
+    [/^(?!.*\b(?:black|crushed|flake|roasted|hot|chili|jalapeno)\b).*(?:\bpepper (?:green|red|yellow|orange)\b|\b(?:green|red|yellow|orange) pepper\b)/, "bell pepper"],
+  ];
+  // two of these never mean the same product: "2% milk" isn't your whole milk
+  const RIVALS = [
+    { whole: 1, vitamin: 1, "2%": 2, reduced: 2, "1%": 3, low: 3, lowfat: 3, skim: 4, nonfat: 4, "0%": 4 },
+    { red: 1, green: 2, yellow: 3, white: 4, black: 5, brown: 6, purple: 7 },
+    { breast: 1, thigh: 2, drumstick: 3, leg: 3, wing: 4, tenderloin: 5, ground: 6 },
+    { basmati: 1, jasmine: 2, brown: 3 },
+    { salted: 1, unsalted: 2 },
+  ];
+  // the numbers on fruit and vegetable stickers, the same in every store; a 9 in front is organic
+  const PLU = {};
+  for (const [name, codes] of Object.entries({
+    banana: "4011 4186", "bell pepper": "4065 4688 4689 3121 4680 4681", cucumber: "4062 4593", tomato: "4087 4664 4799 4064 4063 4805 3151", onion: "4093 4082 4663 4665 4166 4159 4161", "green onion": "4068",
+    potato: "4072 4073 4083 4725 4727", "sweet potato": "4074 4816 4817", garlic: "4608", ginger: "4612", cilantro: "4889", parsley: "4899", dill: "4891 4892", mint: "4896", broccoli: "4060 4548", cauliflower: "4079 4572", cabbage: "4069 4554",
+    eggplant: "4081", okra: "4655", zucchini: "4067", celery: "4070", spinach: "4090", carrot: "4562 4094", lettuce: "4061 4075 4076 4640", jalapeno: "4693", serrano: "4709", avocado: "4046 4225 4770", lemon: "4053 4033 4958", lime: "4048 4305",
+    orange: "4012 4013 3107 3108 4384", grape: "4022 4023 4056 4498 4499", mango: "4051 4959 4961 4312", watermelon: "4031 4032 3421", pineapple: "4029 4430", kiwi: "4030", peach: "4037 4038 4044",
+    apple: "4015 4016 4017 4018 4020 4021 4101 4103 4129 4130 4131 4132 4133 4134 4135 4139 4152 4173 4174 3283 4128",
+  }))
+    for (const c of codes.split(" ")) PLU[c] = name;
+  const pluOf = (code) => PLU[/^9\d{4}$/.test(code || "") ? code.slice(1) : code] || null;
+
   const singular = (w) =>
     w.length > 4 && w.endsWith("ies") ? w.slice(0, -3) + "y" : w.length > 4 && /(ches|shes|xes|oes|sses)$/.test(w) ? w.slice(0, -2) : w.length > 3 && w.endsWith("s") && !/(ss|us|is)$/.test(w) ? w.slice(0, -1) : w;
   const wordsOf = (s) =>
     String(s || "")
+      .replace(/([a-z])([A-Z])/g, "$1 $2") // "GrassFed"
       .toLowerCase()
+      .replace(/\bb\/s\b/g, "boneless skinless")
+      .replace(/^[vuh]eg (?!oil|broth|stock|soup|juice|mix|med|blend|burger|tray|dip|short|etable)(?=\S+ )/, "weg ") // Wegmans' WEG, misread
+      .replace(/(\d)\s%/g, "$1%")
       .replace(/&/g, " and ")
       .replace(/[^a-z0-9% ]+/g, " ")
+      .replace(/\b0(?=r?g\b)/g, "o") // "0G", "0RG"
+      .replace(/\b(ckn|chkn)(?=[a-z]{3})/g, "$1 ")
       .split(" ")
       .filter(Boolean)
-      .flatMap((w) => (SHORT[w] || w).split(" "))
-      .map(singular);
+      .flatMap((w) => (Object.hasOwn(SHORT, w) ? SHORT[w] : w).split(" "))
+      .map((w) => singular(Object.hasOwn(KIND, singular(w.replace(/[fi]$/, ""))) ? w.replace(/[fi]$/, "") : w)); // "BEEFF": the tax flag stuck to the name
+  // a receipt name in full words, with what goes without saying added
+  function readName(name, code) {
+    let got = wordsOf(name);
+    // CH is cheese next to a kind of cheese, and chicken elsewhere: too short to guess. WH milk is whole
+    if (got.some((w) => /^(cheddar|swiss|cream|mozzarella|goat|curd|parmesan|sharp|philly)$/.test(w))) got = got.map((w) => (w === "ch" ? "cheese" : w));
+    if (got.includes("milk")) got = got.map((w) => (w === "wh" ? "whole" : w));
+    if (got.includes("juice")) got = got.map((w) => (w === "or" ? "orange" : w));
+    const text = got.join(" "),
+      say = MEANS.filter(([re]) => re.test(text)).map((x) => x[1]);
+    const plu = pluOf(code);
+    if (plu) say.push(plu);
+    const more = new Set(say.join(" ").split(" ").filter((w) => w && !got.includes(w)));
+    return [...got, ...more];
+  }
   // 1 = the same word, 0.7 = a shortened one: "bana" or "bnana" for banana. Never from fewer than 3 letters.
   function wordScore(r, w) {
     if (r === w) return 1;
@@ -473,17 +794,36 @@
     const cons = (x) => x.replace(/[aeiou]/g, "").replace(/(.)\1+/g, "$1");
     return i === r.length && cons(r) === cons(w) ? 0.7 : 0;
   }
-  // { id, sure } or null. sure: every word matched and nothing on the receipt says it's something else
-  function matchItem(name, products) {
-    const got = wordsOf(name);
+  // "breast", "gala", "shredded": says which one, not something else. The last word can be cut off: "PLAS", "CROW"
+  const fine = (g, last, kinds) => kinds.some((k) => k.has(g) || (last && g.length >= 2 && [...k].some((w) => w.startsWith(g))));
+  // -1: they contradict each other; 1: the product says which kind and the receipt doesn't; 0: fine
+  function rivals(got, all) {
+    let open = 0;
+    for (const set of RIVALS) {
+      const of = (ws) => ws.map((w) => (Object.hasOwn(set, w) ? set[w] : 0)).filter(Boolean),
+        a = of(got),
+        b = of(all);
+      if (b.length && a.length && !a.some((x) => b.includes(x))) return -1;
+      if (b.length && !a.length) open = 1;
+    }
+    return open;
+  }
+  // { id, sure } or null. sure: every word matched and nothing on the receipt says it's something else.
+  // code: the item number printed next to the name, if any; a produce number says what it is on its own
+  function matchItem(name, products, code) {
+    const got = readName(name, code);
     if (!got.length) return null;
-    let best = null;
+    const sticker = pluOf(code)?.split(" "); // whatever the name was read as
+    let best = null,
+      tie = false;
     for (const p of products)
       for (const n of p.names) {
         const all = wordsOf(n),
           main = all.filter((w) => !NOISE.test(w));
         const want = main.length ? main : all;
         if (!want.length) continue;
+        const open = rivals(got, all);
+        if (open < 0) continue;
         const used = new Set();
         let pts = 0,
           missing = 0;
@@ -498,23 +838,31 @@
           else missing++;
           pts += b;
         }
-        const extra = got.filter((g, i) => !used.has(i) && !NOISE.test(g)).length;
+        const kinds = want.map((w) => KIND[w]).filter(Boolean),
+          nots = [OTHER, ...want.map((w) => NOT[w]).filter(Boolean)];
+        const left = got.filter((g, i) => !used.has(i) && !NOISE.test(g) && !want.includes(g));
+        if (left.some((g) => !kinds.some((k) => k.has(g)) && nots.some((k) => k.has(g)))) continue; // something else
+        const extra = sticker && want.every((w) => sticker.includes(w)) ? 0 : left.filter((g) => !fine(g, g === got.at(-1), kinds)).length;
         // half fits: only worth asking about when the receipt says nothing else ("salt" for "Pink salt", not "brown rice" for "Basmati rice")
         const half = missing > 0 && missing === want.length / 2 && !extra;
         if (missing && !half && (want.length < 2 || missing > want.length / 2 - 0.01)) continue; // less than half fits
         // the last word usually says what a product is: "whole milk" is not "whole wheat"
         if (missing && !got.some((g) => wordScore(g, want.at(-1)) > 0)) continue;
-        // "iodized salt" is Iodized salt before it is Salt
-        const same = main.length < all.length && all.every((w) => got.includes(w)) ? 0.02 : 0;
-        const score = same + pts / want.length + want.length * 0.05 - extra * 0.15 - missing * 0.3;
-        if (!best || score > best.score + 1e-9) best = { id: p.id, sure: !missing && extra === 0, score, half };
+        // "iodized salt" is Iodized salt before it is Salt, and "salt" is Salt before it is Iodized salt
+        const same = main.length < all.length ? (all.every((w) => got.includes(w)) ? 0.02 : -0.02) : 0;
+        const score = same + pts / want.length + want.length * 0.05 - extra * 0.15 - missing * 0.3 - (left.length - extra) * 0.01;
+        if (best && best.id !== p.id && Math.abs(score - best.score) < 1e-9) tie = true;
+        if (!best || score > best.score + 1e-9) {
+          best = { id: p.id, sure: !missing && extra === 0 && !open, score, half };
+          tie = false;
+        }
       }
-    return best && (best.half || best.score >= 0.35) ? { id: best.id, sure: best.sure } : null;
+    return best && (best.half || best.score >= 0.35) ? { id: best.id, sure: best.sure && !tie } : null;
   }
 
   // the ids of the products closest to a receipt name, best first, for picking one by hand: anything with a word in common
   function closest(name, products, max = 5) {
-    const got = wordsOf(name).filter((g) => !NOISE.test(g));
+    const got = readName(name).filter((g) => !NOISE.test(g));
     return products
       .map((p) => ({
         id: p.id,
@@ -533,7 +881,7 @@
   }
 
   // the name in full words, for guessing its category: "GRND BF" -> "ground beef"
-  const plain = (name) => wordsOf(name).join(" ");
+  const plain = (name) => readName(name).join(" ");
   // the pack size in a receipt name: "BASMATI RICE 10LB" -> { size: 10, unit: "lb" }; units as the app writes them
   const UNITS = { LB: "lb", LBS: "lb", OZ: "oz", CT: "each", CNT: "each", PK: "each", GAL: "gal", QT: "qt", L: "L", ML: "ml", KG: "kg", G: "g", DOZ: "dozen", DZ: "dozen" };
   function sizeOf(name) {
