@@ -3544,6 +3544,9 @@ button.tadd {
 .scmore p {
   margin: 6px 0 0;
 }
+.scmeat .linkb {
+  margin-inline-end: 10px;
+}
 .scmore .chk {
   margin-top: 6px;
   font-size: calc(14px * var(--fs));

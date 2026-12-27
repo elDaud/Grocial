@@ -814,10 +814,36 @@ test('[parse] "FS" and "SCL" in front of names go, weights and numbers bought st
   let r = parse(text(''));
   eq(r.items.map((x) => [x.name, x.qty, x.price]), [['TOMATO PLUM', 1.75, 4.36], ['SHEZAN MANGO DRINK 250', 1, 3.49], ['BUTTERBUN/ CREAMBUN', 1, 5.99], ['MILKA', 1, 3.99], ['OLIPS MIST', 1, 0.99], ['CUT MEAT', 1, 12.4], ['ONION 10LB YELLOW', 1, 2.99]]);
   eq([r.total, r.diff, r.items.some((x) => x.unsure)], [34.21, 0, false]);
-  eq(r.items.map((x) => { const { add } = choose(x.name, []); return add.name + (add.kind ? ' ' + add.kind : '') + (add.clear ? '' : '?'); }), ['Tomatoes Plum', 'Mango drink', 'Buns', 'Chocolate', 'Candy', 'Cut meat', 'Onions Yellow']);
+  eq(r.items.map((x) => { const { add } = choose(x.name, []); return add.name + (add.kind ? ' ' + add.kind : '') + (add.clear ? '' : '?'); }), ['Tomatoes Plum', 'Mango drink', 'Buns', 'Chocolate', 'Candy', 'Meat?', 'Onions Yellow']);
   eq(parse(text('2 ')).items[3].qty, 2);
   r = parse(text('').replace('Count: 7', 'Count: 8'));
   eq(r.items[3].unsure, true);
 });
+
+test('[match] "CUT MEAT" does not say which meat; "LUNCH MEAT" and "GOAT MEAT" do', () => {
+  const { anyMeat, choose } = require('../js/receipt');
+  eq(['CUT MEAT', 'HALAL MEAT', 'MEAT W/BONE', 'FRESH MEAT CUT', 'MEAT', 'GOAT MEAT', 'LUNCH MEAT', 'BEEF STEW MEAT', 'MEATBALLS', 'MEAT LOVERS PIZZA', 'CRAB MEAT'].map(anyMeat), [true, true, true, true, true, false, false, false, false, false, false]);
+  eq(choose('CUT MEAT', [{ id: 'b', names: ['Beef', 'Meat'] }]).id, null);
+});
+
+test('[scan] "CUT MEAT" asks which meat every time, line by line, and is not remembered', () => withScan({ ...WEEK(), products: [...WEEK().products, P('g', 'Goat', 'Meats', 'lb', {})] }, async (page) => {
+  const T = walmart('CUT MEAT 12.40 N\nCUT MEAT 6.00 N\nBANANAS 1.40', '19.80');
+  const names = () => page.$$eval('#scRows .scpid span', (e) => e.map((x) => x.textContent));
+  await scan(page, 'budget', T);
+  eq(await names(), ['Not in my Price list', 'Not in my Price list', 'Bananas']);
+  ok((await text(page, '#scRows li:nth-child(1)')).includes('Which meat is it?'));
+  await page.click('#scRows li:nth-child(1) [data-meat=Goat]');
+  await page.click('#scRows li:nth-child(2) [data-meat=Chicken]');
+  eq((await names())[0], 'Goat');
+  eq(await page.inputValue('#scRows li:nth-child(2) [data-f=nuName]'), 'Chicken');
+  await save(page);
+  await page.click('[data-sc=close]');
+  const kept = await page.evaluate(() => JSON.stringify(localStorage));
+  ok(!/CUT MEAT/.test(kept), 'nothing is kept for CUT MEAT');
+  ok(/Chicken/.test(kept), 'the budget says what it was');
+  await scan(page, 'budget', T);
+  eq(await names(), ['Not in my Price list', 'Not in my Price list', 'Bananas']);
+  eq(await page.$$eval('#scRows .scmeat', (e) => e.length), 2);
+}));
 
 run();

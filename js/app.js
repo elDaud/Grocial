@@ -6077,6 +6077,7 @@
   //   settings.scanNames = { "walmart|GV WHL MLK": product id, "|GV WHL MLK": the same for any store, "#007874235186": by item number }
   // "" = you said it's not in your Price list, so it isn't guessed again
   function scKeys(name, code) {
+    if (R.anyMeat(name)) return []; // "CUT MEAT" is goat one day and chicken the next
     const n = name.toUpperCase().replace(/[^A-Z0-9%]+/g, " ").trim(),
       s = scStore() || "";
     return [
@@ -6146,6 +6147,8 @@
     const a = R.choose(name, products.map(scNamed), r.code);
     r.nu = a.add;
     r.kind = null; // null: worked out by scKind
+    r.meat = R.anyMeat(name); // "Which meat is it?"
+    if (r.meat) return void Object.assign(r, { pid: null, maybe: null, save: null, size: null });
     if (known != null) return void Object.assign(r, { pid: known || null, maybe: null, save: null, size: null });
     const exact = findProduct(name),
       on = new Set(list.items.map((i) => i.id));
@@ -6484,6 +6487,7 @@
     }
     return '<ul role="presentation" class="scfix">' + opt("", SC_NONE) + opt("new", SC_NEW) + '</ul><ul role="presentation" class="scall">' + list + "</ul>";
   }
+  const SC_MEATS = [["Chicken", "Chicken"], ["Beef", "Beef"], ["Goat", "Goat (mutton)"], ["Lamb", "Lamb"]]; // else it's picked from the Price list
   // next to the Qty: what one costs, before a discount. Weighed items show their pounds
   function scEach(r) {
     const each = scPack(r).price;
@@ -6512,7 +6516,8 @@
         '<div class="scnew"><label>Name<input data-f="nuName" type="text" autocomplete="off" value="' + esc(scNewName(r)) + '" /></label><label>Variety <span class="mut">(optional)</span><input data-f="kind" type="text" autocomplete="off" value="' + esc(scKind(r)) + '" /></label></div>';
     else if (p && scKind(r)) bits.push("variety: " + scKind(r));
     const maybe = !r.pid && r.maybe && products.find((x) => x.id === r.maybe);
-    if (maybe) h += '<p>Is this ' + esc(maybe.name) + '? <button type="button" class="linkb" data-sc="yes">Yes</button></p>';
+    if (r.meat && !r.pid && !r.picked) h += '<p class="scmeat">Which meat is it? ' + SC_MEATS.map(([n, t]) => '<button type="button" class="linkb" data-sc="meat" data-meat="' + n + '">' + t + "</button>").join(" ") + "</p>";
+    else if (maybe) h += '<p>Is this ' + esc(maybe.name) + '? <button type="button" class="linkb" data-sc="yes">Yes</button></p>';
     else if (!r.pid && !r.known && !r.picked && r.name.trim() && +r.paid > 0) h += '<p>First time buying it? <button type="button" class="linkb" data-sc="addnew">Add as ' + esc(scNewName(r)) + "</button></p>";
     if (bits.length) h += '<p class="mut">' + esc(bits.join(" · ")) + "</p>";
     if (a?.same) h += '<p class="mut">' + esc(a.text) + "</p>";
@@ -6734,7 +6739,7 @@
     else if (me.log) {
       const items = me.rows.map((r) => {
         const p = scProduct(r);
-        return { n: p?.name || r.name.trim() || "Item", c: p?.category || scGuess(r).c || "Other", a: r2(+r.paid) };
+        return { n: p?.name || (r.pid === "new" && scNewName(r)) || r.name.trim() || "Item", c: p?.category || scGuess(r).c || "Other", a: r2(+r.paid) };
       });
       if (+me.tax) items.push({ n: "Tax", c: "Tax", a: r2(+me.tax) });
       // the entries of a trip always add up to its amount
@@ -6837,6 +6842,13 @@
         const { maybe, name } = r;
         for (const x of scan.rows) if (x.maybe === maybe && x.name === name) Object.assign(x, { pid: maybe, maybe: null, picked: true, save: null, size: null });
         allMore();
+        scSide();
+        li.querySelector('[data-f="pid"]').focus();
+      } else if (d === "meat") {
+        // only this line: the next "CUT MEAT" on the receipt can be another meat
+        const p = findProduct(b.dataset.meat);
+        Object.assign(r, { pid: p ? p.id : "new", nuName: b.dataset.meat, kind: "", picked: true, save: null, size: null });
+        more(li, r);
         scSide();
         li.querySelector('[data-f="pid"]').focus();
       } else if (d === "addnew") {
