@@ -53,6 +53,9 @@ async function open(data = {}, opts = {}) {
   // the first-time tour shows on a fresh browser; tests that aren't about it start with it already seen.
   // opts.tour: leave it unseen, so a first visit shows it
   if (!opts.tour) await page.addInitScript(() => { if (localStorage.getItem('grocial-tour') == null) localStorage.setItem('grocial-tour', 'seen'); });
+  // a fresh browser starts in lite mode; tests that aren't about it use the full app. opts.lite: start in lite;
+  // opts.anyMode: leave the choice to the app
+  if (!opts.anyMode) await page.addInitScript(m => { if (localStorage.getItem('grocial-mode') == null) localStorage.setItem('grocial-mode', m); }, opts.lite ? 'lite' : 'full');
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error' && !/ERR_FAILED|fonts/.test(m.text())) errors.push(m.text()); });

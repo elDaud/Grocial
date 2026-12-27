@@ -1148,7 +1148,7 @@ test('[settings] app settings: text and button size scale the whole app, survive
     const base = await size();
     eq(base.add, 44, 'normal button height');
     await page.click('#t-settings');
-    eq(await page.$$eval('#v-settings input:checked', a => a.map(i => i.name + '=' + i.value)), ['fs=1', 'bs=1', 'theme='], 'defaults ticked');
+    eq(await page.$$eval('#v-settings input:checked:not([name=mode])', a => a.map(i => i.name + '=' + i.value)), ['fs=1', 'bs=1', 'theme='], 'defaults ticked');
     await page.click('#setFs label:nth-child(5)'); // Extra large text
     await page.click('#setBs label:nth-child(5)'); // Extra large buttons
     await page.click('#setTheme label:nth-child(4)'); // Dark
@@ -2549,6 +2549,112 @@ test('[ui] a new version loads by itself on opening or coming back, once, and ne
     eq([loads, await page.isVisible('#scan')], [4, true], 'receipt form open');
     eq(o.errors, []);
   } finally { await ctx.close(); }
+});
+
+// ---------- lite mode ----------
+// onions are $3 cheaper at Wegmans in a $20 basket: worth it in lite ($2.50), not in the full app ($5 plus a trip)
+const LITE_LIST = {
+  products: [P('a', 'Rice', 'Cereals', 'lb', { walmart: [30, 1, 'lb'], wegmans: [40, 1, 'lb'] }), P('b', 'Onions', 'Vegetables', 'lb', { walmart: [23, 1, 'lb'], wegmans: [20, 1, 'lb'] })],
+  list: { items: [{ id: 'a', qty: 1 }, { id: 'b', qty: 1 }] }, settings: {},
+};
+const modeOf = page => page.evaluate(() => [document.documentElement.dataset.mode, localStorage.getItem('grocial-mode')]);
+test('[lite] a new browser starts in lite and stays there; saved data keeps the full app', async () => {
+  const a = await open({}, { fresh: true, anyMode: true });
+  eq(await modeOf(a.page), ['lite', 'lite']);
+  await a.page.reload();
+  eq(await modeOf(a.page), ['lite', 'lite'], 'still lite once the app has saved something');
+  eq(a.errors, []);
+  await a.ctx.close();
+  const b = await open(LITE_LIST, { anyMode: true });
+  eq(await modeOf(b.page), ['full', 'full']);
+  await b.ctx.close();
+});
+test('[lite] $2.50 savings rule and automatic rules; the full app keeps its own', async () => {
+  const { page, ctx, errors } = await open(LITE_LIST, { lite: true });
+  ok((await text(page, '#planOut .total')).includes('$50.00'), 'two stores in lite');
+  await page.click('#tripSettings > summary');
+  eq(await page.inputValue('#n-minSave'), '2.5');
+  ok(/2 items worth about \$50: up to 2 stores, and at least \$10/.test(await text(page, '#tripSumText')), await text(page, '#tripSumText'));
+  ok(!(await page.isVisible('#tripMore')), 'other rules hidden');
+  await page.fill('#n-minSave', '4');
+  ok((await text(page, '#planOut .total')).includes('$53.00'), 'raising it drops the extra store');
+  eq((await stored(page)).settings, { minSave: 4 }, 'only the rule that was changed is saved');
+  await page.fill('#n-minSave', '2.5');
+  await page.goto(page.url().split('#')[0] + '#settings');
+  await page.click('#setMode label:has(input[value=full])');
+  await page.goto(page.url().split('#')[0] + '#plan');
+  ok((await text(page, '#planOut .total')).includes('$53.00'), 'full: $25 minimum basket and $5 trip still apply');
+  ok(await page.isVisible('#tripMore'), 'other rules back');
+  eq(errors, []);
+  await ctx.close();
+});
+test('[lite] the hidden rules grow with the list', async () => {
+  const items = n => ({ products: Array.from({ length: n }, (_, i) => P('p' + i, 'Item ' + i, 'Miscellaneous', 'each', { walmart: [10, 1, 'each'] })), list: { items: Array.from({ length: n }, (_, i) => ({ id: 'p' + i, qty: 1 })) }, settings: {} });
+  for (const [n, want] of [[1, 'up to 2 stores, and at least $5 '], [7, 'up to 3 stores, and at least $15 '], [16, 'up to 4 stores, and at least $25 ']]) {
+    const { page, ctx } = await open(items(n), { lite: true });
+    ok((await page.textContent('#tripSumText')).includes(want), n + ': ' + (await page.textContent('#tripSumText')));
+    await ctx.close();
+  }
+});
+test('[lite] each tab hides its advanced options, and saved lists unfold', async () => {
+  const d = { ...LITE_LIST };
+  const { page, ctx, errors } = await open(d, { lite: true });
+  const go = h => page.evaluate(x => (location.hash = x), h);
+  const seen = async qs => { const out = []; for (const q of qs) if (await page.locator(q).first().isVisible()) out.push(q); return out; };
+  eq(await seen(['#slName', '#tripMore']), []);
+  await page.click('#slFold');
+  eq(await seen(['#slName']), ['#slName']);
+  await go('#shop');
+  eq(await seen(['#shopOut .upd', '#shopHint', '#finish .scanb', '#shopHintLite', '#shopOut .tp', '#shopBar .scanb']), ['#shopHintLite', '#shopOut .tp', '#shopBar .scanb']);
+  await go('#prices');
+  eq(await seen(['#shareBox', '#area', '#startOver', '#q', '#storesBox']), ['#q', '#storesBox']);
+  await go('#budget');
+  eq(await seen(['#v-budget .scanb', '#bLimit']), ['#bLimit']);
+  await go('#settings');
+  eq(await seen(['#setBs', '#setReset', '#setFs', '#setMode']), ['#setFs', '#setMode']);
+  await page.click('#howtos > summary');
+  ok(!(await page.textContent('#helpList')).includes('Share prices with friends'), 'no how-to for a hidden part');
+  eq(errors, []);
+  await ctx.close();
+});
+test('[lite] the full app is suggested on the 10th use, again 10 uses after Not now, and never after Don\'t ask again', async () => {
+  const { page, ctx, errors } = await open(LITE_LIST, { lite: true });
+  const use = async (d, away = 3600e3) => {
+    await page.evaluate(() => (document.body.dataset.x = 1));
+    await page.addInitScript(([d, away]) => { if (!sessionStorage.getItem(JSON.stringify(d))) { sessionStorage.setItem(JSON.stringify(d), 1); localStorage.setItem('grocial-lite', JSON.stringify({ ...d, at: Date.now() - away })); } }, [d, away]);
+    await page.reload();
+    return page.isVisible('#nudge');
+  };
+  const lite = () => page.evaluate(() => { const { at, ...d } = JSON.parse(localStorage.getItem('grocial-lite')); return d; });
+  eq(await lite(), { uses: 1 });
+  eq(await use({ uses: 8 }), false, '9th');
+  eq(await use({ uses: 9 }, 60e3), false, 'a minute later is the same use');
+  eq(await use({ uses: 9 , z: 1}), true, '10th');
+  await page.click('#nudge [data-n=later]');
+  eq([await page.isVisible('#nudge'), (await lite()).next], [false, 20]);
+  eq(await use({ uses: 18, next: 20 }), false);
+  eq(await use({ uses: 19, next: 20 }), true, '20th');
+  await page.click('#nudge [data-n=off]');
+  eq(await use({ uses: 40, next: 20, off: true }), false);
+  eq(await use({ uses: 30, next: 20 }), true);
+  await page.click('#nudge [data-n=full]');
+  eq(await modeOf(page), ['full', 'full']);
+  ok((await text(page, '#nudge')).includes("You're in the full app"));
+  eq(errors, []);
+  await ctx.close();
+});
+test('[lite] the tour leaves out the trip settings lite hides', async () => {
+  const { page, ctx, errors } = await open({}, { fresh: true, tour: true, lite: true });
+  await page.waitForFunction(() => /of 6/.test(document.querySelector('.tstep')?.textContent || ''));
+  await page.click('[data-t=next]');
+  await page.click('#tourBody .pri[data-t=next]');
+  for (let k = 0; await page.locator('[data-t=add]').count(); k++) await page.click('[data-t=add][data-k="' + k + '"]');
+  await page.click('[data-s=slide]');
+  await page.click('[data-s=done]');
+  eq(await text(page, '.tstep'), 'Step 6 of 6');
+  ok((await text(page, '#tourBody')).includes("starting in Lite"));
+  eq(errors, []);
+  await ctx.close();
 });
 
 run();

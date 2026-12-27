@@ -3675,3 +3675,45 @@ button.tadd {
 #scBody > .row {
   margin-bottom: 14px;
 }
+
+/* ---------- lite mode: <html data-mode="lite"> hides the advanced options (js/app.js "lite mode") ---------- */
+:root[data-mode="lite"] .fullonly,
+:root:not([data-mode="lite"]) .liteonly {
+  display: none !important;
+}
+:root[data-mode="lite"] .saved:not(.open) {
+  display: none;
+}
+:root[data-mode="lite"] #tripSum {
+  cursor: default;
+}
+.slfold {
+  margin-top: 14px;
+}
+.nudge {
+  position: relative;
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  border: 1.5px solid var(--lo-bd);
+  border-radius: 14px;
+  background: var(--lo-bg);
+}
+.nudge h2 {
+  margin: 0 0 4px;
+}
+.nudge ul {
+  margin: 6px 0 12px;
+  padding-left: 20px;
+}
+.nudge p {
+  margin: 0 0 10px;
+}
+.nudge .row {
+  align-items: center;
+}
+.nudge.hide {
+  display: none;
+}
+#modeNote {
+  margin: 8px 0 0;
+}
