@@ -846,4 +846,20 @@ test('[scan] "CUT MEAT" asks which meat every time, line by line, and is not rem
   eq(await page.$$eval('#scRows .scmeat', (e) => e.length), 2);
 }));
 
+test('[match] South Asian groceries, and what "PIZZA" and "CURRY" are only part of', () => {
+  const { choose } = require('../js/receipt');
+  const P = [['c', 'Cheese'], ['p', 'Pasta'], ['r', 'Rice'], ['k', 'Okra']].map(([id, n]) => ({ id, names: [n] }));
+  const m = (n) => { const c = choose(n, P); return c.sure ? c.id : c.add.name + (c.add.known && c.add.clear ? '' : '?'); };
+  eq(['SWAD SOYA WADI 400G', 'DEEP RIBON PAKODI 20', 'KOHINOOR EXTAR FINE', 'ASHOKA SHREDDED COCO', 'DEEP ALOO PARATHA 38', 'CURRY LEAVES', 'BHINDI', 'GOAT CURRY CUT'].map(m), ['Soya chunks', 'Pakoda', 'r', 'Shredded coconut', 'Paratha', 'Curry leaves', 'k', 'Goat']);
+  eq(['PILLS PIZZA CRUST', 'WB SHREDDED PIZZA', 'DECECCO ANGEL HAIR', 'KIWI FRUIT', 'WB VANILLA'].map(m), ['Pizza crust', 'c', 'p', 'Kiwis', 'Vanilla extract?']);
+});
+
+test('[parse] the same letter after every name is not part of it, a weight under its item, and bag charges', () => {
+  let r = parse('Spresh\nSWAD SOYA WADI 400G W $3.99 F\nASHOKA SHREDDED COCO $4.49 F\nGREEN CHILLI SMALL W\n0.36 1b @ $3.99/ 1b $1.44 F\nCURRY LEAVES W $1.00 F\nSQUASH W\n1.61 1b @ $3.49/ 1b $5.62 F\nBALANCE DUE $16.54\nDebit Card $16.54');
+  eq(r.items.map((x) => [x.name, x.qty, x.unit]), [['SWAD SOYA WADI 400G', 1, 'each'], ['ASHOKA SHREDDED COCO', 1, 'each'], ['GREEN CHILLI SMALL', 0.36, 'lb'], ['CURRY LEAVES', 1, 'each'], ['SQUASH', 1.61, 'lb']]);
+  eq([r.total, r.diff], [16.54, 0]);
+  r = parse('Wegmans\n5# WHITE POTATO 3.99 F\n1.26 1b @ 2.49 /1b\nPEPPER GREEN 3.14 F\n2 @ 0.99\nCILANTRO BUNCH 1.98 F\nCHKOUT BAG CHARGE 0.05 T\nTAX 0.73\n**** BALANCE 9.89');
+  eq([r.items.map((x) => x.qty), r.tax, r.diff], [[1, 1.26, 2], 0.78, 0]);
+});
+
 run();
