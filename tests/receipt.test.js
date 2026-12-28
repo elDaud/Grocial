@@ -851,7 +851,7 @@ test('[match] South Asian groceries, and what "PIZZA" and "CURRY" are only part 
   const P = [['c', 'Cheese'], ['p', 'Pasta'], ['r', 'Rice'], ['k', 'Okra']].map(([id, n]) => ({ id, names: [n] }));
   const m = (n) => { const c = choose(n, P); return c.sure ? c.id : c.add.name + (c.add.known && c.add.clear ? '' : '?'); };
   eq(['SWAD SOYA WADI 400G', 'DEEP RIBON PAKODI 20', 'KOHINOOR EXTAR FINE', 'ASHOKA SHREDDED COCO', 'DEEP ALOO PARATHA 38', 'CURRY LEAVES', 'BHINDI', 'GOAT CURRY CUT'].map(m), ['Soya chunks', 'Pakoda', 'r', 'Shredded coconut', 'Paratha', 'Curry leaves', 'k', 'Goat']);
-  eq(['PILLS PIZZA CRUST', 'WB SHREDDED PIZZA', 'DECECCO ANGEL HAIR', 'KIWI FRUIT', 'WB VANILLA'].map(m), ['Pizza crust', 'c', 'p', 'Kiwis', 'Vanilla extract?']);
+  eq(['PILLS PIZZA CRUST', 'WB SHREDDED PIZZA', 'DECECCO ANGEL HAIR', 'KIWI FRUIT', 'WB VANILLA', 'WB VANILLA EXTRACT'].map(m), ['Pizza crust', 'c', 'p', 'Kiwis', 'Ice cream?', 'Vanilla extract']);
 });
 
 test('[parse] the same letter after every name is not part of it, a weight under its item, and bag charges', () => {

@@ -1176,8 +1176,8 @@
       return { name: called, kind: cap([...new Set(kind)].join(" ")) || "", known: true, clear: clear || led, head };
     }
     const made2 = madeOf(got);
-    // "WB VANILLA" is probably the extract, but it could be anything that tastes of it: only offered
-    if (!made2 && got.includes("vanilla") && !/\b(?:PINT|PT|QT|GAL)\b/i.test(name) && got.every((w) => w === "vanilla" || NOISE.test(w) || w.length < 3)) return { name: "Vanilla extract", kind: "", known: true, clear: false, head: null };
+    // "WB VANILLA" is Wegmans ice cream. It could be something else that tastes of it, so it's only offered
+    if (!made2 && got.includes("vanilla") && got.every((w) => w === "vanilla" || NOISE.test(w) || w.length < 3)) return { name: "Ice cream", kind: "Vanilla", known: true, clear: false, head: null };
     if (made2) return { name: made2[1], kind: "", known: true, clear: made2[2], head: null };
     // nothing it surely is: the receipt's own words, written out
     const own = String(name || "")
