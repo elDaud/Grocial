@@ -808,4 +808,58 @@ test('[parse] Trader Joe\'s "2 0 $4.49" is 2 at 4.49, and a deposit in the subto
   eq([r.items.length, r.total, r.diff], [2, 21.68, 0]);
 });
 
+test('[parse] "FS" and "SCL" in front of names go, weights and numbers bought stay, and the item count is checked', () => {
+  const { choose } = require('../js/receipt');
+  const text = (n) => 'ZUBAIDAH SUPERMARKET\nItem Count: 7\nSCL FS TOMATO PLUM $4.36\n1.75 ib @ $2.49/1b\n1 FS SHEZAN MANGO DRINK 250 $3.49\nFS BUTTERBUN/ CREAMBUN $5.99\n' + n + 'FS MILKA $3.99\n1 FS OLIPS MIST $0.99\nFS CUT MEAT $12.40\n1 FS ONION TOLB YELLOW $2.99\nSubtotal $34.21\nGRAND TOTAL $34.21\nCredit $34.21';
+  let r = parse(text(''));
+  eq(r.items.map((x) => [x.name, x.qty, x.price]), [['TOMATO PLUM', 1.75, 4.36], ['SHEZAN MANGO DRINK 250', 1, 3.49], ['BUTTERBUN/ CREAMBUN', 1, 5.99], ['MILKA', 1, 3.99], ['OLIPS MIST', 1, 0.99], ['CUT MEAT', 1, 12.4], ['ONION 10LB YELLOW', 1, 2.99]]);
+  eq([r.total, r.diff, r.items.some((x) => x.unsure)], [34.21, 0, false]);
+  eq(r.items.map((x) => { const { add } = choose(x.name, []); return add.name + (add.kind ? ' ' + add.kind : '') + (add.clear ? '' : '?'); }), ['Tomatoes Plum', 'Mango drink', 'Buns', 'Chocolate', 'Candy', 'Meat?', 'Onions Yellow']);
+  eq(parse(text('2 ')).items[3].qty, 2);
+  r = parse(text('').replace('Count: 7', 'Count: 8'));
+  eq(r.items[3].unsure, true);
+});
+
+test('[match] "CUT MEAT" does not say which meat; "LUNCH MEAT" and "GOAT MEAT" do', () => {
+  const { anyMeat, choose } = require('../js/receipt');
+  eq(['CUT MEAT', 'HALAL MEAT', 'MEAT W/BONE', 'FRESH MEAT CUT', 'MEAT', 'GOAT MEAT', 'LUNCH MEAT', 'BEEF STEW MEAT', 'MEATBALLS', 'MEAT LOVERS PIZZA', 'CRAB MEAT'].map(anyMeat), [true, true, true, true, true, false, false, false, false, false, false]);
+  eq(choose('CUT MEAT', [{ id: 'b', names: ['Beef', 'Meat'] }]).id, null);
+});
+
+test('[scan] "CUT MEAT" asks which meat every time, line by line, and is not remembered', () => withScan({ ...WEEK(), products: [...WEEK().products, P('g', 'Goat', 'Meats', 'lb', {})] }, async (page) => {
+  const T = walmart('CUT MEAT 12.40 N\nCUT MEAT 6.00 N\nBANANAS 1.40', '19.80');
+  const names = () => page.$$eval('#scRows .scpid span', (e) => e.map((x) => x.textContent));
+  await scan(page, 'budget', T);
+  eq(await names(), ['Not in my Price list', 'Not in my Price list', 'Bananas']);
+  ok((await text(page, '#scRows li:nth-child(1)')).includes('Which meat is it?'));
+  await page.click('#scRows li:nth-child(1) [data-meat=Goat]');
+  await page.click('#scRows li:nth-child(2) [data-meat=Chicken]');
+  eq((await names())[0], 'Goat');
+  eq(await page.inputValue('#scRows li:nth-child(2) [data-f=nuName]'), 'Chicken');
+  await save(page);
+  await page.click('[data-sc=close]');
+  const kept = await page.evaluate(() => JSON.stringify(localStorage));
+  ok(!/CUT MEAT/.test(kept), 'nothing is kept for CUT MEAT');
+  ok(/Chicken/.test(kept), 'the budget says what it was');
+  await scan(page, 'budget', T);
+  eq(await names(), ['Not in my Price list', 'Not in my Price list', 'Bananas']);
+  eq(await page.$$eval('#scRows .scmeat', (e) => e.length), 2);
+}));
+
+test('[match] South Asian groceries, and what "PIZZA" and "CURRY" are only part of', () => {
+  const { choose } = require('../js/receipt');
+  const P = [['c', 'Cheese'], ['p', 'Pasta'], ['r', 'Rice'], ['k', 'Okra']].map(([id, n]) => ({ id, names: [n] }));
+  const m = (n) => { const c = choose(n, P); return c.sure ? c.id : c.add.name + (c.add.known && c.add.clear ? '' : '?'); };
+  eq(['SWAD SOYA WADI 400G', 'DEEP RIBON PAKODI 20', 'KOHINOOR EXTAR FINE', 'ASHOKA SHREDDED COCO', 'DEEP ALOO PARATHA 38', 'CURRY LEAVES', 'BHINDI', 'GOAT CURRY CUT'].map(m), ['Soya chunks', 'Pakoda', 'r', 'Shredded coconut', 'Paratha', 'Curry leaves', 'k', 'Goat']);
+  eq(['PILLS PIZZA CRUST', 'WB SHREDDED PIZZA', 'DECECCO ANGEL HAIR', 'KIWI FRUIT', 'WB VANILLA', 'WB VANILLA EXTRACT'].map(m), ['Pizza crust', 'c', 'p', 'Kiwis', 'Ice cream?', 'Vanilla extract']);
+});
+
+test('[parse] the same letter after every name is not part of it, a weight under its item, and bag charges', () => {
+  let r = parse('Spresh\nSWAD SOYA WADI 400G W $3.99 F\nASHOKA SHREDDED COCO $4.49 F\nGREEN CHILLI SMALL W\n0.36 1b @ $3.99/ 1b $1.44 F\nCURRY LEAVES W $1.00 F\nSQUASH W\n1.61 1b @ $3.49/ 1b $5.62 F\nBALANCE DUE $16.54\nDebit Card $16.54');
+  eq(r.items.map((x) => [x.name, x.qty, x.unit]), [['SWAD SOYA WADI 400G', 1, 'each'], ['ASHOKA SHREDDED COCO', 1, 'each'], ['GREEN CHILLI SMALL', 0.36, 'lb'], ['CURRY LEAVES', 1, 'each'], ['SQUASH', 1.61, 'lb']]);
+  eq([r.total, r.diff], [16.54, 0]);
+  r = parse('Wegmans\n5# WHITE POTATO 3.99 F\n1.26 1b @ 2.49 /1b\nPEPPER GREEN 3.14 F\n2 @ 0.99\nCILANTRO BUNCH 1.98 F\nCHKOUT BAG CHARGE 0.05 T\nTAX 0.73\n**** BALANCE 9.89');
+  eq([r.items.map((x) => x.qty), r.tax, r.diff], [[1, 1.26, 2], 0.78, 0]);
+});
+
 run();
