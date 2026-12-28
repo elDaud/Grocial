@@ -1191,6 +1191,21 @@
        }
       ]
      }
+    },
+    {
+     "n": "Aloo paratha",
+     "c": "Cereals",
+     "u": "each",
+     "p": {
+      "spresh": [
+       {
+        "price": 3.99,
+        "size": 4,
+        "unit": "each",
+        "at": "2026-05-01"
+       }
+      ]
+     }
     }
    ]
   }
