@@ -3,7 +3,7 @@
 //   js/receipt-reader.js .. photo to text, on the device (one drawn receipt read in a browser, a few seconds)
 // and for the Scan receipt dialog in js/app.js, with the reader's answer given by the test
 //   node tests/receipt.test.js            # everything
-//   node tests/receipt.test.js "[parse]"  # one area: [parse] [match] [dup] [price] [read] [scan]
+//   node tests/receipt.test.js "[parse]"  # one area: [parse] [match] [dup] [price] [read] [cases] [scan]
 const { parseReceipt, bestOf, check, matchItem, closest, sizeOf, findDuplicate, priceAdvice } = require('../js/receipt');
 const { open, P, stored, text, test, run, eq, ok } = require('./harness');
 
@@ -290,9 +290,49 @@ test('[read] a tilted, shadowed photo is read on the device and adds up; nothing
   } finally { await ctx.close(); }
 });
 
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+// ---------- [cases] corrections from real receipts ----------
+const rules = require('../tools/receipt-rules'), R = require('../js/receipt');
+const guide = rules.guideList(require('../data/price-guide.json').items);
+test('[cases] every correction kept from tools/receipt-rules.html still holds', () => {
+  const wrong = require('./receipt-cases.json').map((c) => ({ c, now: rules.say(R, guide, c.read, c.code) }))
+    .filter(({ c, now }) => !rules.same(now.text, c.is) || now.sure !== c.sure)
+    .map(({ c, now }) => `${c.read}: ${now.text || 'nothing'}${now.sure ? '' : ' (asks)'}, not ${c.is}`);
+  eq(wrong, []);
+});
+test('[cases] a report carries the item lines only: no address, phone, card or member number', () => {
+  const lines = (WALMART.replace('BANANAS', 'MEMBER 12345678901\nBANANAS') + '\nVISA 4321').split('\n').map((text) => ({ text })),
+    out = rules.itemLines(lines, parse(WALMART).items);
+  eq([out[0], out.at(-1)], ['GV WHL MLK 000000000000 F    3.48 N', 'PAPER TOWEL 000000000000      9.97 X']);
+  ok(out.some((t) => t.includes('000000004011')), 'a produce number stays');
+  ok(!/716|VISA|MEMBER|007874235186/.test(out.join()), out.join('\n'));
+});
+test('[cases] the receipt rules page: upload, correct, copy a report', async () => {
+  const { page, ctx, errors } = await open({ products: [P('mk', 'Milk', 'Dairy', 'gal', {})] });
+  try {
+    await page.goto('http://grocial.test/tools/receipt-rules.html');
+    await page.waitForFunction(() => window.GrocialRules && window.GrocialReader);
+    await page.evaluate((lines) => { window.GrocialReader.read = async () => ({ readings: [lines] }); },
+      'Walmart\n716-555-0100\nWHOLE MILK 3.48\nZZQX BLORP 2.00\nWB VANILLA 4.00\nTOTAL 9.48\nVISA 4321 9.48'.split('\n').map((t) => ({ text: t, conf: 95 })));
+    await page.setInputFiles('#files', { name: 'r.png', mimeType: 'image/png', buffer: PNG });
+    const items = page.locator('.items li');
+    await items.nth(2).waitFor();
+    ok((await items.nth(0).locator('[data-f=want]').inputValue()).startsWith('Milk'), 'filled in from the Price list');
+    eq(await items.nth(1).locator('[data-f=want]').inputValue(), '', 'an unknown name is left blank');
+    await items.nth(1).locator('[data-f=want]').fill('Soap <b>bar');
+    await items.nth(2).getByRole('button', { name: 'Yes' }).click();
+    await page.getByRole('button', { name: '+ Add a line the scan missed' }).click();
+    await items.nth(3).locator('[data-f=want]').fill('Bread');
+    const sent = await page.locator('#report').inputValue(), r = JSON.parse(sent).receipts[0];
+    eq(r.items.slice(1).map((x) => [x.read, x.want, !!x.missed]), [['ZZQX BLORP', 'Soap <b>bar', false], ['WB VANILLA', 'Ice cream, Vanilla', false], ['', 'Bread', true]]);
+    ok(!/716|4321|blob:/.test(sent), sent);
+    ok((await text(page, '#count')).includes('4 lines: 1 right by themselves, 3 corrected'), await text(page, '#count'));
+    eq(errors, [], 'page errors');
+  } finally { await ctx.close(); }
+});
+
 // ---------- [scan] the dialog ----------
 // opens a tab, answers the reader with these lines, picks a "photo" and waits for the review
-const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const day = (n) => { const d = new Date(Date.now() + n * 864e5); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const us = (iso) => iso.slice(5, 7) + '/' + iso.slice(8) + '/' + iso.slice(2, 4);
 const walmart = (body, total, date = day(0)) => ('Walmart\n' + body + '\nTOTAL ' + total + '\n' + us(date) + ' 14:32:11').split('\n').map((t) => ({ text: t, conf: 95 }));

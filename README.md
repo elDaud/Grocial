@@ -98,6 +98,16 @@ One row per store price:
 
 The rules were worked out and checked with public grocery receipts from [Open Prices](https://prices.openfoodfacts.org) (Open Food Facts, data under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), photos CC BY-SA 4.0) and [receipt-household-lines-odbl](https://huggingface.co/datasets/lxe/receipt-household-lines-odbl) (ODbL). None of those photos or receipts are in this repository.
 
+### Teaching it new names
+
+[Receipt rules](https://eldaud.github.io/Grocial/tools/receipt-rules.html) (`tools/receipt-rules.html`) is for improving the rules with real receipts:
+
+1. Upload one or more receipt photos. They are read on the device, with the newest rules and your own Price list.
+2. Fix what the scan got wrong. Names it isn't sure of are yellow and wait for an answer.
+3. Copy the report and give it to whoever changes the rules. It holds the store, date, total, item lines and your answers; no photo, address, phone, card or member number.
+
+Then `node tools/receipt-rules.js report.json` shows which names the rules in `js/receipt.js` still get wrong. Once they're fixed, `--save` keeps the answers in `tests/receipt-cases.json` (names only), so a later change can't undo them.
+
 ## Feedback from users
 
 **Tell Grocial** on the Settings tab opens a form for ideas, problems and comments, with up to 3 screenshots and an optional name. Notes go to a Google Apps Script that saves them privately in its owner's Google Drive; nobody signs in to send one ([setup](tools/feedback/README.md)). The script's address is `FEEDBACK_URL` near the top of `js/app.js`; leave it empty to turn feedback off.
@@ -144,6 +154,7 @@ vendor/ocr/                the text reader's files, loaded on the first scan
 data/starter-prices.json   starter prices for first-time users
 data/tour-practice.json    the first-time tour's practice list: fixed prices and trip settings, never saved
 tools/price-editor.html    editor for the starter prices file
+tools/receipt-rules.html   upload receipts and correct the scan; tools/receipt-rules.js checks the report
 tools/feedback/            Google Apps Script that saves feedback in Google Drive
 tools/stamp.js             cache-busting hashes for index.html
 tests/                     optimizer unit tests, Playwright regression suite and helpers

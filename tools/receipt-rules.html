@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex" />
+<title>Grocial receipt rules</title>
+<base href="../" />
+<style>
+  :root { --ink: #1d2320; --mut: #5c6661; --line: #d9dfdb; --bg: #fff; --soft: #f4f7f5; --ok: #1f7a4c; --bad: #b3261e; --ask: #fff7e0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--soft); }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 16px 16px 40px; }
+  h1 { font-size: 22px; margin: 4px 0 2px; }
+  h2 { font-size: 18px; margin: 0; }
+  p { margin: 6px 0; }
+  .mut { color: var(--mut); }
+  .sm { font-size: 14px; }
+  .card { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-top: 14px; }
+  .top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 3px; }
+  input, textarea, button { font: inherit; border-radius: 8px; }
+  input, textarea { width: 100%; min-height: 44px; padding: 6px 9px; border: 1px solid var(--line); background: #fff; color: var(--ink); font-size: 16px; font-weight: 400; }
+  button, .file { min-height: 44px; padding: 8px 14px; border: 1px solid var(--ink); border-radius: 8px; background: #fff; color: inherit; cursor: pointer; font-weight: 600; }
+  button.pri, .file { background: var(--ink); color: #fff; }
+  button.link { border: 0; background: none; padding: 4px 6px; text-decoration: underline; white-space: nowrap; }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  :focus-visible, .file:focus-within { outline: 3px solid #2a64c5; outline-offset: 2px; }
+  .file { display: inline-block; margin: 8px 0 0; font-size: 16px; }
+  .file input { position: absolute; width: 1px; height: 1px; min-height: 0; opacity: 0; }
+  .drop.over { border: 2px dashed var(--ink); }
+  progress { width: 100%; height: 12px; }
+  .two { display: grid; grid-template-columns: minmax(0, 280px) minmax(0, 1fr); gap: 16px; margin-top: 10px; }
+  .photo { width: 100%; border: 1px solid var(--line); border-radius: 8px; }
+  .head { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; }
+  .items { list-style: none; margin: 12px 0 0; padding: 0; }
+  .items li { border-top: 1px solid var(--line); padding: 10px 6px; }
+  .items li.ask { background: var(--ask); }
+  .items li.not .grid { opacity: 0.4; }
+  .read { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; }
+  .read code { font-size: 15px; overflow-wrap: anywhere; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1fr) 80px 100px; gap: 8px; margin-top: 4px; }
+  .items label { font-weight: 500; color: var(--mut); }
+  .bad { color: var(--bad); }
+  .ok { color: var(--ok); }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+  #report { font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; min-height: 110px; margin-top: 8px; }
+  @media (max-width: 640px) {
+    .two { grid-template-columns: minmax(0, 1fr); }
+    .photo { max-height: 60vh; object-fit: contain; }
+    .grid { grid-template-columns: 1fr 1fr; }
+    .grid > :first-child { grid-column: 1 / -1; }
+    .head { grid-template-columns: 1fr 1fr; }
+    .head > :first-child { grid-column: 1 / -1; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Receipt rules</h1>
+  <p class="mut">Upload a receipt, fix what the scan got wrong, then copy the report and paste it in the chat with Claude.</p>
+  <section class="card drop" id="drop">
+    <label class="file">Choose receipt photos<input type="file" id="files" accept="image/*" multiple /></label>
+    <p class="sm mut">Photos are read on this device and never sent anywhere. Pick several at once if you like.</p>
+    <div id="busy" hidden><p id="now" role="status"></p><progress id="done" max="1" value="0" aria-label="Reading"></progress></div>
+    <p id="msg" class="bad" role="alert"></p>
+  </section>
+  <div id="list"></div>
+  <section class="card" id="out" hidden>
+    <h2>Report</h2>
+    <p id="count" role="status"></p>
+    <p class="sm mut">This is all that leaves the page, and only when you paste it: store, date, total and the item lines. No photo, address, phone, card or member number is put in.</p>
+    <div class="bar"><button type="button" class="pri" id="copy">Copy report</button><button type="button" id="save">Download it</button><span id="copied" class="ok" role="status"></span></div>
+    <label for="report" style="margin-top: 12px">What will be copied</label>
+    <textarea id="report" readonly></textarea>
+  </section>
+</div>
+<script>
+  "use strict";
+  const $ = (s) => document.querySelector(s),
+    esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  const receipts = []; // { photo, store, storeRead, ..., items: [...], lines, note }
+  let R, T, products, stores, rules;
+
+  // The scripts are fetched past the browser's cache, so a receipt is always checked against the newest rules
+  async function script(src) {
+    const res = await fetch(src, { cache: "no-cache" });
+    if (!res.ok) throw new Error(src);
+    const code = await res.text(),
+      s = document.createElement("script");
+    s.textContent = code;
+    document.head.append(s);
+    return code;
+  }
+  const ready = (async () => {
+    const code = await script("js/receipt.js");
+    await script("js/receipt-reader.js");
+    await script("tools/receipt-rules.js");
+    R = window.GrocialReceipt;
+    T = window.GrocialRules;
+    // which rules these were: the same stamp as in index.html
+    const sum = await crypto.subtle?.digest("SHA-1", new TextEncoder().encode(code));
+    rules = sum ? [...new Uint8Array(sum)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 10) : "";
+    // your own Price list on this device, as the scan uses it; the common products when there is none
+    let mine = {};
+    try {
+      mine = JSON.parse(localStorage.getItem("gco-v1") || "{}") || {};
+    } catch (e) {}
+    products = (Array.isArray(mine.products) ? mine.products : [])
+      .filter((p) => p && typeof p.id === "string" && typeof p.name === "string" && p.name.trim())
+      .map((p) => ({ id: p.id, name: p.name, names: [p.name, ...(Array.isArray(p.aka) ? p.aka : [])] }));
+    if (!products.length) products = T.guideList((await (await fetch("data/price-guide.json")).json()).items);
+    const own = mine.stores?.stores;
+    stores = (Array.isArray(own) ? own : []).filter((s) => s?.id && s.name).map((s) => ({ id: s.id, n: s.name }));
+    if (!stores.length) stores = [["walmart", "Walmart"], ["wegmans", "Wegmans"], ["zubaidah", "Zubaidah"], ["alaqsa", "Al-Aqsa"]].map(([id, n]) => ({ id, n }));
+  })();
+  ready.catch(() => ($("#msg").textContent = "The scan's files couldn't be loaded. Check the connection and open the page again."));
+
+  const today = () => {
+    const d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  };
+  let queue = Promise.resolve();
+  function add(files) {
+    $("#msg").textContent = "";
+    for (const f of files) queue = queue.then(() => one(f));
+  }
+  async function one(file) {
+    $("#busy").hidden = false;
+    $("#now").textContent = "Reading " + file.name + "...";
+    $("#done").value = 0;
+    try {
+      await ready;
+      const parse = (rs) => R.bestOf(rs, { stores, today: today() }),
+        adds = (r) => r.items.length > 0 && !r.guessed && r.diff != null && Math.abs(r.diff) < 0.005,
+        { readings } = await window.GrocialReader.read(file, (v) => ($("#done").value = v), (rs) => adds(parse(rs))),
+        got = parse(readings);
+      if (!got.items.length) throw new Error("no items");
+      const store = got.store ? stores.find((s) => s.id === got.store).n : got.storeName || "";
+      // of the readings, the one that has most of the items' lines
+      const lines = readings.map((ls) => T.itemLines(ls, got.items)).sort((a, b) => b.length - a.length)[0];
+      receipts.push({
+        photo: URL.createObjectURL(file),
+        store, storeRead: store, date: got.date || "", dateRead: got.date || "", total: got.total ?? "", totalRead: got.total ?? "",
+        items: got.items.map((x) => {
+          const said = T.say(R, products, x.name, x.code);
+          return { read: x.name, code: x.code && x.code.length < 6 ? x.code : undefined, said, want: said.sure ? said.text : "", qty: x.qty, qtyRead: x.qty, paid: x.paid, paidRead: x.paid, unit: x.unit };
+        }),
+        lines,
+        note: "",
+      });
+      draw(receipts.length - 1);
+    } catch (e) {
+      $("#msg").textContent += file.name + " couldn't be read. Try a sharper, flatter photo, saved as JPG or PNG. ";
+    }
+    $("#busy").hidden = true;
+  }
+
+  const field = (label, f, v, more = "") => "<div><label>" + label + '<input data-f="' + f + '" value="' + esc(v) + '" ' + more + " /></label></div>";
+  function row(x, i) {
+    const s = x.said,
+      hint = x.missed || x.want ? "" : s?.meat ? "Which meat? The app always asks for this one." : s?.text ? "Is it " + esc(s.text) + '? <button type="button" class="link" data-do="yes">Yes</button>' : "The scan doesn't know this one. What is it?";
+    return (
+      '<li data-i="' + i + '" class="' + (x.not ? "not" : !x.want ? "ask" : "") + '"><div class="read"><span>' +
+      (x.missed ? "A line the scan missed" : "Receipt says <code>" + esc(x.read) + "</code>") +
+      '</span><button type="button" class="link" data-do="not">' + (x.missed ? "Remove" : x.not ? "Put back" : "Not an item") + "</button></div>" +
+      '<div class="grid">' +
+      field("Product, variety", "want", x.want, 'placeholder="Tomatoes, Plum" maxlength="80"' + (x.not ? " disabled" : "")) +
+      field(x.unit === "lb" ? "Pounds" : "Quantity", "qty", x.qty, 'type="number" min="0" step="any" inputmode="decimal"' + (x.not ? " disabled" : "")) +
+      field("Paid $", "paid", x.paid === "" ? "" : (+x.paid).toFixed(2), 'type="number" step="0.01" inputmode="decimal"' + (x.not ? " disabled" : "")) +
+      '</div><p class="sm hint">' + (x.not ? "" : hint) + "</p></li>"
+    );
+  }
+  const rows = (r) => r.items.map(row).join("");
+  function draw(n) {
+    const r = receipts[n],
+      el = document.createElement("section");
+    el.className = "card";
+    el.dataset.n = n;
+    el.innerHTML =
+      '<div class="top"><h2>Receipt ' + (n + 1) + '</h2><button type="button" class="link" data-do="drop">Remove receipt</button></div><div class="two"><a href="' + r.photo + '" target="_blank" rel="noopener"><img class="photo" alt="Receipt photo, opens larger" src="' + r.photo + '" /></a><div><div class="head">' +
+      field("Store", "store", r.store, 'maxlength="40"') + field("Date", "date", r.date, 'type="date"') + field("Total $", "total", r.total, 'type="number" step="0.01" inputmode="decimal"') +
+      '</div><p class="sm mut">Change only what is wrong. What you leave filled in counts as right.</p><ul class="items">' + rows(r) +
+      '</ul><button type="button" data-do="missed">+ Add a line the scan missed</button><p><label>Anything else wrong? (optional)<input data-f="note" maxlength="300" /></label></p></div></div>';
+    $("#list").append(el);
+    report();
+  }
+
+  const at = (t) => {
+    const card = t.closest("[data-n]"),
+      li = t.closest("li[data-i]"),
+      r = card && receipts[+card.dataset.n];
+    return { card, li, r, x: li && r.items[+li.dataset.i] };
+  };
+  $("#list").addEventListener("input", (e) => {
+    const f = e.target.dataset.f,
+      { li, r, x } = at(e.target);
+    if (!f) return;
+    const v = e.target.value.trim(),
+      num = f === "qty" || f === "paid" || f === "total";
+    (x || r)[f] = num ? (v === "" ? "" : +v) : v;
+    if (x && f === "want") {
+      li.classList.toggle("ask", !v);
+      li.querySelector(".hint").hidden = !!v;
+    }
+    report();
+  });
+  $("#list").addEventListener("click", (e) => {
+    const what = e.target.dataset.do;
+    if (!what) return;
+    const { card, r, x } = at(e.target),
+      i = x && r.items.indexOf(x);
+    if (what === "drop") {
+      URL.revokeObjectURL(r.photo);
+      receipts[+card.dataset.n] = null;
+      card.remove();
+      $("#files").focus();
+      return report();
+    }
+    if (what === "yes") x.want = x.said.text;
+    if (what === "not") x.missed ? r.items.splice(i, 1) : (x.not = !x.not);
+    if (what === "missed") r.items.push({ missed: true, read: "", want: "", qty: 1, paid: "", unit: "each" });
+    card.querySelector(".items").innerHTML = rows(r);
+    (card.querySelectorAll(".items li")[what === "missed" ? r.items.length - 1 : i]?.querySelector("input:not(:disabled), button") || card.querySelector('[data-do="missed"]')).focus();
+    report();
+  });
+
+  function report() {
+    const on = receipts.filter(Boolean);
+    $("#out").hidden = !on.length;
+    $("#copied").textContent = "";
+    let fixed = 0,
+      open = 0,
+      lines = 0;
+    const out = {
+      grocialRules: 1,
+      rules,
+      receipts: on.map(({ photo, items, ...r }) => ({
+        ...r,
+        items: items.map(({ said, ...x }) => {
+          lines++;
+          if (!x.not && !x.want) open++;
+          else if (x.not || x.missed || !said?.sure || !T.same(said.text, x.want) || x.qty !== x.qtyRead || x.paid !== x.paidRead) fixed++;
+          return { ...x, ...(said ? { said: said.text, sure: said.sure } : {}) };
+        }),
+      })),
+    };
+    $("#report").value = JSON.stringify(out);
+    $("#count").textContent = lines + " lines: " + (lines - fixed - open) + " right by themselves, " + fixed + " corrected or answered by you" + (open ? ", " + open + " still without an answer (yellow)." : ".");
+  }
+  $("#copy").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText($("#report").value);
+      $("#copied").textContent = "Copied. Paste it in the chat.";
+    } catch (e) {
+      $("#report").select();
+      $("#copied").textContent = "Press Ctrl+C (or hold and tap Copy) to copy the marked text.";
+    }
+  });
+  $("#save").addEventListener("click", () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([$("#report").value], { type: "application/json" }));
+    a.download = "receipt-report-" + today() + ".json";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+
+  $("#files").addEventListener("change", (e) => {
+    add([...e.target.files]);
+    e.target.value = ""; // the same photo can be picked again
+  });
+  const drop = $("#drop");
+  for (const t of ["dragover", "dragleave", "drop"])
+    document.addEventListener(t, (e) => {
+      e.preventDefault();
+      drop.classList.toggle("over", t === "dragover");
+      if (t === "drop") add([...e.dataTransfer.files].filter((f) => f.type.startsWith("image/")));
+    });
+  addEventListener("beforeunload", (e) => {
+    if (receipts.some(Boolean) && !$("#copied").textContent) e.preventDefault();
+  });
+</script>
+</body>
+</html>

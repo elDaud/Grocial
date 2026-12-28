@@ -1,0 +1,13 @@
+[
+  {"read":"WB VIT D MILK","is":"Milk, Whole","sure":true},
+  {"read":"WB VANILLA","is":"Ice cream, Vanilla","sure":false},
+  {"read":"VANILLA EXTRACT","is":"Vanilla extract","sure":true},
+  {"read":"TOMATO PLUM","is":"Tomato, Plum","sure":true},
+  {"read":"PIZZA CRUST","is":"Pizza crust","sure":true},
+  {"read":"SHREDDED PIZZA","is":"Cheese","sure":true},
+  {"read":"ANGEL HAIR","is":"Pasta","sure":true},
+  {"read":"KIWI FRUIT","is":"Kiwis","sure":true},
+  {"read":"GV WHL MLK","is":"Milk, Whole","sure":true},
+  {"read":"SOYA CHUNKS","is":"Soya chunks","sure":true},
+  {"read":"BANANAS","is":"Banana","sure":true}
+]
