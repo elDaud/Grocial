@@ -203,6 +203,8 @@
     ["Costco", /(?:^|\n).{0,3}WHOLESALE\n|\bBOTTOM OF BASKET\b|\bBOB COUNT\b|\bTPD \d|\bINSTANT SAVINGS\b|\bSHOP CARD\b|(?:\bKS [A-Z]{3}[^]*){3}/],
     ["Target", /\bEXPECT M\w{2,3} PAY LESS\b|\bTARGET (?:COM|PHARMACY|CIRCLE)\b|\bRED ?CARD\b|(?:^|\n)HEALTH BEAUTY COSMETICS\b/],
     ["Trader Joe's", /\bTRADER JOE/],
+    // "Spicy and Fresh Bazaar" in tiny print under the logo, or the shop's phone number
+    ["Spresh", /\b[SB]P?\w{1,4} AND \w{2,3}SH B\w{0,3}AR\b|\b716 836 0200\b/],
   ];
   // other big stores, by the name at the top
   const CHAIN = /^(?:.{0,4} |O|W)?(ASDA|SAFEWAY|PUBLIX|MEIJER|FOOD ?LION|SHOP ?RITE|ALBERTSONS|H E B|HEB|WINCO|HARRIS TEETER|GIANT EAGLE|GIANT|STOP SHOP|STOP AND SHOP|PRICE CHOPPER|TOPS|LIDL|SPROUTS|HY VEE|FRED MEYER|RALPHS|COSTCO|TARGET|KROGER|W?EGMANS|ALDI|WALMART|WHOLE ?FOODS|TRADER ?JOE ?S|SAFEWAYS|BROOKSHIRE ?S|BJ ?S|GROCERY ?OUTLET|KEY FOOD|WEIS|MARKET BASKET|PRICE ?RITE|SMART FINAL|SMART AND FINAL|SAVE MART|QFC|FRY ?S|KING SOOPERS|CITY MARKET|FRESH THYME|NATURAL GROCERS|H MART|99 RANCH|STATER BROS|VONS|ACME|JEWEL OSCO|SHAW ?S|HANNAFORD|INGLES|PIGGLY WIGGLY|WINN ?DIXIE|DOLLAR GENERAL|DOLLAR TREE|FAMILY DOLLAR|WALGREENS|CVS|RITE AID|AMAZON FRESH)\b/;
@@ -1099,7 +1101,7 @@
   const SAID = new Set(COMMON.flatMap((x) => x[0]));
   // makers whose name is, on nearly every receipt, one kind of thing
   const MAKER = [
-    [/\bcheetos?\b/, "Cheetos"], [/\btabasco\b|\bredhot\b|\bred hot\b|\btapatio\b|\bcholula\b/, "Hot sauce"], [/^(?!.*\b(?:broth|crumb|bread|stock)).*\bp(?:ro)?gr[eu]?ss?s?[uo]?\w*\b|^(?!.*\b(?:broth|stock|sauce|bean|juice)).*\bc(?:a?mp)b(?:e?l)*s?\b/, "Soup"], [/\bcanada dry\b|\bpoppi?\b|\bolipop\b|\bschweppes\b|\bmtn dew\b|\bmountain dew\b|\b7 ?up\b|\bfanta\b(?! grape)/, "Soda"],
+    [/\bkurkure\b/, "Chips"], [/\bcheetos?\b/, "Cheetos"], [/\btabasco\b|\bredhot\b|\bred hot\b|\btapatio\b|\bcholula\b/, "Hot sauce"], [/^(?!.*\b(?:broth|crumb|bread|stock)).*\bp(?:ro)?gr[eu]?ss?s?[uo]?\w*\b|^(?!.*\b(?:broth|stock|sauce|bean|juice)).*\bc(?:a?mp)b(?:e?l)*s?\b/, "Soup"], [/\bcanada dry\b|\bpoppi?\b|\bolipop\b|\bschweppes\b|\bmtn dew\b|\bmountain dew\b|\b7 ?up\b|\bfanta\b(?! grape)/, "Soda"],
     [/\balani\b|\bmonster (?!cookie)|\bmonster\w{4,}|\bmegamonster\w*|\brockstar\b/, "Energy drink"], [/^simply (?!orange|lemon|lime|oj)(?:\w+)$/, "Juice"], [/\blaughing cow\b|\bbabybel\b/, "Cheese"], [/\bmeow mix\b|\b9 ?lives\b/, "Cat food"], [/\bsantitas\b/, "Tortilla chips"], [/\bmio (?!mio)/, "Water enhancer"], [/\butz (?:ket|pot|rip|wav|chip)/, "Potato chips"], [/\bhrshy?s?\b(?!.*(?:syr|coc|milk))|\bhersheys? (?:s )?(?:min|bar|nug|dark|milk choc)|\bghirardelli\b|\blindt\b/, "Chocolate"], [/\b(?:trolli|sour patch|swedish fish|airheads?|mike ?(?:and|n) ?ike)\b/, "Candy"],
     [/\bdaisy (?:single|cott)/, "Cottage cheese"], [/\bgood culture\b/, "Cottage cheese"], [/\bnissin\b|\bmaruchan\b|\btop ramen\b/, "Ramen"], [/\bstarkist\b|\bstrkst\b|\bbumble ?bee\b|\bbmbe\b/, "Tuna"], [/\bstumptown\b|\bmax(?:well)? h(?:ou)?se\b|\blavazza\b/, "Coffee"], [/\bscotch ?brite\b/, "Sponges"], [/\bozarka\b|\bcrystal geyser\b|\barrowhead\b/, "Water"], [/\byogi\b|\btrad(?:itional)? (?:og|org|med)|\bbigelow\b|\btwinings\b|\blipton\b/, "Tea"], [/\bamy ?s (?:scr|br|bowl|mac|ench|bur)/, "Frozen meals"], [/\bkind bar\b|\blarabar\b|\bluna bar\b|\bclif\b|\brxbar\b/, "Protein bars"], [/\bcuties\b|\bhalos\b/, "Mandarins"], [/\bdove men (?:bw|body)/, "Body wash"], [/\bheluva\b/, "Dip"], [/\bjust bare\b/, "Chicken"], [/\bgraza\b/, "Olive oil"],
     [/^(?!.*\b(?:cereal|milk|cream|creamer|syrup|cookies?|baking|cocoa|pudding|spread|butter cups cer)\b).*\b(?:butterfinger|snickers|twix|kit kat|skittles|starburst|haribo|sweetarts?|milky way|jolly rancher|twizzlers?|reeses?|reese s)\b/, "Candy"], [/^(?:hershey\w* (?:s )?)?kisses\b/, "Candy"],
@@ -1112,6 +1114,12 @@
     [/\bbounty\b/, "Paper towels"], [/\bcottonelle\b|\bcharmin\b|\bchrmn\b|\bangel soft\b/, "Toilet paper"], [/\bpuffs (?:tiss|fac|plus|ultra)\w*|^puffs\b|\bkleenex\b/, "Tissues"], [/\bduracell\b|\benergizer\b/, "Batteries"], [/\bcolgate\b|\bcrest\b|\bsensodyne\b|\bpronamel\b/, "Toothpaste"], [/\bgain\b|\btide\b|\bpersil\b/, "Laundry detergent"], [/\bcascade\b/, "Dishwasher detergent"], [/\bpowerade\b|\bgatorade\b/, "Sports drink"],
     [/\bcountry crock\b|\bcntry crock\b/, "Margarine"], [/\blistoo?erine\b/, "Mouthwash"], [/\bbarebells\b|\bquest bar\b|\bkind bar\b/, "Protein bars"], [/\bcheetos?\b/, "Cheetos"], [/\bdoritos?\b/, "Doritos"], [/\bpringles?\b/, "Potato chips"], [/\bla ?croix\b|\bspindrift\b/, "Sparkling water"], [/\bwheat thins?\b|\btriscuits?\b|\britz\b/, "Crackers"], [/\boreos?\b|\bc\w*ahoy\b|\bchips ahoy\b/, "Cookies"], [/\bpepsi\b|\bcoke\b|\bcoca ?cola\b|\bsprite\b|\bdr pepper\b/, "Soda"], [/\bprego\b|\bragu\b/, "Pasta sauce"], [/\bhellmann?s?\b/, "Mayonnaise"], [/\bfolgers\b|\bmaxwell house\b/, "Coffee"], [/\bhuggies\b|\bpampers\b|\bluvs\b/, "Diapers"],
   ];
+  // chips are bought by brand, so the brand is the variety: "LAYS MAGIC MASALA" is Chips, Lay's
+  const CHIPS = [[/\blay ?s\b/, "Lay's"], [/\bruffles\b/, "Ruffles"], [/\bpringles?\b/, "Pringles"], [/\bkurkure\b/, "Kurkure"], [/\butz\b/, "Utz"], [/\bcape cod\b/, "Cape Cod"], [/\bkettle brand\b/, "Kettle Brand"]];
+  const byMaker = (name, low) => {
+    const of = /^(?:Potato chips|Chips)$/.test(name) && CHIPS.find(([re]) => re.test(low));
+    return { name, kind: of ? of[1] : "", known: true, clear: true, head: of ? "chips" : null, maker: true };
+  };
   // A short form that isn't in SHORT, when only one word it knows can be meant: all the consonants and none in another
   // order ("KETCHP", "SMTHIES"), or its beginning ("CONDITIO", "CHOCOLA")
   let KNOWN = null;
@@ -1145,11 +1153,11 @@
       cap = (t) => t && t[0].toUpperCase() + t.slice(1);
     const low = String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, " "),
       made = MAKER.find(([re]) => re.test(low));
-    if (made) return { name: made[1], kind: "", known: true, clear: true, head: null, maker: true };
+    if (made) return byMaker(made[1], low);
     const brand = BRANDS.find(([re]) => re.test(low));
     if (brand) {
       const into = madeOf(got);
-      if (!into || into[1] === brand[1] || (into[0] && TASTE.test(into[0]))) return { name: brand[1], kind: "", known: true, clear: true, head: null, maker: true };
+      if (!into || into[1] === brand[1] || (into[0] && TASTE.test(into[0]))) return byMaker(brand[1], low);
     }
     for (const [need, called] of COMMON) {
       if (!need.every((w) => got.includes(w))) continue;
@@ -1360,6 +1368,9 @@
         is = bare(add.name),
         same = products.find((p) => p.names.some((n) => bare(n) === is));
       if (same) return { id: same.id, sure: add.clear, add };
+      // potato chips are your Chips
+      const chips = add.clear && add.name === "Potato chips" && products.find((p) => p.names.some((n) => bare(n) === bare("Chips")));
+      if (chips) return { id: chips.id, sure: true, add };
       // "CHEDDAR SLCS" is your Cheese, in the variety Cheddar
       const cheese = add.clear && /^(Cheddar|Mozzarella|Swiss|Provolone|Gouda|Colby|Colby Jack|Pepper Jack|Monterey Jack|American|Muenster|Havarti) cheese$/i.exec(add.name),
         plain = cheese && products.find((p) => p.names.some((n) => bare(n) === "cheese"));
@@ -1375,7 +1386,7 @@
     return m ? { ...m, add } : { id: null, sure: false, add };
   }
   // sold in kinds at different prices: Gala and Honeycrisp apples. Other kinds ("large" eggs) go by the product's name
-  const VARIED = /^(cheese|apple|orange|grape|potato|tomato|onion|mango|lettuce|rice|cherry|pear|plum|mushroom|bell|pepper)$/;
+  const VARIED = /^(cheese|apple|orange|grape|potato|tomato|onion|mango|lettuce|rice|cherry|pear|plum|mushroom|bell|pepper|chips)$/;
 
   // the name in full words, for guessing its category: "GRND BF" -> "ground beef"
   const plain = (name) => readName(name).join(" ");

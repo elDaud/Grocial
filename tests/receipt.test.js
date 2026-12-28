@@ -862,4 +862,19 @@ test('[parse] the same letter after every name is not part of it, a weight under
   eq([r.items.map((x) => x.qty), r.tax, r.diff], [[1, 1.26, 2], 0.78, 0]);
 });
 
+test('[match] chips go by their brand as the variety, and Spresh is known by the line under its logo', () => {
+  const { choose } = require('../js/receipt');
+  const m = (n, names) => { const c = choose(n, names.map((x) => ({ id: x, names: [x] }))); return [c.id || c.add.name, c.sure || (c.add.known && c.add.clear), c.add.kind]; };
+  eq(m('LAYS MAGIC MASALA', ['Chips']), ['Chips', true, "Lay's"]);
+  eq(m('KURKURE MASALA MUNCH W', ['Chips']), ['Chips', true, 'Kurkure']);
+  eq(m('KURKURE MASALA MUNCH W', ['Milk']), ['Chips', true, 'Kurkure']);
+  eq(m('WEG POTATO CHIPS', ['Chips']), ['Chips', true, '']);
+  const shop = [...stores, { id: 'spresh', n: 'Spresh' }];
+  for (const top of ['Bpy and insh Bzar', 'Bpiy and Frash Baar', '(716) 836-0200']) {
+    const at = (list) => parseReceipt([top, 'THANK YOU FOR SHOPPING WITH US', 'LAYS MAGIC MASALA $0.99 F', 'BALANCE DUE $0.99'], { stores: list, today: '2026-12-28' });
+    eq([at(shop).store, at(stores).storeName], ['spresh', 'Spresh'], top);
+  }
+  eq(parseReceipt(['Rice and Fish Bar', 'LAYS MAGIC MASALA $0.99 F', 'BALANCE DUE $0.99'], { stores: shop, today: '2026-12-28' }).store, null);
+});
+
 run();
