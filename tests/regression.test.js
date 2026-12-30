@@ -1796,7 +1796,7 @@ test('[share] near names: spelling, word order and other names match; extra word
       P('v1', 'Vanilla essence', 'Condiments', 'lb', { walmart: [4, 1, 'lb'] }),
       P('r1', 'Basmati rice', 'Cereals', 'lb', { walmart: [2, 1, 'lb'] }),
       P('b1', 'Brown bread', 'Cereals', 'each', { walmart: [3, 1, 'each'] })] },
-    { hash: '#prices', community: { grocial: 1, packs: [{ grocial: 1, by: 'HR', at: today, stores: [{ id: 'z', n: 'Zubaidah' }], items: [
+    { hash: '#prices', community: { grocial: 1, packs: [{ grocial: 1, by: 'Sam', at: today, stores: [{ id: 'z', n: 'Zubaidah' }], items: [
       { n: 'green chili', u: 'lb', p: { z: [{ price: 1.99, size: 1, unit: 'lb', at: today }] } },
       { n: 'Okra', u: 'lb', p: { z: [{ price: 1.49, size: 1, unit: 'lb', at: today }] } },
       { n: 'essesnce vanilla', u: 'lb', p: { z: [{ price: 1.99, size: 1, unit: 'lb', at: today }] } },
@@ -1807,10 +1807,10 @@ test('[share] near names: spelling, word order and other names match; extra word
     await page.waitForSelector('#commAsk:not(.hide)');
     const rows = await page.$$eval('#ptable tbody tr', trs => trs.map(t => (t.innerText + ' ' + [...t.querySelectorAll('[title]')].map(e => e.title).join(' ')).replace(/\s+/g, ' ')));
     for (const [n, pr] of [['Green chilli', '$1.99'], ['Bhindi', '$1.49'], ['Vanilla essence', '$1.99']])
-      ok(rows.some(r => r.startsWith(n) && r.includes(pr) && /HR's price/.test(r)), n + ' uses the shared price\n' + rows.join('\n'));
+      ok(rows.some(r => r.startsWith(n) && r.includes(pr) && /Sam's price/.test(r)), n + ' uses the shared price\n' + rows.join('\n'));
     // rice and bread wait for an answer; nothing is added yet
     eq((await stored(page)).products.length, 5, 'nothing added while asking');
-    ok(/HR shared rice\. Is it the same as your Basmati rice\?[\s\S]*2 to check/.test(await page.locator('#commAsk').innerText()), await page.locator('#commAsk').innerText());
+    ok(/Sam shared rice\. Is it the same as your Basmati rice\?[\s\S]*2 to check/.test(await page.locator('#commAsk').innerText()), await page.locator('#commAsk').innerText());
     await page.click('#commAsk button[data-same]');
     await page.waitForFunction(() => /bread/.test(document.querySelector('#commAsk').innerText));
     eq((await stored(page)).products.find(p => p.id === 'r1').aka, ['rice'], 'Same adds the shared name under Also called');
@@ -1828,7 +1828,7 @@ test('[share] near names: spelling, word order and other names match; extra word
 test('[share] shared products you do not have are added to your price list once; a deleted one can be added back', async () => {
   const today = new Date().toISOString().slice(0, 10);
   const o = await open({ products: [P('m1', 'Whole milk', 'Dairy', 'gal', { walmart: [3.48, 1, 'gal'] })] },
-    { hash: '#prices', community: { grocial: 1, packs: [{ grocial: 1, by: 'HR', at: today, stores: [{ id: 'w', n: 'Walmart' }, { id: 'a', n: 'Aldi' }, { id: 'z', n: 'Zubaidah' }], items: [
+    { hash: '#prices', community: { grocial: 1, packs: [{ grocial: 1, by: 'Sam', at: today, stores: [{ id: 'w', n: 'Walmart' }, { id: 'a', n: 'Aldi' }, { id: 'z', n: 'Zubaidah' }], items: [
       { n: 'Whole milk', u: 'gal', c: 'Dairy', p: { w: [{ price: 2.99, size: 1, unit: 'gal', at: today }] } },
       { n: 'Okra', u: 'lb', c: 'Vegetables', p: { w: [{ price: 2.5, size: 1, unit: 'lb', at: today }], a: [{ price: 1.99, size: 1, unit: 'lb', at: today }] } },
       { n: 'Chicken thigh', u: 'lb', c: 'Meats', p: { w: [{ price: 1.5, size: 1, unit: 'lb', at: today }], z: [{ price: 2.99, size: 1, unit: 'lb', at: today }] } }] }] } });
@@ -1840,7 +1840,7 @@ test('[share] shared products you do not have are added to your price list once;
     eq(st.products.find(p => p.name === 'Okra').prices, {}, 'no prices of your own');
     eq(st.settings.commAdded.sort(), ['chicken thigh', 'okra']);
     const table = await page.locator('#ptable').innerText();
-    ok(/Okra[\s\S]*from the community/.test(table) && /HR's price/.test(await page.locator('#ptable').innerHTML()), table);
+    ok(/Okra[\s\S]*from the community/.test(table) && /Sam's price/.test(await page.locator('#ptable').innerHTML()), table);
     ok(await page.locator('#commBox').isHidden(), 'nothing left to add');
     // delete Okra: it isn't added back on reload, and shows under From the community
     await page.click('#ptable button[data-del="' + st.products.find(p => p.name === 'Okra').id + '"]');
@@ -1862,7 +1862,7 @@ test('[share] the COMMUNITY switch off: no shared prices, no Save together, noth
   let fetched = false;
   const o = await open({ products: [P('m1', 'Whole milk', 'Dairy', 'gal', { walmart: [3.48, 1, 'gal'] }), { ...P('k1', 'Okra', 'Vegetables', 'lb', {}), fromCommunity: true }],
       list: { items: [{ id: 'm1', qty: 1 }] }, settings: { ...NEUTRAL, shareName: 'Sara' } },
-    { hash: '#prices', inbox: 'https://inbox.example/submit', communityOff: true, community: { grocial: 1, packs: [{ grocial: 1, by: 'HR', at: today, stores: [{ id: 'w', n: 'Walmart' }], items: [
+    { hash: '#prices', inbox: 'https://inbox.example/submit', communityOff: true, community: { grocial: 1, packs: [{ grocial: 1, by: 'Sam', at: today, stores: [{ id: 'w', n: 'Walmart' }], items: [
       { n: 'Whole milk', u: 'gal', c: 'Dairy', p: { w: [{ price: 2.99, size: 1, unit: 'gal', at: today }] } },
       { n: 'Chicken thigh', u: 'lb', c: 'Meats', p: { w: [{ price: 1.5, size: 1, unit: 'lb', at: today }] } }] }] } });
   try {
@@ -1876,7 +1876,7 @@ test('[share] the COMMUNITY switch off: no shared prices, no Save together, noth
     ok(await page.locator('#shLink').isVisible(), 'friend sharing still there');
     ok(await page.locator('#commBox').isHidden() && await page.locator('#commAsk').isHidden() && await page.locator('#shComm').isHidden(), 'community UI hidden');
     const table = await page.locator('#ptable').innerText();
-    ok(!/from the community|\$2\.99/.test(table) && !/HR's price/.test(await page.locator('#ptable').innerHTML()), table);
+    ok(!/from the community|\$2\.99/.test(table) && !/Sam's price/.test(await page.locator('#ptable').innerHTML()), table);
     const st = await stored(page);
     eq(st.products.map(p => p.name).sort(), ['Okra', 'Whole milk'], 'nothing added, nothing removed');
     eq(o.errors, [], 'page errors');
@@ -1918,7 +1918,7 @@ test('[review] Reset to starter prices is hidden with no starter prices; Start o
 
 test('[review] with a ZIP set, shared prices from another ZIP region are left out', async () => {
   const today = new Date().toISOString().slice(0, 10);
-  const community = { grocial: 1, packs: [{ grocial: 1, by: 'HR', area: '14226', at: today, stores: [{ id: 'w', n: 'Wegmans' }], items: [
+  const community = { grocial: 1, packs: [{ grocial: 1, by: 'Sam', area: '14226', at: today, stores: [{ id: 'w', n: 'Wegmans' }], items: [
     { n: 'Whole milk', u: 'gal', p: { w: [{ price: 2.79, size: 1, unit: 'gal', at: today }] } }] }] };
   const run1 = async (area, want) => {
     const { page, ctx, errors } = await open({ products: [P('m', 'Whole milk', 'Dairy', 'gal', { walmart: [3.5, 1, 'gal'] })], list: { items: [{ id: 'm', qty: 1 }] },
