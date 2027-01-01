@@ -295,7 +295,7 @@ test('[list] a product is found by a variety or brand it is sold as, and "sugar"
     eq(await names('rotini'), ['Pasta (Rotini)']);
     eq(await names('pasta'), [], 'own name, nothing else by it: closed');
     eq(await names('penne'), ['Pasta'], 'a shape with no price yet');
-    ok((await page.textContent('#sugg li')).includes('for penne'));
+    ok((await page.textContent('#sugg li')).includes('no Penne price yet'));
     eq(await names('lays'), ['Chips'], 'a brand with no price yet');
     eq(await names('sugar'), ['Sugar', 'Powdered sugar']);
     eq(await names('milk'), ['Milk', 'Evaporated milk']);
@@ -310,6 +310,21 @@ test('[list] a product is found by a variety or brand it is sold as, and "sugar"
     eq((await stored(page)).list.items, [{ id: 'chi', qty: 1, u: 'var:alaqsa:Kurkure' }]);
     await page.evaluate(() => (location.hash = '#prices')); await page.fill('#q', 'rotini');
     eq(await page.$$eval('#ptable tbody tr[data-row]', l => l.map(x => x.dataset.row)), ['pas']);
+  });
+});
+
+test('[list] apple varieties: appl, gal and honey, with and without a saved price for the variety', async () => {
+  const L = (price, label) => ({ price, size: 1, unit: 'lb', label, at: '2026-12-31', src: 'manual' });
+  const rest = [P('h', 'Honey', 'Condiments', 'lb', { walmart: [4, 1, 'lb'] }), P('j', 'Apple juice', 'Miscellaneous', 'gal', {})];
+  const sub = async (page, q) => { await page.fill('#pick', q); await page.focus('#pick'); return page.$$eval('#sugg li:not(.new) .sgn', l => l.map(x => x.children[0].textContent + ': ' + x.children[1].textContent)); };
+  await withPage({ products: [{ ...P('a', 'Apples', 'Fruits', 'lb', {}), prices: { walmart: L(1.5, 'Gala'), alaqsa: L(2, 'Honeycrisp') } }, ...rest] }, async page => {
+    eq(await sub(page, 'appl'), ['Apples: Fruits · Gala, Honeycrisp', 'Apple juice: Miscellaneous']);
+    eq(await sub(page, 'gal'), ['Apples (Gala): Fruits']);
+    eq(await sub(page, 'honey'), ['Honey: Condiments', 'Apples (Honeycrisp): Fruits']);
+  });
+  await withPage({ products: [P('a', 'Apples', 'Fruits', 'lb', { walmart: [1.5, 1, 'lb'] }), ...rest] }, async page => {
+    eq(await sub(page, 'gal'), ['Apples: Fruits · no Gala price yet']);
+    eq(await sub(page, 'honey'), ['Honey: Condiments', 'Apples: Fruits · no Honeycrisp price yet']);
   });
 });
 

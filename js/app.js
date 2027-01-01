@@ -2082,16 +2082,39 @@
     }
     return [...best.values()].sort((a, b) => a.r - b.r);
   }
-  // the product of yours that a well-known brand or variety is, though no price of yours says so: "penne" -> Pasta
+  // well-known varieties and brands, so "gal" and "honeyc" find your Apples before you have a price for that kind
+  const KINDS = Object.entries({
+    Apples: "Gala, Fuji, Honeycrisp, Granny Smith, McIntosh, Pink Lady, Cosmic Crisp, Red Delicious, Golden Delicious, Ambrosia, Envy, Jazz, Empire, Cortland, Braeburn, SnapDragon, Opal",
+    Pears: "Bartlett, Anjou, Bosc",
+    Oranges: "Navel, Valencia, Cara Cara",
+    Mango: "Ataulfo, Alphonso, Kesar, Tommy Atkins",
+    Grapes: "Cotton Candy, Concord",
+    Potatoes: "Russet, Yukon Gold, Idaho",
+    Tomatoes: "Roma, Beefsteak, Campari",
+    Mushrooms: "Baby bella, Cremini, Portobello, Shiitake",
+    Rice: "Basmati, Jasmine, Sona Masoori, Arborio",
+    Pasta: "Rotini, Penne, Spaghetti, Linguine, Fettuccine, Angel hair, Rigatoni, Ziti, Farfalle, Fusilli, Macaroni, Orzo",
+    Cheese: "Cheddar, Mozzarella, Provolone, Swiss, Parmesan, Gouda, Colby Jack, Pepper Jack, Feta",
+    Chips: "Kurkure, Lay's, Ruffles, Pringles",
+  }).map(([n, ks]) => [n, ks.split(", ")]);
+  // products of yours that a well-known brand or variety is, though no price of yours says so: "penne" -> Pasta
   function kindOf(q) {
-    if (nameKey(q).length < 3) return [];
+    const key = nameKey(q);
+    if (key.length < 3) return [];
+    const out = [],
+      add = (p, lab) => p && !out.some((x) => x.p === p) && out.push({ p, lab });
+    for (const [n, ks] of KINDS) {
+      const lab = ks.find((k) => nameKey(k).startsWith(key));
+      if (lab) add(findProduct(n), lab);
+    }
     const c = window.GrocialReceipt.commonName(q);
-    if (!c.known || !c.clear || !c.name) return [];
-    const p = findProduct(c.name) || (c.head && (c.kind || / cheese$/i.test(c.name)) && findProduct(c.name.split(" ").at(-1)));
-    if (!p) return [];
-    // "coriander powder" has the product's own name in it: another product, not a kind of Cilantro
-    const own = namesOf(p).flatMap((n) => [nameKey(n), ...builtInNames(n)]).flatMap((n) => n.split(" "));
-    return nameKey(q).split(" ").some((w) => own.includes(w)) ? [] : [p];
+    if (!out.length && c.known && c.clear && c.name) {
+      const p = findProduct(c.name) || (c.head && (c.kind || / cheese$/i.test(c.name)) && findProduct(c.name.split(" ").at(-1)));
+      // "coriander powder" has the product's own name in it: another product, not a kind of Cilantro
+      const own = p ? namesOf(p).flatMap((n) => [nameKey(n), ...builtInNames(n)]).flatMap((n) => n.split(" ")) : [];
+      if (!key.split(" ").some((w) => own.includes(w))) add(p, c.kind || q);
+    }
+    return out;
   }
   function matchProducts(q, max = 6) {
     const raw = norm(q);
@@ -2122,9 +2145,9 @@
         if (best == null && varsFor(p, q).length) best = 1;
         return best == null ? null : { p, score: best };
       })
-      .concat(kindOf(q).map((p) => ({ p, score: 4 })))
+      .concat(kindOf(q).map(({ p }) => ({ p, score: 4 })))
       .filter((x, i, all) => x && all.findIndex((y) => y && y.p === x.p) === i)
-      .sort((a, b) => a.score - b.score || a.p.name.localeCompare(b.p.name))
+      .sort((a, b) => a.score - b.score || a.p.name.split(" ").length - b.p.name.split(" ").length || a.p.name.localeCompare(b.p.name))
       .slice(0, max)
       .map((x) => x.p);
   }
@@ -2165,6 +2188,15 @@
   }
   // the typed words are in the product's own name or an other name, so its varieties aren't what was asked for
   const nameHas = (p, v) => namesOf(p).some((n) => norm(n).includes(norm(v)) || nameKey(n).includes(nameKey(v)));
+  // beside a suggestion: the kinds you have prices for, or that the kind you typed has no price yet
+  const kindsSold = (p) => {
+    const ks = [...new Set(varOpts(p).map((o) => o[6]))];
+    return ks.length ? " · " + ks.slice(0, 3).join(", ") + (ks.length > 3 ? " +" + (ks.length - 3) + " more" : "") : "";
+  };
+  const guessed = (p, v) => {
+    const g = kindOf(v).find((x) => x.p === p);
+    return g ? " · no " + g.lab + " price yet" : "";
+  };
   function renderSugg(force) {
     const v = $("#pick").value.trim(),
       box = $("#sugg");
@@ -2196,7 +2228,7 @@
         markWords(p.name + (kind ? " (" + kind.lab + ")" : ""), v) +
         '</strong><span class="sm mut">' +
         esc(p.category) +
-        (!kind && p !== exact && !nameHas(p, v) && kindOf(v).includes(p) ? " · for " + esc(v) : "") +
+        esc(kind ? "" : nameHas(p, v) || p === exact ? kindsSold(p) : guessed(p, v)) +
         "</span></span>" +
         (c
           ? '<span class="sgp" style="--sc:' + c.s.c + '"><b>' + rmoney(c.r) + "/" + esc(ul(p.unit)) + '</b><span class="sm"><i class="dot"></i>' + esc(c.s.n) + "</span></span>"
