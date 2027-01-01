@@ -1441,6 +1441,31 @@
     ["strawberries|carrots", 1, "lb"], ["potatoes", 5, "lb"], ["onions", 3, "lb"], ["mushrooms", 8, "oz"], ["grape tomatoes|cherry tomatoes", 10, "oz"],
   ].map(([re, size, unit]) => [new RegExp("\\b(?:" + re + ")\\b"), size, unit]);
 
+  // The sizes to tap when the receipt doesn't say, most usual first. The first name found in the product's own is used
+  const PACKS = [
+    ["flour|atta|maida|besan|sugar", "5 lb,2 lb,10 lb,20 lb"], ["rice", "10 lb,20 lb,5 lb,2 lb"], ["almond milk|oat milk|soy milk|creamer", "1 half gal,1 qt,32 fl oz"], ["condensed milk|evaporated milk|coconut milk", ""], ["buttermilk|half and half|heavy cream|whipping cream", "1 qt,16 fl oz,1 half gal"],
+    ["milk", "1 gal,1 half gal,1 qt"], ["ice cream", "1.5 qt,1 half gal,16 fl oz"], ["cream cheese", "8 oz,16 oz"], ["peanut butter|almond butter", "16 oz,12 oz,28 oz,40 oz"], ["butter", "1 lb,8 oz,2 lb"], ["shredded cheese|cheese", "8 oz,16 oz,2 lb,5 lb"], ["yogurt|sour cream|cottage cheese|curd|dahi", "32 oz,16 oz,24 oz,5 lb"],
+    ["bread", "20 oz,24 oz,16 oz"], ["pasta|spaghetti|macaroni", "1 lb,12 oz,9 oz,2 lb"], ["salt", "26 oz,3 lb,4 lb"], ["olive oil", "17 fl oz,1 L,2 L"], ["oil", "48 fl oz,1 gal,1 half gal,32 fl oz"], ["juice|lemonade", "64 fl oz,52 fl oz,1 gal"],
+    ["lentils?|dal|beans?|chickpeas|peas", "2 lb,4 lb,1 lb,15 oz"], ["potato(?:es)?", "5 lb,10 lb,3 lb,1 lb"], ["onions?", "3 lb,2 lb,5 lb,10 lb"], ["eggs?", "1 dozen,1 box of 18,1 box of 30,1 pack of 6"],
+  ].map(([re, list]) => [new RegExp("\\b(?:" + re + ")\\b"), list]);
+  const ANY = { lb: "1 lb,8 oz,2 lb,5 lb", gal: "1 half gal,1 gal,1 qt,16 fl oz", each: "1 each,4 each,6 each,12 each", box12: "1 dozen,1 box of 18,1 box of 30", box18: "1 box of 18,1 dozen,1 box of 30" };
+  // at most four of [{ size, unit }]: first the ones given (the guess, your own packs), then the usual ones. The ones
+  // that give a normal price per lb come first, and the others only make it up to three
+  function packChoices({ food = "", cmp, each, first = [], range = null }) {
+    const M = MEASURE[BOX[cmp] ? "each" : cmp] || {},
+      amount = (e) => +e.size * (M[e.unit] ?? NaN),
+      rate = (e) => (each / amount(e)) * (BOX[cmp] || 1),
+      found = PACKS.find(([re]) => re.test(food.toLowerCase())),
+      sizes = (list) => (list || "").split(",").map((t) => ({ size: parseFloat(t), unit: t.replace(/^\S+ /, "") })).filter((e) => amount(e) > 0),
+      usual = sizes(found?.[1]),
+      out = [];
+    for (const e of [...first, ...(usual.length ? usual : sizes(ANY[cmp]))])
+      if (amount(e) > 0 && !out.some((o) => Math.abs(amount(o) / amount(e) - 1) < 0.01)) out.push({ size: +e.size, unit: e.unit });
+    const fits = (e) => !range || (rate(e) >= range.lo - 0.005 && rate(e) <= range.hi + 0.005),
+      fit = out.filter(fits);
+    return [...fit, ...out.filter((e) => !fits(e))].slice(0, Math.min(4, Math.max(3, fit.length)));
+  }
+
   // How much one of a line is, for its price per lb, piece or gal: { size, unit, sure, why, rate }.
   //   line: { name, each: the price of one, weighed }     cmp: what the product is compared by (lb, each, box12, box18, gal)
   //   food: the product's name     kept: [{ size, unit, price, exact }] what this line was last time, exact by item number
@@ -1548,7 +1573,7 @@
     return d < 0 ? { why: "lower", tick: false, price: p } : { why: "higher", tick: true, price: p };
   }
 
-  const api = { parseReceipt, bestOf, check, commonName, choose, anyMeat, VARIED, matchItem, closest, plain, sizeOf, sizesOf, packOf, rangeOf, findDuplicate, priceAdvice };
+  const api = { parseReceipt, bestOf, check, commonName, choose, anyMeat, VARIED, matchItem, closest, plain, sizeOf, sizesOf, packOf, packChoices, rangeOf, findDuplicate, priceAdvice };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.GrocialReceipt = api;
 })(typeof window !== "undefined" ? window : this);

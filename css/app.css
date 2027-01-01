@@ -3651,6 +3651,21 @@ button.tadd {
   gap: 8px;
   margin-top: 6px;
 }
+.scpick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.scpick button {
+  min-height: 44px;
+  padding: 6px 14px;
+}
+.scpick button[aria-pressed="true"] {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+  font-weight: 700;
+}
 .scsize input {
   width: 84px;
 }

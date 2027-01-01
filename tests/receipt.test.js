@@ -897,4 +897,33 @@ test('[size] butter at 2.49 is offered as 1 lb, not saved by itself', () => {
   eq([k.size, k.unit, k.sure, k.why], [1, 'lb', false, 'usual']);
 });
 
+test('[size] the sizes to tap: the guess first, then usual ones at a normal price', () => {
+  const { packChoices, rangeOf } = require('../js/receipt');
+  const at = (food, cmp, each, first) => packChoices({ food, cmp, each, first, range: rangeOf(require('../data/price-guide.json').items, [food], cmp) }).map((e) => e.size + ' ' + e.unit);
+  eq(at('Flour', 'lb', 2.49)[0], '5 lb');
+  eq(at('Butter', 'lb', 2.49, [{ size: 1, unit: 'lb' }]), ['1 lb', '8 oz', '2 lb']);
+  eq(at('Eggs', 'box12', 3.25)[0], '1 dozen');
+  ok(at('Something new', 'lb', 4).length > 1);
+});
+
+test('[scan] tap a size, or type another: only one of them counts', () => withScan(WEEK(), async (page) => {
+  await scan(page, 'budget', walmart('GV SOUR CREAM 007874200001 F 2.18 N', '2.18'));
+  const on = () => page.locator('.scpick [aria-pressed=true]').allInnerTexts();
+  const all = await page.locator('.scpick button').allInnerTexts();
+  ok(all[0] === '16 oz' && all.includes('32 oz'), all);
+  eq([await on(), await ticks(page)], [[], [false]]); // nothing picked for you
+  await page.click('.scpick button:text-is("32 oz")');
+  eq([await on(), await page.inputValue('[data-f=size]'), await ticks(page)], [['32 oz'], '32', [true]]);
+  await page.click('.scpick button:text-is("16 oz")');
+  eq([await on(), await page.inputValue('[data-f=size]')], [['16 oz'], '16']);
+  await page.locator('[data-f=size]').pressSequentially('0'); // typing, no tap needed first
+  eq(await on(), []);
+  await page.fill('[data-f=size]', '20');
+  await page.press('[data-f=size]', 'Tab');
+  eq([await on(), await ticks(page)], [[], [true]]);
+  await save(page);
+  const e = (await stored(page)).products.find((p) => p.name === 'Sour cream').prices.walmart;
+  eq([e.price, e.size, e.unit], [2.18, 20, 'oz']);
+}));
+
 run();
