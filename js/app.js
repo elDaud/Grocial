@@ -6775,10 +6775,17 @@
       done.push(adding.n + (adding.s ? " is compared again." : " added to your stores."));
     }
     let saved = 0;
+    const named = []; // each saved price by name, so a wrong one is seen without opening the receipt
     const sizes = [...sames, ...saves.filter((r) => scPack(r).sure || r.save)].map((r) => ({ r, k: scPack(r) })).filter((x) => +x.k.size > 0);
     for (const r of saves) {
       try {
-        if ((await scSavePrice(r)) !== false) saved++;
+        const k = scPack(r),
+          kind = scKind(r),
+          name = scProduct(r)?.name || scNewName(r);
+        if ((await scSavePrice(r)) !== false) {
+          saved++;
+          named.push([name + (kind ? " (" + kind + ")" : ""), +k.size === 1 && /^(each|box)/.test(k.unit) ? k.unit : +k.size + " " + k.unit, money(k.price)].join(", "));
+        }
       } catch (e) {
         err(e);
       }
@@ -6794,7 +6801,7 @@
     }
     scLearn(me.rows);
     scLearnSizes(sizes);
-    if (saved) done.push(plural(saved, "price") + " saved to your Price list.");
+    if (saved) done.push([plural(saved, "price") + " saved to your Price list:", named]);
     if (seen) done.push(plural(seen, "price") + " unchanged, now dated " + (me.date === today() ? "today" : fmtWhen(me.date)) + ".");
     if (me.log && dup && me.dup === "skip") done.push("The trip was already in your budget, so it wasn't logged again.");
     else if (me.log) {
@@ -6839,7 +6846,7 @@
     }
     renderAll();
     if (scan !== me) return;
-    const ul = "<ul>" + done.map((t) => "<li>" + esc(t) + "</li>").join("") + "</ul>",
+    const ul = "<ul>" + done.map((t) => (Array.isArray(t) ? "<li>" + esc(t[0]) + '<ul class="scnamed">' + t[1].map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul></li>" : "<li>" + esc(t) + "</li>")).join("") + "</ul>",
       from = me.from;
     if (auto) {
       auto.ids = new Set(me.rows.map((r) => r.pid));

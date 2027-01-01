@@ -318,7 +318,7 @@ const withScan = async (data, fn, opts) => {
   const o = await open(data, opts);
   try { await fn(o.page); eq(o.errors, [], 'page errors'); } finally { await o.ctx.close(); }
 };
-const save = async (page) => { await page.click('[data-sc=save]'); await page.waitForFunction(() => document.querySelector('#scT').textContent === 'Saved', null, { timeout: 4000 }); return text(page, '#scBody ul'); };
+const save = async (page) => { await page.click('[data-sc=save]'); await page.waitForFunction(() => document.querySelector('#scT').textContent === 'Saved', null, { timeout: 4000 }); return text(page, '#scBody > ul'); };
 const ticks = (page) => page.$$eval('#scRows .scrow', (ls) => ls.map((l) => l.querySelector('[data-f=save]')?.checked ?? null));
 const WEEK = () => ({
   products: [P('m', 'Whole milk', 'Dairy', 'gal', { walmart: [3.48, 1, 'gal'], wegmans: [3.99, 1, 'gal'] }), P('b', 'Bananas', 'Fruits', 'lb', { walmart: [0.6, 1, 'lb'] }),
@@ -360,6 +360,7 @@ test('[scan] a receipt that proves itself is saved without a review; Undo puts e
   const done = await text(page, '#scBody');
   ok(done.includes('add up to $30.72') && done.includes('$30.72 at Walmart logged') && done.includes('items taken off'), done);
   ok(done.includes('only in your budget') && (await page.locator('#scLeft li').allTextContents()).join().includes('Whole milk $2.98'), 'a lower price may be a sale: not saved on its own');
+  eq(await page.locator('.scnamed li').allTextContents(), ['Bananas, 1 lb, $0.70', 'Basmati rice, 10 lb, $11.50', 'Eggs, box of 18, $5.00', 'Paper towels, each, $9.97']);
   const now = await see();
   eq([now.trips.length, now.trips[0].amount, now.list.length, now.products.length], [1, 30.72, 1, 6]);
   await page.click('[data-sc=undo]');

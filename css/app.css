@@ -3692,6 +3692,10 @@ button.tadd {
 .sctot label {
   margin: 0;
 }
+.scnamed {
+  margin: 2px 0 6px;
+  padding-left: 16px;
+}
 .scok {
   color: var(--ok);
   font-weight: 600;
