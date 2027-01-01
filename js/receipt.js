@@ -129,7 +129,7 @@
   const FEE = /\d\.\d+\s?%/; // "OVRLND GIF: 1.00% $0.34", below the subtotal
   // printed for information under an item: not another item, and not taken off again
   const INFO = /\b(?:REG(?:ULAR)?|RE[A-Z]|MVP|CARD|CLUB|MEMBER) ?PRICE\b|\bCARD ?SAV|\bPRICE YOU PAY\b|\bCARTWHEEL\b|\b\d+ OFF \d|\bREFUND VAL|\bTARE\b|\bNEW BAL\b|\bREDUCED TO CLEAR\b|\bWAS \d|^RABAIS\b|\bSAV(?:E|ED|INGS?)\b/;
-  const DEPOSIT = /\bCRV\b|\bCA REDEMP|\bB(?:OT)?TL?E? DEP\w*|\bBOTTLE SALES\b|\bCONTAINER DEP|^(?:[A-Z] )?DEPOSIT\b|\b(?:CHECKOUT|REUSABLE|RE?CYC\w*) BAGS?\b|\bBAG (?:FEE|CHARGE|TAX)\b/;
+  const DEPOSIT = /\bCRV\b|\bCA REDEMP|\bB(?:OT)?TL?E? DEP\w*|\bBOTTLE SALES\b|\bCONTAINER DEP|\bCARB(?:ONATED)? DEP\w*|^(?:[A-Z] )?DEPOSIT\b|\b(?:CHECKOUT|REUSABLE|RE?CYC\w*) BAGS?\b|\bBAG (?:FEE|CHARGE|TAX)\b/;
   // money off that is sometimes printed without its minus
   const COUPON = /\b(E ?CPN|CPN|COUP[O0]N|DISCOUNT|CONTAINER TEND)\b/;
   const TOTAL = /^(?:GRAND |ORDER |PURCHASE |YOUR )?T[O0]TA[L1](?: (?:DUE|PURCHASE|SALE|AMOUNT|USD|INCL GST))?(?: \d|$)|^(?:BALANCE(?: DUE)?|BAL[A-Z]{2,5} DUE|AMOUNT DUE)(?: \d|$)/;
@@ -1101,7 +1101,7 @@
   const SAID = new Set(COMMON.flatMap((x) => x[0]));
   // makers whose name is, on nearly every receipt, one kind of thing
   const MAKER = [
-    [/\bkurkure\b/, "Chips"], [/\bcheetos?\b/, "Cheetos"], [/\btabasco\b|\bredhot\b|\bred hot\b|\btapatio\b|\bcholula\b/, "Hot sauce"], [/^(?!.*\b(?:broth|crumb|bread|stock)).*\bp(?:ro)?gr[eu]?ss?s?[uo]?\w*\b|^(?!.*\b(?:broth|stock|sauce|bean|juice)).*\bc(?:a?mp)b(?:e?l)*s?\b/, "Soup"], [/\bcanada dry\b|\bpoppi?\b|\bolipop\b|\bschweppes\b|\bmtn dew\b|\bmountain dew\b|\b7 ?up\b|\bfanta\b(?! grape)/, "Soda"],
+    [/\bkurkure\b/, "Chips"], [/\bstarry\b/, "Soda"], [/\bpav bhaji\b/, "Pav bhaji"], [/^(?!.*\bgarni).*\b(?:bqt|bouquet)\b/, "Flowers"], [/\bcheetos?\b/, "Cheetos"], [/\btabasco\b|\bredhot\b|\bred hot\b|\btapatio\b|\bcholula\b/, "Hot sauce"], [/^(?!.*\b(?:broth|crumb|bread|stock)).*\bp(?:ro)?gr[eu]?ss?s?[uo]?\w*\b|^(?!.*\b(?:broth|stock|sauce|bean|juice)).*\bc(?:a?mp)b(?:e?l)*s?\b/, "Soup"], [/\bcanada dry\b|\bpoppi?\b|\bolipop\b|\bschweppes\b|\bmtn dew\b|\bmountain dew\b|\b7 ?up\b|\bfanta\b(?! grape)/, "Soda"],
     [/\balani\b|\bmonster (?!cookie)|\bmonster\w{4,}|\bmegamonster\w*|\brockstar\b/, "Energy drink"], [/^simply (?!orange|lemon|lime|oj)(?:\w+)$/, "Juice"], [/\blaughing cow\b|\bbabybel\b/, "Cheese"], [/\bmeow mix\b|\b9 ?lives\b/, "Cat food"], [/\bsantitas\b/, "Tortilla chips"], [/\bmio (?!mio)/, "Water enhancer"], [/\butz (?:ket|pot|rip|wav|chip)/, "Potato chips"], [/\bhrshy?s?\b(?!.*(?:syr|coc|milk))|\bhersheys? (?:s )?(?:min|bar|nug|dark|milk choc)|\bghirardelli\b|\blindt\b/, "Chocolate"], [/\b(?:trolli|sour patch|swedish fish|airheads?|mike ?(?:and|n) ?ike)\b/, "Candy"],
     [/\bdaisy (?:single|cott)/, "Cottage cheese"], [/\bgood culture\b/, "Cottage cheese"], [/\bnissin\b|\bmaruchan\b|\btop ramen\b/, "Ramen"], [/\bstarkist\b|\bstrkst\b|\bbumble ?bee\b|\bbmbe\b/, "Tuna"], [/\bstumptown\b|\bmax(?:well)? h(?:ou)?se\b|\blavazza\b/, "Coffee"], [/\bscotch ?brite\b/, "Sponges"], [/\bozarka\b|\bcrystal geyser\b|\barrowhead\b/, "Water"], [/\byogi\b|\btrad(?:itional)? (?:og|org|med)|\bbigelow\b|\btwinings\b|\blipton\b/, "Tea"], [/\bamy ?s (?:scr|br|bowl|mac|ench|bur)/, "Frozen meals"], [/\bkind bar\b|\blarabar\b|\bluna bar\b|\bclif\b|\brxbar\b/, "Protein bars"], [/\bcuties\b|\bhalos\b/, "Mandarins"], [/\bdove men (?:bw|body)/, "Body wash"], [/\bheluva\b/, "Dip"], [/\bjust bare\b/, "Chicken"], [/\bgraza\b/, "Olive oil"],
     [/^(?!.*\b(?:cereal|milk|cream|creamer|syrup|cookies?|baking|cocoa|pudding|spread|butter cups cer)\b).*\b(?:butterfinger|snickers|twix|kit kat|skittles|starburst|haribo|sweetarts?|milky way|jolly rancher|twizzlers?|reeses?|reese s)\b/, "Candy"], [/^(?:hershey\w* (?:s )?)?kisses\b/, "Candy"],
@@ -1362,6 +1362,10 @@
       apart = m?.sure && add.clear && !add.maker && !wordsOf(add.name).some((w) => own.includes(w) || own.some((k) => KIND[k]?.has(w) || KIND[w]?.has(k))),
       exact = m?.sure && add.clear && products.find((p) => p.id !== m.id && p.names.some((n) => plainWords(n) === plainWords(add.name)) && wordsOf(add.name).length > own.length);
     if (exact) return { id: exact.id, sure: true, add };
+    // "SHRED CHEDDAR" is your Cheese, in the variety Cheddar
+    const cheese = add.clear && /^(Cheddar|Mozzarella|Swiss|Provolone|Gouda|Colby|Colby Jack|Pepper Jack|Monterey Jack|American|Muenster|Havarti) cheese$/i.exec(add.name),
+      isCheese = (p) => p.names.some((n) => plainWords(n) === "cheese");
+    if (cheese && m?.sure && isCheese(products.find((p) => p.id === m.id))) return { ...m, add: { ...add, kind: cheese[1], head: "cheese" } };
     if (m?.sure && !apart && !(add.maker && !products.find((p) => p.id === m.id).names.some((n) => wordsOf(n).some((w) => wordsOf(add.name).includes(w))))) return { ...m, add };
     if (add.known) {
       const bare = plainWords,
@@ -1371,9 +1375,7 @@
       // potato chips are your Chips
       const chips = add.clear && add.name === "Potato chips" && products.find((p) => p.names.some((n) => bare(n) === bare("Chips")));
       if (chips) return { id: chips.id, sure: true, add };
-      // "CHEDDAR SLCS" is your Cheese, in the variety Cheddar
-      const cheese = add.clear && /^(Cheddar|Mozzarella|Swiss|Provolone|Gouda|Colby|Colby Jack|Pepper Jack|Monterey Jack|American|Muenster|Havarti) cheese$/i.exec(add.name),
-        plain = cheese && products.find((p) => p.names.some((n) => bare(n) === "cheese"));
+      const plain = cheese && products.find(isCheese);
       if (plain) return { id: plain.id, sure: true, add: { ...add, kind: cheese[1], head: "cheese" } };
       if (add.maker) return { id: null, sure: false, add };
       if (m) {

@@ -877,4 +877,24 @@ test('[match] chips go by their brand as the variety, and Spresh is known by the
   eq(parseReceipt(['Rice and Fish Bar', 'LAYS MAGIC MASALA $0.99 F', 'BALANCE DUE $0.99'], { stores: shop, today: '2026-12-28' }).store, null);
 });
 
+test('[match] soda, flowers, pav bhaji and the kind of cheese', () => {
+  const { choose } = require('../js/receipt');
+  const m = (n, names) => { const c = choose(n, names.map((x) => ({ id: x, names: [x] }))); return [c.id || c.add.name, c.sure || (c.add.known && c.add.clear), c.add.kind]; };
+  eq(m('STARRY 10PK', ['Soda']), ['Soda', true, '']);
+  eq(m('BQT - ROSE (SS)', ['Milk']), ['Flowers', true, '']);
+  eq(m('VADILAL PAV BHAJI JU W', ['Milk']), ['Pav bhaji', true, '']);
+  eq(m('WB SHRED CHEDDAR', ['Cheese']), ['Cheese', true, 'Cheddar']);
+  eq(m('WB SHRED CHEDDAR', ['Cheese', 'Cheddar cheese'])[0], 'Cheddar cheese');
+});
+test('[parse] a soda deposit counts to the total but is not a product', () => {
+  const r = parseReceipt(['Wegmans', '12/31/26', 'STARRY 10PK 6.99 B', 'DP CARB DEPOSIT (.50) 0.50 F', 'BQT - ROSE (SS) 4.00 T', 'TAX 0.00', '**** BALANCE 11.49'], { stores, today: '2027-01-01' });
+  eq(r.items.map((x) => [x.name, x.price]), [['STARRY 10PK', 6.99], ['BQT - ROSE (SS)', 4]]);
+  eq([r.tax, r.total, r.diff], [0.5, 11.49, 0]); // deposits go with the tax
+});
+test('[size] butter at 2.49 is offered as 1 lb, not saved by itself', () => {
+  const { packOf, rangeOf } = require('../js/receipt');
+  const k = packOf({ name: 'WB UNS BUTTER 1/4S', each: 2.49, cmp: 'lb', food: 'Butter', range: rangeOf(require('../data/price-guide.json').items, ['Butter'], 'lb') });
+  eq([k.size, k.unit, k.sure, k.why], [1, 'lb', false, 'usual']);
+});
+
 run();
