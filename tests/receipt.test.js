@@ -290,6 +290,16 @@ test('[read] a tilted, shadowed photo is read on the device and adds up; nothing
   } finally { await ctx.close(); }
 });
 
+test('[parse] Whole Foods counts under the item, the item count the receipt prints, and what is never an item', () => {
+  const at = (ls) => parseReceipt(ls, { stores, today: '2027-01-01' });
+  const r = at(['Whole Foods Market', 'HASS MED AVOCADO $2.98 F', 'Qty 2 $1.49 ea', 'ELLNOS PSSN FRUIT YOGURT $10.00 F', 'Qty 4 Reg $3.49 ea', 'Savings ($3.96)', 'Total: $12.98', 'Sold Items: 6']);
+  eq(r.items.map((x) => [x.qty, x.paid]), [[2, 2.98], [4, 10]]);
+  eq([r.sold, r.diff], [6, 0]);
+  for (const [l, n] of [['# ITEMS SOLD 10', 10], ['TOTAL NUMBER OF ITEMS SOLD = 9', 9], ['Items in Transaction:5', 5], ['6 ITEMS', 6]]) eq(at(['MILK 2.00', 'TOTAL 2.00', l]).sold, n, l);
+  eq(at(['MILK 2.00', 'TOTAL 2.00']).sold, null);
+  eq(at(["Trader Joe's", 'MILK 2.00', 'E CA EDEMP VA 0.10', 'TOTAL 2.10', 'TID 2.10']).items.map((x) => x.name), ['MILK']);
+});
+
 // ---------- [scan] the dialog ----------
 // opens a tab, answers the reader with these lines, picks a "photo" and waits for the review
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
@@ -861,5 +871,69 @@ test('[parse] the same letter after every name is not part of it, a weight under
   r = parse('Wegmans\n5# WHITE POTATO 3.99 F\n1.26 1b @ 2.49 /1b\nPEPPER GREEN 3.14 F\n2 @ 0.99\nCILANTRO BUNCH 1.98 F\nCHKOUT BAG CHARGE 0.05 T\nTAX 0.73\n**** BALANCE 9.89');
   eq([r.items.map((x) => x.qty), r.tax, r.diff], [[1, 1.26, 2], 0.78, 0]);
 });
+
+test('[match] chips go by their brand as the variety, and Spresh is known by the line under its logo', () => {
+  const { choose } = require('../js/receipt');
+  const m = (n, names) => { const c = choose(n, names.map((x) => ({ id: x, names: [x] }))); return [c.id || c.add.name, c.sure || (c.add.known && c.add.clear), c.add.kind]; };
+  eq(m('LAYS MAGIC MASALA', ['Chips']), ['Chips', true, "Lay's"]);
+  eq(m('KURKURE MASALA MUNCH W', ['Chips']), ['Chips', true, 'Kurkure']);
+  eq(m('KURKURE MASALA MUNCH W', ['Milk']), ['Chips', true, 'Kurkure']);
+  eq(m('WEG POTATO CHIPS', ['Chips']), ['Chips', true, '']);
+  const shop = [...stores, { id: 'spresh', n: 'Spresh' }];
+  for (const top of ['Bpy and insh Bzar', 'Bpiy and Frash Baar', '(716) 836-0200']) {
+    const at = (list) => parseReceipt([top, 'THANK YOU FOR SHOPPING WITH US', 'LAYS MAGIC MASALA $0.99 F', 'BALANCE DUE $0.99'], { stores: list, today: '2026-12-28' });
+    eq([at(shop).store, at(stores).storeName], ['spresh', 'Spresh'], top);
+  }
+  eq(parseReceipt(['Rice and Fish Bar', 'LAYS MAGIC MASALA $0.99 F', 'BALANCE DUE $0.99'], { stores: shop, today: '2026-12-28' }).store, null);
+});
+
+test('[match] soda, flowers, pav bhaji and the kind of cheese', () => {
+  const { choose } = require('../js/receipt');
+  const m = (n, names) => { const c = choose(n, names.map((x) => ({ id: x, names: [x] }))); return [c.id || c.add.name, c.sure || (c.add.known && c.add.clear), c.add.kind]; };
+  eq(m('STARRY 10PK', ['Soda']), ['Soda', true, '']);
+  eq(m('BQT - ROSE (SS)', ['Milk']), ['Flowers', true, '']);
+  eq(m('VADILAL PAV BHAJI JU W', ['Milk']), ['Pav bhaji', true, '']);
+  eq(m('WB SHRED CHEDDAR', ['Cheese']), ['Cheese', true, 'Cheddar']);
+  eq(m('WB SHRED CHEDDAR', ['Cheese', 'Cheddar cheese'])[0], 'Cheddar cheese');
+});
+test('[parse] a soda deposit counts to the total but is not a product', () => {
+  const r = parseReceipt(['Wegmans', '12/31/26', 'STARRY 10PK 6.99 B', 'DP CARB DEPOSIT (.50) 0.50 F', 'BQT - ROSE (SS) 4.00 T', 'TAX 0.00', '**** BALANCE 11.49'], { stores, today: '2027-01-01' });
+  eq(r.items.map((x) => [x.name, x.price]), [['STARRY 10PK', 6.99], ['BQT - ROSE (SS)', 4]]);
+  eq([r.tax, r.total, r.diff], [0.5, 11.49, 0]); // deposits go with the tax
+});
+test('[size] butter at 2.49 is offered as 1 lb, not saved by itself', () => {
+  const { packOf, rangeOf } = require('../js/receipt');
+  const k = packOf({ name: 'WB UNS BUTTER 1/4S', each: 2.49, cmp: 'lb', food: 'Butter', range: rangeOf(require('../data/price-guide.json').items, ['Butter'], 'lb') });
+  eq([k.size, k.unit, k.sure, k.why], [1, 'lb', false, 'usual']);
+});
+
+test('[size] the sizes to tap: the guess first, then usual ones at a normal price', () => {
+  const { packChoices, rangeOf } = require('../js/receipt');
+  const at = (food, cmp, each, first) => packChoices({ food, cmp, each, first, range: rangeOf(require('../data/price-guide.json').items, [food], cmp) }).map((e) => e.size + ' ' + e.unit);
+  eq(at('Flour', 'lb', 2.49)[0], '5 lb');
+  eq(at('Butter', 'lb', 2.49, [{ size: 1, unit: 'lb' }]), ['1 lb', '8 oz', '2 lb']);
+  eq(at('Eggs', 'box12', 3.25)[0], '1 dozen');
+  ok(at('Something new', 'lb', 4).length > 1);
+});
+
+test('[scan] tap a size, or type another: only one of them counts', () => withScan(WEEK(), async (page) => {
+  await scan(page, 'budget', walmart('GV SOUR CREAM 007874200001 F 2.18 N', '2.18'));
+  const on = () => page.locator('.scpick [aria-pressed=true]').allInnerTexts();
+  const all = await page.locator('.scpick button').allInnerTexts();
+  ok(all[0] === '16 oz' && all.includes('32 oz'), all);
+  eq([await on(), await ticks(page)], [[], [false]]); // nothing picked for you
+  await page.click('.scpick button:text-is("32 oz")');
+  eq([await on(), await page.inputValue('[data-f=size]'), await ticks(page)], [['32 oz'], '32', [true]]);
+  await page.click('.scpick button:text-is("16 oz")');
+  eq([await on(), await page.inputValue('[data-f=size]')], [['16 oz'], '16']);
+  await page.locator('[data-f=size]').pressSequentially('0'); // typing, no tap needed first
+  eq(await on(), []);
+  await page.fill('[data-f=size]', '20');
+  await page.press('[data-f=size]', 'Tab');
+  eq([await on(), await ticks(page)], [[], [true]]);
+  await save(page);
+  const e = (await stored(page)).products.find((p) => p.name === 'Sour cream').prices.walmart;
+  eq([e.price, e.size, e.unit], [2.18, 20, 'oz']);
+}));
 
 run();
