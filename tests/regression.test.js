@@ -305,9 +305,9 @@ test('[list] a product is found by a variety or brand it is sold as, and "sugar"
     eq(await names('kurkure'), ['Chips (Kurkure)']);
     ok((await page.textContent('#sugg li')).includes('$2.00/lbAl-Aqsa'));
     await page.click('#sugg li');
-    eq([await page.inputValue('#pick'), await page.inputValue('#punit')], ['Chips', 'var:alaqsa:Kurkure']);
+    eq([await page.inputValue('#pick'), await page.inputValue('#punit')], ['Chips (Kurkure)', 'lb']);
     await page.click('#addItem');
-    eq((await stored(page)).list.items, [{ id: 'chi', qty: 1, u: 'var:alaqsa:Kurkure' }]);
+    eq((await stored(page)).list.items, [{ id: 'chi', qty: 1, k: 'Kurkure' }]);
     await page.evaluate(() => (location.hash = '#prices')); await page.fill('#q', 'rotini');
     eq(await page.$$eval('#ptable tbody tr[data-row]', l => l.map(x => x.dataset.row)), ['pas']);
   });
@@ -902,12 +902,13 @@ test('[variety] buying a variety uses that store and price only, together with t
     // Honeycrisp is only at Walmart, so Walmart is needed. Wegmans would save $2 on milk: under the default rules
     // ($6 basket < $25, $2 < $5 savings) the milk joins Walmart; with no rules it splits
     let r = await receipts(page);
-    eq(r.stores, { Walmart: ['2 gal @ $4.00 = $8.00', '2 lb Honeycrisp @ $2.49 = $4.98'] });
+    eq(r.stores, { Walmart: ['2 gal @ $4.00 = $8.00', '2 lb @ $2.49 = $4.98'] });
     await settingsPage(page);
     for (const k of ['minBasket', 'minSave', 'trip']) await page.uncheck('#u-' + k);
     r = await receipts(page);
-    eq(r.stores, { Walmart: ['2 lb Honeycrisp @ $2.49 = $4.98'], Wegmans: ['2 gal @ $3.00 = $6.00'] });
-    ok((await page.$$eval('#slist select option', os => os.map(o => o.textContent))).some(t => t.startsWith('lb · Honeycrisp @ $2.49/lb (Walmart)')));
+    eq(r.stores, { Walmart: ['2 lb @ $2.49 = $4.98'], Wegmans: ['2 gal @ $3.00 = $6.00'] });
+// the list kept the kind as the unit ("var:walmart:Honeycrisp", as above) until it got its own place
+    eq([await page.inputValue('#slist [data-k]'), await page.$$eval('#slist [data-u^="a"] option', os => os.map(o => o.textContent))], ['Honeycrisp', ['lb (loose)']]);
   });
 });
 
@@ -1624,12 +1625,39 @@ test('[variety] tap Apples, then choose the kind: one button per kind, and the p
     await page.click('#pick'); await page.keyboard.type('appl');
     ok((await text(page, '#sg0')).includes('from $1.30/lb'));
     await page.click('#sugg li');
-    eq(await page.$$eval('#pickHint [data-pk]', l => l.map(x => x.textContent)), ['Honeycrisp $1.90 · Wegmans, Walmart', 'Fuji $1.30 · Walmart']);
-    eq(await page.$eval('#punit option[value="var:walmart:Honeycrisp"]', o => o.textContent), 'lb · Honeycrisp');
+    eq(await page.$$eval('#pickHint [data-kind]', l => l.map(x => x.textContent)), ['Honeycrisp $1.90/lb · Wegmans, Walmart', 'Fuji $1.30/lb · Walmart']);
     await page.click('#addItem');
     eq(await receipts(page), { total: '$1.30', stores: { Walmart: ['1 lb @ $1.30 = $1.30'] } }, 'no kind chosen: the cheapest');
-    await page.selectOption('#slist select', 'var:walmart:Honeycrisp'); await page.waitForTimeout(100);
-    eq(await receipts(page), { total: '$1.90', stores: { Wegmans: ['1 lb Honeycrisp @ $1.90 = $1.90'] } }, 'cheaper at the other store');
+    await page.selectOption('#slist [data-k]', { label: 'Honeycrisp' }); await page.waitForTimeout(100);
+    eq(await receipts(page), { total: '$1.90', stores: { Wegmans: ['1 lb @ $1.90 = $1.90'] } }, 'cheaper at the other store');
+  });
+});
+
+test('[variety] a chosen kind goes with the name; Unit offers only how that kind is sold: loose, or its own bags', () => {
+  const L = (price, size, label) => ({ price, size, unit: 'lb', label, at: '2026-12-31', src: 'manual' });
+  const ap = { ...P('a', 'Apples', 'Fruits', 'lb', {}), prices: { walmart: L(2.2, 1, 'Honeycrisp'), wegmans: L(6, 3, 'Honeycrisp') },
+    more: { walmart: [L(4, 2, 'Honeycrisp'), L(5, 5, 'Gala')], wegmans: [L(3, 3, 'Fuji')] } };
+  return withPage({ products: [ap] }, async page => {
+    const units = sel => page.$$eval(sel + ' option', l => l.map(x => x.textContent));
+    await page.click('#pick'); await page.keyboard.type('honeyc'); await page.click('#sugg li');
+    eq(await page.inputValue('#pick'), 'Apples (Honeycrisp)');
+    eq(await units('#punit'), ['lb (loose)', '2 lb bag (Walmart)', '3 lb bag (Wegmans)'], 'no kind, no oz, no Gala bag');
+    eq(await page.$$eval('#pickHint [data-pk]', l => l.map(x => x.textContent)), ['2 lb bag $4.00 · Walmart', '3 lb bag $6.00 · Wegmans']);
+    await page.click('#pickHint [data-pk="bag:3"]'); await page.click('#addItem');
+    eq((await stored(page)).list.items, [{ id: 'a', qty: 1, u: 'bag:3', k: 'Honeycrisp' }]);
+    eq(await receipts(page), { total: '$6.00', stores: { Wegmans: ['1 bag of 3 lb @ $6.00 = $6.00'] } }, 'not the cheaper Fuji bag');
+    ok((await text(page, '#slist li > span')).startsWith('Apples (Honeycrisp)'));
+    // a kind sold only in bags starts on its bag; changing the kind on the line does too
+    await page.selectOption('#slist [data-k]', { label: 'Gala' });
+    eq((await stored(page)).list.items, [{ id: 'a', qty: 1, u: 'bag:5', k: 'Gala' }]);
+    eq(await units('#slist [data-u]'), ['5 lb bag (Walmart)']);
+    await page.selectOption('#slist [data-k]', '');
+    eq((await stored(page)).list.items, [{ id: 'a', qty: 1, u: 'bag:5' }]);
+    ok((await units('#slist [data-u]')).includes('oz'), 'any kind: every size again');
+    // the kind button puts the kind in the name and takes it off again
+    await page.fill('#pick', 'Apples'); await page.click('#pickHint [data-kind="Fuji"]');
+    eq([await page.inputValue('#pick'), await units('#punit')], ['Apples (Fuji)', ['3 lb bag (Wegmans)']]);
+    await page.click('#pickHint [data-kind="Fuji"]'); eq(await page.inputValue('#pick'), 'Apples');
   });
 });
 
@@ -1638,15 +1666,15 @@ test('[fix] two varieties are two list lines; a variety at a store named with a 
     stores: { stores: [{ id: 'walmart', name: 'Walmart' }, { id: 'price-rite', name: 'Price Rite' }, { id: 'zubaidah', name: 'Zubaidah', tags: ['halal-meat'] }] } }, async page => {
     await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('gco-v1')); d.products[0].prices.walmart.label = 'Honeycrisp'; d.products[0].prices['price-rite'].label = 'Gala'; localStorage.setItem('gco-v1', JSON.stringify(d)); });
     await page.reload(); await page.waitForFunction(() => document.querySelector('#status').textContent.includes('on this device'));
-    await addItem(page, 'Apples', 2, 'var:price-rite:Gala');
-    await addItem(page, 'Apples', 3, 'var:walmart:Honeycrisp');
-    await addItem(page, 'Apples', 1, 'var:price-rite:Gala');
-    eq((await stored(page)).list.items, [{ id: 'ap', qty: 3, u: 'var:price-rite:Gala' }, { id: 'ap', qty: 3, u: 'var:walmart:Honeycrisp' }]);
-    eq(await receipts(page), { total: '$8.10', stores: { Walmart: ['3 lb Honeycrisp @ $1.50 = $4.50'], 'Price Rite': ['3 lb Gala @ $1.20 = $3.60'] } });
+    await addItem(page, 'Apples (Gala)', 2);
+    await addItem(page, 'Apples (Honeycrisp)', 3);
+    await addItem(page, 'Apples (Gala)', 1);
+    eq((await stored(page)).list.items, [{ id: 'ap', qty: 3, k: 'Gala' }, { id: 'ap', qty: 3, k: 'Honeycrisp' }]);
+    eq(await receipts(page), { total: '$8.10', stores: { Walmart: ['3 lb @ $1.50 = $4.50'], 'Price Rite': ['3 lb @ $1.20 = $3.60'] } });
     ok(!(await plan(page)).includes('missing some prices'), 'a variety is sold only at its own store: no store counts as missing it');
     // removing one variety keeps the other
-    await page.click('#slist [data-rm="ap|var:price-rite:Gala"]');
-    eq((await stored(page)).list.items, [{ id: 'ap', qty: 3, u: 'var:walmart:Honeycrisp' }]);
+    await page.click('#slist [data-rm="ap|Gala"]');
+    eq((await stored(page)).list.items, [{ id: 'ap', qty: 3, k: 'Honeycrisp' }]);
   }));
 
 test('[fix] in store: a typed price is dropped when the amount changes; a removed item comes back unticked', () => withPage(
