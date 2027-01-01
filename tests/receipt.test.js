@@ -290,6 +290,16 @@ test('[read] a tilted, shadowed photo is read on the device and adds up; nothing
   } finally { await ctx.close(); }
 });
 
+test('[parse] Whole Foods counts under the item, the item count the receipt prints, and what is never an item', () => {
+  const at = (ls) => parseReceipt(ls, { stores, today: '2027-01-01' });
+  const r = at(['Whole Foods Market', 'HASS MED AVOCADO $2.98 F', 'Qty 2 $1.49 ea', 'ELLNOS PSSN FRUIT YOGURT $10.00 F', 'Qty 4 Reg $3.49 ea', 'Savings ($3.96)', 'Total: $12.98', 'Sold Items: 6']);
+  eq(r.items.map((x) => [x.qty, x.paid]), [[2, 2.98], [4, 10]]);
+  eq([r.sold, r.diff], [6, 0]);
+  for (const [l, n] of [['# ITEMS SOLD 10', 10], ['TOTAL NUMBER OF ITEMS SOLD = 9', 9], ['Items in Transaction:5', 5], ['6 ITEMS', 6]]) eq(at(['MILK 2.00', 'TOTAL 2.00', l]).sold, n, l);
+  eq(at(['MILK 2.00', 'TOTAL 2.00']).sold, null);
+  eq(at(["Trader Joe's", 'MILK 2.00', 'E CA EDEMP VA 0.10', 'TOTAL 2.10', 'TID 2.10']).items.map((x) => x.name), ['MILK']);
+});
+
 // ---------- [scan] the dialog ----------
 // opens a tab, answers the reader with these lines, picks a "photo" and waits for the review
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');

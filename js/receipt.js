@@ -65,6 +65,16 @@
   const NUM = "(\\d*[.,]?\\d+)";
   const LB = "(?:[lI1|iW][bB][sS]?|LBS?|1b|Ib)";
   const WEIGHT = new RegExp(NUM + "\\s*(" + LB + "|kg|oz)\\.?\\s*(?:@|©|®|&|a|at|x)[\\s\'`.:-]*\\$?\\s*(?:[1lI|](?:[.,][0O]+)?\\s*" + LB + "\\s*/?\\s*)?\\$?\\s*" + NUM + "\\s*(?:/?\\s*" + LB + ")?", "i");
+  // how many items the receipt itself says it has: "# ITEMS SOLD 10", "TOTAL NUMBER OF ITEMS SOLD = 6", "Sold Items: 18",
+  // "Items in Transaction:9", "6 ITEMS". Anything sold by weight is one
+  const SOLD = /\bITEMS? SOLD\D{0,4}(\d{1,3})$|\bSOLD ITEMS?\D{0,4}(\d{1,3})$|^ITEMS IN TRANSACTION\D{0,3}(\d{1,3})$|^(\d{1,3}) ITEMS$/i;
+  function soldCount(texts) {
+    for (const t of texts) {
+      const m = SOLD.exec(t.trim());
+      if (m) return +(m[1] || m[2] || m[3] || m[4]);
+    }
+    return null;
+  }
   const COUNT = new RegExp("(?:^|\\s)(\\d{1,2})\\s*(?:EA\\.?\\s*)?(?:@|©|®|AT|X)\\s*(?:(\\d{1,2})\\s*(?:/|FOR)\\s*)?\\$?\\s*" + "(\\d{0,3}[.,]\\d{2})(?:\\s*(?:/\\s*)?(?:EA|EACH))?", "i");
   const num = (s) => +String(s).replace(",", ".");
   // the @ reads as other things: "28 1.00" is 2 @ 1.00, "38 5/4 00" is 3 @ 5/4.00, "1.86 lb 8079 /lb" is 1.86 lb @0.79 /lb
@@ -129,7 +139,7 @@
   const FEE = /\d\.\d+\s?%/; // "OVRLND GIF: 1.00% $0.34", below the subtotal
   // printed for information under an item: not another item, and not taken off again
   const INFO = /\b(?:REG(?:ULAR)?|RE[A-Z]|MVP|CARD|CLUB|MEMBER) ?PRICE\b|\bCARD ?SAV|\bPRICE YOU PAY\b|\bCARTWHEEL\b|\b\d+ OFF \d|\bREFUND VAL|\bTARE\b|\bNEW BAL\b|\bREDUCED TO CLEAR\b|\bWAS \d|^RABAIS\b|\bSAV(?:E|ED|INGS?)\b/;
-  const DEPOSIT = /\bCRV\b|\bCA REDEMP|\bB(?:OT)?TL?E? DEP\w*|\bBOTTLE SALES\b|\bCONTAINER DEP|\bCARB(?:ONATED)? DEP\w*|^(?:[A-Z] )?DEPOSIT\b|\b(?:CHECKOUT|REUSABLE|RE?CYC\w*) BAGS?\b|\bBAG (?:FEE|CHARGE|TAX)\b/;
+  const DEPOSIT = /\bCRV\b|\bCA R?EDEMP|\bB(?:OT)?TL?E? DEP\w*|\bBOTTLE SALES\b|\bCONTAINER DEP|\bCARB(?:ONATED)? DEP\w*|^(?:[A-Z] )?DEPOSIT\b|\b(?:CHECKOUT|REUSABLE|RE?CYC\w*) BAGS?\b|\bBAG (?:FEE|CHARGE|TAX)\b/;
   // money off that is sometimes printed without its minus
   const COUPON = /\b(E ?CPN|CPN|COUP[O0]N|DISCOUNT|CONTAINER TEND)\b/;
   const TOTAL = /^(?:GRAND |ORDER |PURCHASE |YOUR )?T[O0]TA[L1](?: (?:DUE|PURCHASE|SALE|AMOUNT|USD|INCL GST))?(?: \d|$)|^(?:BALANCE(?: DUE)?|BAL[A-Z]{2,5} DUE|AMOUNT DUE)(?: \d|$)/;
@@ -137,7 +147,7 @@
   const PAID = /\b(VISA|MASTERCARD|MASTER CARD|AMEX|DISCOVER|DEBIT|CREDIT|USD)\b/;
   // money lines that aren't things you bought
   const SKIP =
-    /\b(CHANGE( DUE)?|TEND(ER(ED)?)?|CASH|DEBIT|CREDIT|VISA|MASTERCARD|MASTER CARD|AMEX|DISCOVER|EBT|SNAP|GIFT CARD|PAYMENT|APPROVED|APPROVAL|AUTH|ACCOUNT|ACCT|CARD|REF|TERMINAL|AMOUNT PAID|PAY FROM|BALANCE|POINTS|ITEMS? SOLD|NUMBER OF ITEMS|ITEM COUNT|YOU SAVED|TOTAL SAVINGS|TOTAL SAVED|SAVINGS TOTAL|YOUR SAVINGS|TOTAL DISCOUNTS?|T[O0]TA[L1])\b/;
+    /\b(CHANGE( DUE)?|TEND(ER(ED)?)?|CASH|DEBIT|CREDIT|VISA|MASTERCARD|MASTER CARD|AMEX|DISCOVER|EBT|SNAP|GIFT CARD|PAYMENT|APPROVED|APPROVAL|AUTH|ACCOUNT|ACCT|CARD|REF|TERMINAL|AMOUNT PAID|PAY FROM|BALANCE|POINTS|TID|ITEMS? SOLD|NUMBER OF ITEMS|ITEM COUNT|YOU SAVED|TOTAL SAVINGS|TOTAL SAVED|SAVINGS TOTAL|YOUR SAVINGS|TOTAL DISCOUNTS?|T[O0]TA[L1])\b/;
   // "CASH" and the like also start product names (cashews); only the whole word counts, and food words win
   const FOODY = /\b(CARD(AMOM)?S? POWDER|GREETING CARD|CASHEWS?|EGGS?)\b/;
   const OFF = /\b(DISC(OUNT)?S?|COUPONS?|CPN|SAVINGS?|SAVED?|SALE|PROMO(TION)?|MARKDOWN|ROLLBACK|SHOPPERS CLUB|CLUB|INSTANT|OFF|REWARDS?|MFR|MEMBER)\b/;
@@ -465,6 +475,12 @@
         } else ahead = { ...d, cost: cost ?? d.cost };
         continue;
       }
+      // Whole Foods: "Qty 4 Reg $3.49 ea" under the item it's about
+      const ea = /^QTY[\s:.]*(\d{1,2})\s+(?:REG\s+)?\$?\d{1,3}\.\d{2}\s*EA\.?$/i.exec(text);
+      if (ea) {
+        if (!pend && items.length && items.at(-1).qty === 1) items.at(-1).qty = +ea[1] || 1;
+        continue;
+      }
       const q = p ? countIn(p.before, p.n) : /^QTY[\s:.]*(\d{1,2})$/i.exec(text);
       if (!p && q) {
         // "QTY 2" on its own: the name above it, still without a price, or else the item above it
@@ -613,7 +629,7 @@
     if (total != null && subtotal != null && !deposit && Math.abs(subtotal - paid()) < 0.005 && total - subtotal >= 0 && total - subtotal < 0.13 * subtotal) tax = r2(total - subtotal);
     const store = findStore(texts, stores);
     const sumItems = r2(items.reduce((a, x) => a + x.paid, 0));
-    return { store, storeName: store ? null : layoutStore(texts) || guessStore(lines), date: findDate(texts, today), items, tax, subtotal, total, card, guessed, ...check(sumItems, tax, total) };
+    return { store, storeName: store ? null : layoutStore(texts) || guessStore(lines), date: findDate(texts, today), items, tax, subtotal, total, card, guessed, sold: soldCount(texts), ...check(sumItems, tax, total) };
   }
   // ---------- several readings of one photo ----------
   // A creased or faded receipt reads differently each time: one reading loses a line, another a digit. bestOf takes
@@ -636,7 +652,7 @@
       settle(best, [got, ...all.map((x) => x.r)].filter((r) => r !== best));
     }
     // what this reading missed and another one has
-    for (const f of ["store", "date"]) best[f] = best[f] ?? common(all.map((x) => x.r[f]).filter((v) => v != null));
+    for (const f of ["store", "date", "sold"]) best[f] = best[f] ?? common(all.map((x) => x.r[f]).filter((v) => v != null));
     best.storeName = best.store ? null : common(all.map((x) => x.r.storeName).filter(Boolean));
     return best;
   }
@@ -1101,7 +1117,7 @@
   const SAID = new Set(COMMON.flatMap((x) => x[0]));
   // makers whose name is, on nearly every receipt, one kind of thing
   const MAKER = [
-    [/\bkurkure\b/, "Chips"], [/\bstarry\b/, "Soda"], [/\bpav bhaji\b/, "Pav bhaji"], [/^(?!.*\bgarni).*\b(?:bqt|bouquet)\b/, "Flowers"], [/\bcheetos?\b/, "Cheetos"], [/\btabasco\b|\bredhot\b|\bred hot\b|\btapatio\b|\bcholula\b/, "Hot sauce"], [/^(?!.*\b(?:broth|crumb|bread|stock)).*\bp(?:ro)?gr[eu]?ss?s?[uo]?\w*\b|^(?!.*\b(?:broth|stock|sauce|bean|juice)).*\bc(?:a?mp)b(?:e?l)*s?\b/, "Soup"], [/\bcanada dry\b|\bpoppi?\b|\bolipop\b|\bschweppes\b|\bmtn dew\b|\bmountain dew\b|\b7 ?up\b|\bfanta\b(?! grape)/, "Soda"],
+    [/\bkurkure\b/, "Chips"], [/\bfougasse\b/, "Bread"], [/\bhor(?:izon)?\b.*\bdha\b/, "Milk"], [/\bgvwhtvn\b/, "Vinegar"], [/\bgr ?bf\b/, "Ground beef"], [/\bcarnitas\b.*\bbur(?:r\w*)?$/, "Burritos"], [/\bstarry\b/, "Soda"], [/\bpav bhaji\b/, "Pav bhaji"], [/^(?!.*\bgarni).*\b(?:bqt|bouquet)\b/, "Flowers"], [/\bcheetos?\b/, "Cheetos"], [/\btabasco\b|\bredhot\b|\bred hot\b|\btapatio\b|\bcholula\b/, "Hot sauce"], [/^(?!.*\b(?:broth|crumb|bread|stock)).*\bp(?:ro)?gr[eu]?ss?s?[uo]?\w*\b|^(?!.*\b(?:broth|stock|sauce|bean|juice)).*\bc(?:a?mp)b(?:e?l)*s?\b/, "Soup"], [/\bcanada dry\b|\bpoppi?\b|\bolipop\b|\bschweppes\b|\bmtn dew\b|\bmountain dew\b|\b7 ?up\b|\bfanta\b(?! grape)/, "Soda"],
     [/\balani\b|\bmonster (?!cookie)|\bmonster\w{4,}|\bmegamonster\w*|\brockstar\b/, "Energy drink"], [/^simply (?!orange|lemon|lime|oj)(?:\w+)$/, "Juice"], [/\blaughing cow\b|\bbabybel\b/, "Cheese"], [/\bmeow mix\b|\b9 ?lives\b/, "Cat food"], [/\bsantitas\b/, "Tortilla chips"], [/\bmio (?!mio)/, "Water enhancer"], [/\butz (?:ket|pot|rip|wav|chip)/, "Potato chips"], [/\bhrshy?s?\b(?!.*(?:syr|coc|milk))|\bhersheys? (?:s )?(?:min|bar|nug|dark|milk choc)|\bghirardelli\b|\blindt\b/, "Chocolate"], [/\b(?:trolli|sour patch|swedish fish|airheads?|mike ?(?:and|n) ?ike)\b/, "Candy"],
     [/\bdaisy (?:single|cott)/, "Cottage cheese"], [/\bgood culture\b/, "Cottage cheese"], [/\bnissin\b|\bmaruchan\b|\btop ramen\b/, "Ramen"], [/\bstarkist\b|\bstrkst\b|\bbumble ?bee\b|\bbmbe\b/, "Tuna"], [/\bstumptown\b|\bmax(?:well)? h(?:ou)?se\b|\blavazza\b/, "Coffee"], [/\bscotch ?brite\b/, "Sponges"], [/\bozarka\b|\bcrystal geyser\b|\barrowhead\b/, "Water"], [/\byogi\b|\btrad(?:itional)? (?:og|org|med)|\bbigelow\b|\btwinings\b|\blipton\b/, "Tea"], [/\bamy ?s (?:scr|br|bowl|mac|ench|bur)/, "Frozen meals"], [/\bkind bar\b|\blarabar\b|\bluna bar\b|\bclif\b|\brxbar\b/, "Protein bars"], [/\bcuties\b|\bhalos\b/, "Mandarins"], [/\bdove men (?:bw|body)/, "Body wash"], [/\bheluva\b/, "Dip"], [/\bjust bare\b/, "Chicken"], [/\bgraza\b/, "Olive oil"],
     [/^(?!.*\b(?:cereal|milk|cream|creamer|syrup|cookies?|baking|cocoa|pudding|spread|butter cups cer)\b).*\b(?:butterfinger|snickers|twix|kit kat|skittles|starburst|haribo|sweetarts?|milky way|jolly rancher|twizzlers?|reeses?|reese s)\b/, "Candy"], [/^(?:hershey\w* (?:s )?)?kisses\b/, "Candy"],
