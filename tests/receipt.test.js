@@ -300,6 +300,34 @@ test('[parse] Whole Foods counts under the item, the item count the receipt prin
   eq(at(["Trader Joe's", 'MILK 2.00', 'E CA EDEMP VA 0.10', 'TOTAL 2.10', 'TID 2.10']).items.map((x) => x.name), ['MILK']);
 });
 
+test('[match] flour goes by the name shoppers use: unbleached alone is all purpose, next to another word it is that flour', () => {
+  const { choose } = require('../js/receipt');
+  const at = (n, ...ps) => { const c = choose(n, ps.map((x) => ({ id: x, names: [x] }))); return [c.id, c.sure, c.add.name, c.add.kind]; };
+  for (const n of ['WB FLR UNBLEACH', 'GM AP FLOUR', 'GV ALL PURP FLOUR 5LB', 'WB FLR BLEACHED']) eq(at(n), [null, false, 'All purpose flour', ''], n);
+  eq(['KA BREAD FLOUR UNBLEACHED', 'CAKE FLOUR UNBLCH', 'PASTRY FLOUR', 'SELF RISING FLOUR', 'FLOUR TORTILLA'].map((n) => at(n)[2]), ['Bread flour', 'Cake flour', 'Pastry flour', 'Self rising flour', 'Tortillas']);
+  eq(at('WB FLR UNBLEACH', 'Flour').slice(0, 2), ['Flour', true]);
+  eq(at('WB FLR UNBLEACH', 'Flour', 'All purpose flour').slice(0, 2), ['All purpose flour', true]);
+  eq(at('WB FLR UNBLEACH', 'Whole wheat flour').slice(0, 2), [null, false]);
+  eq(at('KA BREAD FLOUR UNBLEACHED', 'Flour', 'Bread').slice(0, 2), [null, false]);
+  eq(at('WHOLE WHEAT FLOUR', 'Flour', 'Whole wheat flour').slice(0, 2), ['Whole wheat flour', true]);
+  eq(at('WB FLOUR', 'All purpose flour').slice(0, 2), ['All purpose flour', false]);
+  eq([at('MILK GALLON LOW FAT 2%')[3], at('MILK ORGANIC GALLON LOW')[3], at('365WFM REDUCED FAT MILK')[3]], ['2%', 'Low fat', 'Reduced fat']);
+});
+
+test('[match] label words become the names shoppers use, and a dish made with it stays the dish', () => {
+  const { choose } = require('../js/receipt');
+  const at = (n, ...ps) => { const c = choose(n, ps.map((x) => ({ id: x, names: [x] }))); return [c.add.name, c.add.kind, c.id, c.sure]; };
+  for (const [n, name, kind] of [['WB SUGAR GRANULATED', 'Sugar', ''], ['SUGAR 10X', 'Powdered sugar', ''], ['CHICK PEAS', 'Chickpeas', ''], ['GROUND CHUCK', 'Ground beef', ''], ['GRND SIRLOIN', 'Ground beef', ''], ['BEEF 80/20', 'Ground beef', ''],
+    ['DISHWASHING LIQUID', 'Dish soap', ''], ['NEUFCHATEL', 'Cream cheese', ''], ['LACTAID', 'Milk', 'Lactose free'], ['PEPPER BLACK GROUND', 'Black pepper', ''], ['TOMATO PUREE', 'Tomato puree', ''], ['EVAP MILK', 'Evaporated milk', ''], ['LEMON JUICE', 'Lemon juice', ''],
+    ['WB BUTTER SWEET CREAM', 'Butter', ''], ['MOZZ PART SKIM SHRED', 'Mozzarella cheese', 'Shredded'], ['CRIMINI MUSHROOMS', 'Mushrooms', 'Baby bella'], ['WB ROTINI PASTA', 'Pasta', 'Rotini'], ['ELBOW MACARONI', 'Pasta', 'Elbow']]) eq(at(n).slice(0, 2), [name, kind], n);
+  eq(at('EVAP MILK', 'Milk').slice(2), [null, false]);
+  eq(at('CHICK PEAS', 'Chicken').slice(2), [null, false]);
+  eq(at('SUGAR 10X', 'Sugar').slice(2), [null, false]);
+  eq(at('GROUND CHUCK', 'Ground beef').slice(2), ['Ground beef', true]);
+  eq(at('SALTINES', 'Saltines').slice(2), ['Saltines', true]);
+  for (const n of ['BLACK PEPPER CHICKEN', 'LACTAID COTTAGE CHS', 'CHICKPEA SALAD', 'GROUND BEEF CHILI']) ok(!['Black pepper', 'Milk', 'Chickpeas'].includes(at(n)[0]), n);
+});
+
 // ---------- [scan] the dialog ----------
 // opens a tab, answers the reader with these lines, picks a "photo" and waits for the review
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
