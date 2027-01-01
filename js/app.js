@@ -330,7 +330,9 @@
     const byLb = !bags.length || STORES.some((s) => offers(p, s.id).some((o) => loose(p, o.w)));
     const lb = [...base[0]];
     if (PRODUCE.includes(p.category)) lb[4] = "lb (loose)";
-    for (const b of bags) b[4] = asSold(p, b[3]) + " " + (contOf(p) || "bag") + b[4].replace(/^.*(?= \()/, "");
+    // one size only: just its name. Several: each with its price and stores
+    const many = bags.length + byLb > 1;
+    for (const b of bags) b[4] = asSold(p, b[3]) + " " + (contOf(p) || "bag") + (many ? ", " + money(bagCost(p, b[3])) + b[4].replace(/^.*(?= \()/, "") : "");
     return [...(byLb ? [lb] : []), ...bags];
   }
   const defU = (cmp) => (cmp === "box12" ? "box of 12" : cmp === "box18" ? "box of 18" : qopts(cmp)[0][0]);
@@ -373,23 +375,22 @@
       '<optgroup label="' + (contOf(p) && contOf(p) !== "bag" ? "Packs" : "Bags") + ' at your stores">' + bags.map(opt).join("") + "</optgroup>"
     );
   };
-  // under the Product box, as buttons: the kinds to choose from, then the bags it's sold in (the chosen kind's own bags).
-  // A kind goes with the product's name, a bag is picked in the Unit dropdown
   const bagCost = (p, w) => Math.min(...STORES.flatMap((s) => offers(p, s.id).filter((o) => Math.abs(o.w - w) < 0.005).map((o) => o.w * o.r)));
+  // under the Product box: one short thing at a time, so it fits a phone. A product with kinds: the kinds, as buttons.
+  // A chosen kind: where it's cheapest and a way back to the others. No kinds: the bags it's sold in, as buttons
   function packChips(p, cur) {
     const row = (head, bs) => (bs.length ? '<span class="packs">' + head + bs.join(" ") + "</span>" : "");
     const btn = (data, on, name, at) =>
-      '<button type="button" class="pk' + (on ? " on" : "") + '" ' + data + ' aria-pressed="' + on + '">' + esc(name) + '<span class="mut"> · ' + esc(at) + "</span></button>";
-    return (
-      row(
-        "Choose a kind, or leave it to get the cheapest: ",
-        kindsOf(p).map((k) => btn('data-kind="' + esc(k.lab) + '"', nameKey(k.lab) === nameKey(p.kind), k.lab + " " + rmoney(k.at[0].r) + "/" + (UL[p.unit] || "piece"), k.at.map((a) => a.s.n).join(", "))),
-      ) +
-      row(
-        "Also sold as: ",
-        bagOpts(p).map((o) => btn('data-pk="' + esc(o[0]) + '"', o[0] === cur, asSold(p, o[3]) + " " + (contOf(p) || "bag") + (p.kind ? " " + money(bagCost(p, o[3])) : ""), o[4].replace(/^.*\(|\)$/g, ""))),
-      )
-    );
+      '<button type="button" class="pk' + (on ? " on" : "") + '" ' + data + ' aria-pressed="' + on + '">' + esc(name) + '<span class="mut">' + esc(at) + "</span></button>";
+    const ks = kindsOf(p);
+    if (p.kind) {
+      const k = ks.find((x) => nameKey(x.lab) === nameKey(p.kind));
+      // with several sizes the Unit list has each one's price, and the cheapest store depends on the size
+      const sizes = new Set(STORES.flatMap((st) => offers(p, st.id).map((o) => o.w.toFixed(2))));
+      return (k && sizes.size === 1 ? "Cheapest at " + esc(k.at[0].s.n) + ". " : "") + (ks.length > 1 ? '<button type="button" class="linkb" data-kind="">Change kind</button>' : "");
+    }
+    if (ks.length) return row("Which kind? ", ks.map((k) => btn('data-kind="' + esc(k.lab) + '"', false, k.lab, " " + rmoney(k.at[0].r) + "/" + (UL[p.unit] || "piece"))));
+    return row("Also sold as: ", bagOpts(p).map((o) => btn('data-pk="' + esc(o[0]) + '"', o[0] === cur, asSold(p, o[3]) + " " + (contOf(p) || "bag"), " · " + o[4].replace(/^.*\(|\)$/g, ""))));
   }
   const PLURAL = { lb: "lb", each: "pieces", gal: "gal", box12: "boxes of 12", box18: "boxes of 18" };
   const HINT = "Quantity is in the product's unit (lb, piece, gal or egg box).";
@@ -1808,9 +1809,9 @@
     $("#slist").innerHTML = items
       .map(
         ({ it, p }) =>
-          (lite() ? liteLine(it, p) : "<li>") +
+          (lite() ? liteLine(it, p) : kindsOf(p).length || it.k ? '<li class="kn">' : "<li>") +
           "<span>" +
-          esc(p.name) +
+          esc((p.base || p).name) + // the kind is in the menu right under it
           '<span class="cat">' +
           esc(p.category) +
           '</span></span><input type="number" min="0" step="any" value="' +
@@ -1841,7 +1842,7 @@
     if (it.k && !ks.includes(it.k)) ks.push(it.k);
     if (!ks.length) return "";
     return (
-      '<select class="kindsel" data-k="' + esc(lk(it)) + '" aria-label="Kind of ' + esc((p.base || p).name) + '"><option value="">Any kind (cheapest)</option>' +
+      '<select class="kindsel" data-k="' + esc(lk(it)) + '" aria-label="Kind of ' + esc((p.base || p).name) + '"><option value="">Any kind</option>' +
       ks.map((k) => "<option" + (k === it.k ? " selected" : "") + ">" + esc(k) + "</option>").join("") +
       "</select>"
     );
@@ -2091,7 +2092,9 @@
       return;
     }
     const chips = p ? packChips(p, sel.value) : "";
-    $("#pickHint").innerHTML = p
+    $("#pickHint").innerHTML = p && kindsOf(p).length
+      ? chips
+      : p
       ? esc(
           (nameKey(p.name) !== nameKey(v) ? "That's " + p.name + " in your price list. " : "") +
             "Priced per " + ul(p.unit) + "." + (chips ? "" : " Pick another size under Unit if you're buying a different one."),
@@ -2107,11 +2110,11 @@
   $("#pickHint").addEventListener("click", (e) => {
     const kb = e.target.closest("[data-kind]");
     if (kb) {
-      // the kind joins the name; tapping it again takes it off
-      const { p, kind } = pickOf($("#pick").value.trim());
-      if (p) $("#pick").value = kind === kb.dataset.kind ? p.name : kinded(p, kb.dataset.kind).name;
+      // the kind joins the name; "Change kind" takes it off and shows them all again
+      const { p } = pickOf($("#pick").value.trim());
+      if (p) $("#pick").value = kinded(p, kb.dataset.kind).name;
       updPickUnit();
-      $('#pickHint [data-kind="' + CSS.escape(kb.dataset.kind) + '"]')?.focus({ preventScroll: true });
+      (kb.dataset.kind ? $("#pqty") : $("#pickHint [data-kind]"))?.focus({ preventScroll: true });
       return;
     }
     const b = e.target.closest("[data-pk]");

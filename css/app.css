@@ -437,12 +437,38 @@ td {
   white-space: nowrap;
   vertical-align: bottom;
 }
-/* which kind to buy (Honeycrisp), under the item's own line */
+/* which kind to buy (Honeycrisp): a small menu right under the name, next to the quantity */
 #slist .kindsel {
   grid-column: 1 / -1;
   justify-self: start;
   width: auto;
   max-width: 100%;
+}
+#slist .kn {
+  row-gap: 0;
+}
+#slist .kn > .kindsel {
+  grid-area: 2 / 1;
+  min-height: calc(28px * var(--bs));
+  padding: 0 2px;
+  margin-inline-start: -2px;
+  border-color: transparent;
+  background-color: transparent;
+  color: var(--mut);
+  font-size: calc(14px * var(--fs));
+}
+#slist .kn > :is(input, [data-u], .x) {
+  grid-row: 1 / span 2;
+}
+#slist .kn > .lp {
+  grid-row: 3;
+  margin-top: 6px;
+}
+/* phones: no room for the category next to the name */
+@media (max-width: 600px) {
+  #slist .cat {
+    display: none;
+  }
 }
 /* the narrowest phones (or a zoomed screen): the name gets its own line, or it breaks in the middle of words */
 @media (max-width: 345px) {
@@ -451,6 +477,15 @@ td {
   }
   #slist li > span {
     grid-column: 1 / -1;
+  }
+  #slist .kn > :is(input, [data-u], .x) {
+    grid-row: 2;
+  }
+  #slist .kn > .kindsel {
+    grid-area: 3 / 1 / auto / -1;
+  }
+  #slist .kn > .lp {
+    grid-row: 4;
   }
 }
 .cat {

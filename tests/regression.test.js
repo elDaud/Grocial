@@ -1625,7 +1625,7 @@ test('[variety] tap Apples, then choose the kind: one button per kind, and the p
     await page.click('#pick'); await page.keyboard.type('appl');
     ok((await text(page, '#sg0')).includes('from $1.30/lb'));
     await page.click('#sugg li');
-    eq(await page.$$eval('#pickHint [data-kind]', l => l.map(x => x.textContent)), ['Honeycrisp $1.90/lb · Wegmans, Walmart', 'Fuji $1.30/lb · Walmart']);
+    eq(await page.$$eval('#pickHint [data-kind]', l => l.map(x => x.textContent)), ['Honeycrisp $1.90/lb', 'Fuji $1.30/lb']);
     await page.click('#addItem');
     eq(await receipts(page), { total: '$1.30', stores: { Walmart: ['1 lb @ $1.30 = $1.30'] } }, 'no kind chosen: the cheapest');
     await page.selectOption('#slist [data-k]', { label: 'Honeycrisp' }); await page.waitForTimeout(100);
@@ -1650,23 +1650,24 @@ test('[variety] a chosen kind goes with the name; Unit offers only how that kind
     const units = sel => page.$$eval(sel + ' option', l => l.map(x => x.textContent));
     await page.click('#pick'); await page.keyboard.type('honeyc'); await page.click('#sugg li');
     eq(await page.inputValue('#pick'), 'Apples (Honeycrisp)');
-    eq(await units('#punit'), ['lb (loose)', '2 lb bag (Walmart)', '3 lb bag (Wegmans)'], 'no kind, no oz, no Gala bag');
-    eq(await page.$$eval('#pickHint [data-pk]', l => l.map(x => x.textContent)), ['2 lb bag $4.00 · Walmart', '3 lb bag $6.00 · Wegmans']);
-    await page.click('#pickHint [data-pk="bag:3"]'); await page.click('#addItem');
+    eq(await units('#punit'), ['lb (loose)', '2 lb bag, $4.00 (Walmart)', '3 lb bag, $6.00 (Wegmans)'], 'no kind, no oz, no Gala bag');
+    eq(await text(page, '#pickHint'), 'Change kind', 'the other kinds stay out of the way');
+    await page.selectOption('#punit', 'bag:3'); await page.click('#addItem');
     eq((await stored(page)).list.items, [{ id: 'a', qty: 1, u: 'bag:3', k: 'Honeycrisp' }]);
     eq(await receipts(page), { total: '$6.00', stores: { Wegmans: ['1 bag of 3 lb @ $6.00 = $6.00'] } }, 'not the cheaper Fuji bag');
-    ok((await text(page, '#slist li > span')).startsWith('Apples (Honeycrisp)'));
+    ok((await text(page, '#slist li > span')).startsWith('Apples')); eq(await page.$eval('#slist [data-k]', s => s.selectedOptions[0].textContent), 'Honeycrisp');
     // a kind sold only in bags starts on its bag; changing the kind on the line does too
     await page.selectOption('#slist [data-k]', { label: 'Gala' });
     eq((await stored(page)).list.items, [{ id: 'a', qty: 1, u: 'bag:5', k: 'Gala' }]);
-    eq(await units('#slist [data-u]'), ['5 lb bag (Walmart)']);
+    eq(await units('#slist [data-u]'), ['5 lb bag']);
     await page.selectOption('#slist [data-k]', '');
     eq((await stored(page)).list.items, [{ id: 'a', qty: 1, u: 'bag:5' }]);
     ok((await units('#slist [data-u]')).includes('oz'), 'any kind: every size again');
     // the kind button puts the kind in the name and takes it off again
     await page.fill('#pick', 'Apples'); await page.click('#pickHint [data-kind="Fuji"]');
-    eq([await page.inputValue('#pick'), await units('#punit')], ['Apples (Fuji)', ['3 lb bag (Wegmans)']]);
-    await page.click('#pickHint [data-kind="Fuji"]'); eq(await page.inputValue('#pick'), 'Apples');
+    eq([await page.inputValue('#pick'), await units('#punit')], ['Apples (Fuji)', ['3 lb bag']]);
+    await page.click('#pickHint [data-kind=""]'); eq(await page.inputValue('#pick'), 'Apples');
+    eq(await page.locator('#pickHint [data-kind]').count(), 3, 'all kinds again');
   });
 });
 
