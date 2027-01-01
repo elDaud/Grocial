@@ -2788,16 +2788,16 @@ const PACKS = () => [
 ];
 const LIST = (...a) => ({ items: a.map(([id, qty, u]) => ({ id, qty, ...(u ? { u } : {}) })) });
 
-test('[pack] the list and the plan say box, pack, bag and bottle; loose food stays per lb', () => withPage(
+test('[pack] the list and the plan say box, pack, packet and bottle; loose food stays per lb', () => withPage(
   { products: PACKS(), list: LIST(['pa', 2, 'bag:1'], ['ch', 1, 'bag:0.5'], ['cp', 2], ['to', 3]) }, async (page) => {
-    eq((await receipts(page)).stores, { Walmart: ['2 boxes of 16 oz @ $0.99 = $1.98', '1 pack of 8 oz @ $1.99 = $1.99', '2 bags @ $2.49 = $4.98', '3 lb @ $1.50 = $4.50'] });
+    eq((await receipts(page)).stores, { Walmart: ['2 boxes of 16 oz @ $0.99 = $1.98', '1 pack of 8 oz @ $1.99 = $1.99', '2 packets @ $2.49 = $4.98', '3 lb @ $1.50 = $4.50'] });
     await page.fill('#pick', 'Tomatoes');
     eq(await page.$$eval('#pickHint [data-pk]', (bs) => bs.length), 0);
     await page.fill('#pick', 'Pasta');
     eq(await page.$$eval('#pickHint [data-pk]', (bs) => bs.map((b) => b.textContent)), ['16 oz box · Walmart, Wegmans']);
     await page.evaluate(() => (location.hash = '#prices'));
     const t = await page.evaluate(() => document.body.textContent);
-    for (const x of ['$0.99 / box of 16 oz', '$1.99 / pack of 8 oz', '$2.49 / bag', '$4.49 / bottle of 48 fl oz', '$1.50 / 1 lb']) ok(t.includes(x), x);
+    for (const x of ['$0.99 / box of 16 oz', '$1.99 / pack of 8 oz', '$2.49 / packet', '$4.49 / bottle of 48 fl oz', '$1.50 / 1 lb']) ok(t.includes(x), x);
   }));
 
 test('[pack] the word never changes a cost or the store picked', async () => {

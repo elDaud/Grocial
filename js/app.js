@@ -232,16 +232,17 @@
   };
   // what a product comes in: the word shown with its size ("box of 16 oz"). p.cont is your own choice ("none": sold
   // loose), else the usual one by its name. Only a word: prices are always compared by weight, volume or piece
-  const CONTS = ["bag", "box", "pack", "bottle", "can", "jar", "tub", "carton"];
+  const CONTS = ["bag", "box", "pack", "packet", "bottle", "can", "jar", "tub", "carton"];
   const USUAL_CONT = [
     ["can", "canned|soup|tuna|coconut milk|condensed milk|evaporated milk|tomato paste|baked beans"],
     ["carton", "almond milk|oat milk|soy milk|creamer|half and half|buttermilk|(heavy|whipping) cream|broth|stock"],
     ["jar", "(peanut|almond|cashew) butter|jam|jelly|pickles?|achaar|salsa|(pasta|pizza) sauce|honey|mayo(nnaise)?|ghee|olives"],
     ["tub", "ice cream|yogurt|curd|dahi|sour cream|cottage cheese|hummus|margarine"],
     ["bottle", "oil|ketchup|vinegar|syrup|juice|lemonade|mango drink|(soy|hot) sauce|mustard|dressing|shampoo|detergent|dish soap"],
-    ["bag", "flour|atta|maida|besan|rice|sugar|chips|pakoda|lentils?|dal|chickpeas|(dried|dry|black|kidney|pinto) beans|coffee|almonds|cashews|frozen (peas|corn|vegetables|fruit)|candy|shredded coconut|bread|buns|bagels"],
+    ["packet", "chips|chocolates?(?! (?:milk|syrup|cake))|candy|cookies|biscuits|pakoda"],
+    ["bag", "flour|atta|maida|besan|rice|sugar|lentils?|dal|chickpeas|(dried|dry|black|kidney|pinto) beans|coffee|almonds|cashews|frozen (peas|corn|vegetables|fruit)|shredded coconut|bread|buns|bagels"],
     ["box", "pasta|spaghetti|macaroni|penne|rotini|lasagna|cereal|corn flakes|crackers|tea|butter|granola bars"],
-    ["pack", "cheese|paneer|tortillas?|parathas?|naan|tofu|noodles|yeast|cookies|biscuits|soya chunks|masala|pizza crust"],
+    ["pack", "cheese|paneer|tortillas?|parathas?|naan|tofu|noodles|yeast|soya chunks|masala|pizza crust"],
   ].map(([c, re]) => [c, new RegExp("\\b(?:" + re + ")\\b")]);
   const usualCont = (p) => {
     if (["Vegetables", "Fruits", "Meats"].includes(p.category) && !/\b(frozen|canned)\b/i.test(p.name)) return null;
