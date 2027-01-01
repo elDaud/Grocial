@@ -3654,6 +3654,7 @@ button.tadd {
 }
 .scmore .scsize {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-top: 6px;
@@ -3678,6 +3679,7 @@ button.tadd {
 }
 .scsize select {
   width: auto;
+  flex: none;
 }
 .sctot {
   margin: 0;

@@ -2776,4 +2776,50 @@ test('[lite] the tour leaves out the trip settings lite hides', async () => {
   await ctx.close();
 });
 
+// =====================================================================
+// [pack] what a product comes in: box, bag, tub, bottle
+// =====================================================================
+const PACKS = () => [
+  P('pa', 'Pasta', 'Cereals', 'lb', { walmart: [0.99, 16, 'oz'], wegmans: [1.09, 1, 'lb'] }),
+  P('ch', 'Cheddar cheese', 'Dairy', 'lb', { walmart: [1.99, 8, 'oz'], wegmans: [3.5, 1, 'lb'] }),
+  P('cp', 'Chips', 'Snacks', 'each', { walmart: [2.49, 1, 'each'], wegmans: [2.99, 1, 'each'] }),
+  P('oi', 'Vegetable oil', 'Condiments', 'gal', { walmart: [4.49, 48, 'fl oz'], wegmans: [9.49, 1, 'gal'] }),
+  P('to', 'Tomatoes', 'Vegetables', 'lb', { walmart: [1.5, 1, 'lb'], wegmans: [1.79, 1, 'lb'] }),
+];
+const LIST = (...a) => ({ items: a.map(([id, qty, u]) => ({ id, qty, ...(u ? { u } : {}) })) });
+
+test('[pack] the list and the plan say box, pack, bag and bottle; loose food stays per lb', () => withPage(
+  { products: PACKS(), list: LIST(['pa', 2, 'bag:1'], ['ch', 1, 'bag:0.5'], ['cp', 2], ['to', 3]) }, async (page) => {
+    eq((await receipts(page)).stores, { Walmart: ['2 boxes of 16 oz @ $0.99 = $1.98', '1 pack of 8 oz @ $1.99 = $1.99', '2 bags @ $2.49 = $4.98', '3 lb @ $1.50 = $4.50'] });
+    await page.fill('#pick', 'Tomatoes');
+    eq(await page.$$eval('#pickHint [data-pk]', (bs) => bs.length), 0);
+    await page.fill('#pick', 'Pasta');
+    eq(await page.$$eval('#pickHint [data-pk]', (bs) => bs.map((b) => b.textContent)), ['16 oz box · Walmart, Wegmans']);
+    await page.evaluate(() => (location.hash = '#prices'));
+    const t = await page.evaluate(() => document.body.textContent);
+    for (const x of ['$0.99 / box of 16 oz', '$1.99 / pack of 8 oz', '$2.49 / bag', '$4.49 / bottle of 48 fl oz', '$1.50 / 1 lb']) ok(t.includes(x), x);
+  }));
+
+test('[pack] the word never changes a cost or the store picked', async () => {
+  const all = [];
+  for (const cont of ['none', undefined, 'box', 'can'])
+    await withPage({ products: PACKS().map((p) => ({ ...p, ...(cont ? { cont } : {}) })), list: LIST(['pa', 2, 'bag:1'], ['ch', 1, 'bag:0.5'], ['cp', 2], ['oi', 1], ['to', 3]) }, async (page) => {
+      const r = await receipts(page);
+      all.push([r.total, Object.entries(r.stores).map(([s, l]) => [s, l.map((x) => x.split(' = ')[1])]), await singles(page)]);
+    });
+  for (const x of all) eq(x, all[0]);
+});
+
+test('[pack] "Comes in" on the form: the usual one is named, your choice is kept', () => withPage({ products: PACKS() }, async (page, errors) => {
+  await page.evaluate(() => (location.hash = '#prices'));
+  await page.click('[data-ed="pa"]');
+  eq([await page.inputValue('#fcont'), await text(page, '#fcont option:first-child')], ['', 'Usual: box']);
+  await page.selectOption('#fcont', 'bag');
+  await page.click('#save');
+  await page.waitForFunction(() => document.querySelector('#fmsg').textContent.startsWith('Saved'));
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('gco-v1')).products.find((p) => p.id === 'pa'));
+  eq([(await saved()).cont, (await saved()).prices.walmart.price, (await saved()).prices.walmart.size], ['bag', 0.99, 16]);
+  ok((await page.evaluate(() => document.body.textContent)).includes('$0.99 / bag of 16 oz'));
+}));
+
 run();
