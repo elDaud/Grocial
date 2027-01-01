@@ -270,19 +270,21 @@
   // 1 lb with no container is the loose price, not a pack
   const loose = (p, w) => p.unit === "lb" && Math.abs(w - 1) < 0.005 && !contOf(p);
   // bag sizes: a per-lb product sold in a fixed bag at a store (e.g. Walmart $4.99 for a 4 lb bag of oranges) can be bought by the bag
+  // a pack's size as kept in its option: 1.5 qt is 0.375 gal, so gallons need more digits than pounds
+  const packW = (unit, w) => +(+w).toFixed(unit === "gal" ? 4 : 2);
   const bagOpt = (w, p) => {
-    const n = String(+(+w).toFixed(2)),
+    const n = String(packW(p?.unit, w)),
       c = contOf(p) || "bag",
       z = asSold(p, +n);
     return ["bag:" + n, c + " of " + z, conts(c) + " of " + z, +n];
   };
   function bagOpts(p) {
-    if (!p || p.unit !== "lb") return [];
+    if (!p || !(p.unit === "lb" || (p.unit === "gal" && contOf(p)))) return [];
     const m = new Map();
     for (const st of STORES)
       for (const o of offers(p, st.id)) {
-        const w = +o.w.toFixed(2);
-        if (loose(p, w)) continue;
+        const w = packW(p.unit, o.w);
+        if (loose(p, w) || (p.unit === "gal" && QOPTS.gal.some((x) => Math.abs(x[3] - o.w) < 0.005))) continue; // qt, half gal: in the list already
         if (!m.has(w)) m.set(w, []);
         if (!m.get(w).includes(st.n)) m.get(w).push(st.n);
       }
@@ -332,13 +334,17 @@
     return [...(byLb ? [lb] : []), ...bags];
   }
   const defU = (cmp) => (cmp === "box12" ? "box of 12" : cmp === "box18" ? "box of 18" : qopts(cmp)[0][0]);
-  // the size a product starts on: its usual unit, or a bag when the chosen kind is sold only in bags
+  // the size a product starts on: its usual unit; a bag when the chosen kind is sold only in bags; and for what's sold
+  // by the gal only in less than that, its smallest: one tub of ice cream, not a gallon (3 tubs)
   const startU = (cmp, p) => {
-    const os = qopts(cmp, p);
+    const os = qopts(cmp, p),
+      ws = cmp === "gal" && p ? STORES.flatMap((s) => offers(p, s.id).map((o) => o.w)) : [],
+      least = Math.min(...ws);
+    if (ws.length && Math.max(...ws) < 0.99) return (os.find((o) => Math.abs(o[3] - least) < 0.005) || os[0])[0];
     return os.some((o) => o[0] === defU(cmp)) ? defU(cmp) : os[0][0];
   };
   const qopt = (cmp, u, p) =>
-    (cmp === "lb" && /^bag:\d*\.?\d+$/.test(u || "") && +u.slice(4) > 0 ? bagOpt(u.slice(4), p) : null) ||
+    ((cmp === "lb" || cmp === "gal") && /^bag:\d*\.?\d+$/.test(u || "") && +u.slice(4) > 0 ? bagOpt(u.slice(4), p || { unit: cmp }) : null) ||
     baseOpts(cmp, p).find((o) => o[0] === u) ||
     baseOpts(cmp, p).find((o) => o[0] === defU(cmp));
   const qlabel = (cmp, u, q, p) => {
@@ -1196,7 +1202,7 @@
       base = (CMP[p.unit] || CMP.each)[1],
       near = (a, b) => Math.abs(a - b) < 0.005,
       found = {};
-    const sizes = [...new Set(STORES.flatMap((st) => offers(p, st.id).map((o) => +o.w.toFixed(2))))]
+    const sizes = [...new Set(STORES.flatMap((st) => offers(p, st.id).map((o) => packW(p.unit, o.w))))]
       .filter((x) => p.unit !== "lb" || !near(x, 1))
       .sort((a, b) => a - b);
     const down = sizes.some((x) => near(x, w)) ? sizes.filter((x) => x < w - 0.005).pop() : undefined;
@@ -1842,8 +1848,8 @@
   }
   function addToList(p, qty, u, kind) {
     const cmp = p.unit || products.find((x) => x.id === p.id)?.unit;
-    // no size given: what the kind is sold as, a bag when no store has it loose
-    if (!u && kind) u = startU(cmp, kinded(p, kind));
+    // no size given: the one it starts on
+    if (!u) u = startU(cmp, kinded(products.find((x) => x.id === p.id), kind));
     u = qopt(cmp, u)[0];
     // the same product in a size already on the list adds up in that line's unit; a kind is its own line
     const k = lk({ id: p.id, k: kind }),
@@ -3790,7 +3796,7 @@
       let n = 0;
       for (const i of l.items) {
         const p = products.find((x) => x.id === i.id);
-        if (p) (addToList(p, cleanQty(i.qty), i.u, i.k), n++);
+        if (p) (addToList(p, cleanQty(i.qty), i.u || defU(p.unit), i.k), n++);
       }
       m.textContent = "Added " + plural(n, "item") + ' from "' + l.name + '".';
     } else if (b.textContent !== "Delete?") {

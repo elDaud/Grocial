@@ -305,9 +305,9 @@ test('[list] a product is found by a variety or brand it is sold as, and "sugar"
     eq(await names('kurkure'), ['Chips (Kurkure)']);
     ok((await page.textContent('#sugg li')).includes('$2.00/lbAl-Aqsa'));
     await page.click('#sugg li');
-    eq([await page.inputValue('#pick'), await page.inputValue('#punit')], ['Chips (Kurkure)', 'lb']);
+    eq([await page.inputValue('#pick'), await page.inputValue('#punit')], ['Chips (Kurkure)', 'bag:1']);
     await page.click('#addItem');
-    eq((await stored(page)).list.items, [{ id: 'chi', qty: 1, k: 'Kurkure' }]);
+    eq((await stored(page)).list.items, [{ id: 'chi', qty: 1, u: 'bag:1', k: 'Kurkure' }]);
     await page.evaluate(() => (location.hash = '#prices')); await page.fill('#q', 'rotini');
     eq(await page.$$eval('#ptable tbody tr[data-row]', l => l.map(x => x.dataset.row)), ['pas']);
   });
@@ -1632,6 +1632,15 @@ test('[variety] tap Apples, then choose the kind: one button per kind, and the p
     eq(await receipts(page), { total: '$1.90', stores: { Wegmans: ['1 lb @ $1.90 = $1.90'] } }, 'cheaper at the other store');
   });
 });
+
+test('[pack] a tub smaller than a gallon is added as one tub; milk still starts on the gallon', () => withPage(
+  { products: [P('ic', 'Ice cream', 'Dairy', 'gal', { wegmans: [3.49, 1.5, 'qt'] }), P('mi', 'Milk', 'Dairy', 'gal', { wegmans: [3, 1, 'gal'], walmart: [1.8, 0.5, 'gal'] })] }, async page => {
+    await page.click('#pick'); await page.keyboard.type('ice cr'); await page.click('#sugg li');
+    eq(await page.inputValue('#punit'), 'bag:0.375'); await page.click('#addItem');
+    await addItem(page, 'Milk', 1);
+    eq((await stored(page)).list.items, [{ id: 'ic', qty: 1, u: 'bag:0.375' }, { id: 'mi', qty: 1 }]);
+    eq((await receipts(page)).stores, { Wegmans: ['1 tub of 1.5 qt @ $3.49 = $3.49', '1 gal @ $3.00 = $3.00'] });
+  }));
 
 test('[variety] a chosen kind goes with the name; Unit offers only how that kind is sold: loose, or its own bags', () => {
   const L = (price, size, label) => ({ price, size, unit: 'lb', label, at: '2026-12-31', src: 'manual' });
