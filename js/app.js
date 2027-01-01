@@ -253,25 +253,32 @@
         return o;
       });
   }
-  // varieties: a labelled price (e.g. "Honeycrisp" at Walmart) can be bought exactly, at that store
+  // varieties: a labelled price (e.g. "Honeycrisp") can be bought exactly, at any store with a price for it
   // option value "var:<store>:<label>"; quantity is in the product's usual unit
   const baseOpts = (cmp) => (String(cmp).startsWith("box") ? QOPTS.box : QOPTS[cmp] || QOPTS.each);
   function varOpt(cmp, sid, lab) {
     const b = baseOpts(cmp).find((o) => o[0] === defU(cmp));
     return ["var:" + sid + ":" + lab, b[1] + " " + lab, b[2] + " " + lab, b[3], null, sid, lab];
   }
+  // one option per variety, with every store that sells it, cheapest first: the plan compares them all
   function varOpts(p) {
     if (!p) return [];
-    const out = [];
+    const by = new Map();
     for (const st of STORES)
-      for (const o of offers(p, st.id)) {
-        if (!o.lab || out.some((x) => x[5] === st.id && x[6] === o.lab)) continue;
-        const best = varOffer(p, st.id, o.lab),
-          v = varOpt(p.unit, st.id, o.lab);
-        v[4] = o.lab + " @ " + rmoney(best.r) + "/" + (UL[p.unit] || "piece") + " (" + st.n + ")";
-        out.push(v);
+      for (const { lab } of offers(p, st.id)) {
+        const k = nameKey(lab);
+        if (!k) continue;
+        if (!by.has(k)) by.set(k, { sid: st.id, lab, at: [] });
+        const x = by.get(k);
+        if (!x.at.some((a) => a.s === st)) x.at.push({ s: st, r: varOffer(p, st.id, lab).r });
       }
-    return out;
+    return [...by.values()].map(({ sid, lab, at }) => {
+      const v = varOpt(p.unit, sid, lab);
+      at.sort((a, b) => a.r - b.r);
+      v[4] = lab + (at.length > 1 ? " from " : " @ ") + rmoney(at[0].r) + "/" + (UL[p.unit] || "piece") + " (" + at.map((a) => a.s.n).join(", ") + ")";
+      v[7] = at[0]; // { s: store, r: rate } where it costs least
+      return v;
+    });
   }
   const qopts = (cmp, p) => [...baseOpts(cmp), ...bagOpts(p), ...varOpts(p)];
   const defU = (cmp) => (cmp === "box12" ? "box of 12" : cmp === "box18" ? "box of 18" : qopts(cmp)[0][0]);
@@ -316,7 +323,8 @@
     const os = [...bagOpts(p), ...varOpts(p)];
     if (!os.length) return "";
     return (
-      '<span class="packs">Also sold as: ' +
+      '<span class="packs">' +
+      (os.some((o) => o[7]) ? "Choose a kind, or leave it to get the cheapest: " : "Also sold as: ") +
       os
         .map(
           (o) =>
@@ -327,7 +335,7 @@
             '" aria-pressed="' +
             (o[0] === cur) +
             '">' +
-            esc(o[0].startsWith("bag:") ? +o[0].slice(4) + " lb bag" : o[6]) +
+            esc(o[0].startsWith("bag:") ? +o[0].slice(4) + " lb bag" : o[6] + " " + rmoney(o[7].r)) +
             '<span class="mut"> · ' +
             esc((o[4] || "").replace(/^.*\(|\)$/g, "")) +
             "</span></button>",
@@ -419,7 +427,7 @@
   function varOffer(p, sid, lab) {
     return (
       offers(p, sid)
-        .filter((o) => o.lab === lab)
+        .filter((o) => o.lab === lab || (o.lab && nameKey(o.lab) === nameKey(lab)))
         .sort((a, b) => a.r - b.r)[0] || null
     );
   }
@@ -1130,9 +1138,9 @@
     o.zubaidahFixed = settings.zubaidahFixed !== false;
     return o;
   }
-  // the rate a store charges for one list line: a chosen variety only at its store, else the cheapest price (packs: packLine)
+  // the rate a store charges for one list line: a chosen variety only where it's sold, else the cheapest price (packs: packLine)
   function lineRate(p, o, s) {
-    if (o[0].startsWith("var:")) return { r: s === o[5] ? (varOffer(p, s, o[6])?.r ?? null) : null, mw: null };
+    if (o[0].startsWith("var:")) return { r: varOffer(p, s, o[6])?.r ?? null, mw: null };
     // any other size (lb, oz, gal, piece...): the store's loose or single price, not a big bag's cheaper rate.
     // With no loose price, its nearest size (as for bags), noted on the receipt for a per-lb product
     const b = bagOffer(p, s, (CMP[p.unit] || CMP.each)[1]);
@@ -1270,10 +1278,10 @@
       ? STORES.map((s) => ({
           s,
           priced: pricedIdx.filter((i) => lineAt[i][s.id]).length,
-          // a chosen variety is sold only at its own store, so it isn't missing anywhere else
+          // a store that doesn't sell the chosen variety isn't missing its price
           of: pricedIdx.filter((i) => {
             const u = String(rows[i].it.u || "");
-            return (!meatOnly(rows[i].p) || halalAt(s.id)) && (!u.startsWith("var:") || u.split(":")[1] === s.id);
+            return (!meatOnly(rows[i].p) || halalAt(s.id)) && (!u.startsWith("var:") || lineAt[i][s.id]);
           }).length,
         }))
           .filter((x) => x.priced > 0 && x.priced < x.of)
@@ -2074,13 +2082,10 @@
       if (words.some((w) => ls.some((x) => hit(w, x))) && words.every((w) => [...ls, ...own].some((x) => hit(w, x)))) out.set(k, lab);
     }
     if (!out.size) return [];
-    const best = new Map();
-    for (const o of varOpts(p)) {
-      const k = nameKey(o[6]),
-        r = varOffer(p, o[5], o[6])?.r;
-      if (out.has(k) && r != null && !(best.get(k)?.r <= r)) best.set(k, { u: o[0], lab: o[6], r, s: STORES.find((s) => s.id === o[5]) });
-    }
-    return [...best.values()].sort((a, b) => a.r - b.r);
+    return varOpts(p)
+      .filter((o) => out.has(nameKey(o[6])))
+      .map((o) => ({ u: o[0], lab: o[6], ...o[7] }))
+      .sort((a, b) => a.r - b.r);
   }
   // well-known varieties and brands, so "gal" and "honeyc" find your Apples before you have a price for that kind
   const KINDS = Object.entries({
@@ -2231,7 +2236,7 @@
         esc(kind ? "" : nameHas(p, v) || p === exact ? kindsSold(p) : guessed(p, v)) +
         "</span></span>" +
         (c
-          ? '<span class="sgp" style="--sc:' + c.s.c + '"><b>' + rmoney(c.r) + "/" + esc(ul(p.unit)) + '</b><span class="sm"><i class="dot"></i>' + esc(c.s.n) + "</span></span>"
+          ? '<span class="sgp" style="--sc:' + c.s.c + '"><b>' + (!kind && varOpts(p).length > 1 ? "from " : "") + rmoney(c.r) + "/" + esc(ul(p.unit)) + '</b><span class="sm"><i class="dot"></i>' + esc(c.s.n) + "</span></span>"
           : '<span class="sm mut">no price</span>') +
         "</li>"
       );

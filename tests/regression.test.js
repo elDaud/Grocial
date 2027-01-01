@@ -1617,6 +1617,21 @@ test('[fix] a loose amount is priced at the loose price, not a bag rate', () => 
     eq(await receipts(page), { total: '$4.99', stores: { Walmart: ['1 bag of 4 lb @ $4.99 = $4.99'] } });
   }));
 
+test('[variety] tap Apples, then choose the kind: one button per kind, and the plan compares every store that sells it', () => {
+  const L = (price, label) => ({ price, size: 1, unit: 'lb', label, at: '2026-12-31', src: 'manual' });
+  const ap = { ...P('a', 'Apples', 'Fruits', 'lb', {}), prices: { walmart: L(2.2, 'Honeycrisp'), wegmans: L(1.9, 'HONEYCRISP') }, more: { walmart: [L(1.3, 'Fuji')] } };
+  return withPage({ products: [ap] }, async page => {
+    await page.click('#pick'); await page.keyboard.type('appl');
+    ok((await text(page, '#sg0')).includes('from $1.30/lb'));
+    await page.click('#sugg li');
+    eq(await page.$$eval('#pickHint [data-pk]', l => l.map(x => x.textContent)), ['Honeycrisp $1.90 · Wegmans, Walmart', 'Fuji $1.30 · Walmart']);
+    await page.click('#addItem');
+    eq(await receipts(page), { total: '$1.30', stores: { Walmart: ['1 lb @ $1.30 = $1.30'] } }, 'no kind chosen: the cheapest');
+    await page.selectOption('#slist select', 'var:walmart:Honeycrisp'); await page.waitForTimeout(100);
+    eq(await receipts(page), { total: '$1.90', stores: { Wegmans: ['1 lb Honeycrisp @ $1.90 = $1.90'] } }, 'cheaper at the other store');
+  });
+});
+
 test('[fix] two varieties are two list lines; a variety at a store named with a space works', () => withPage(
   { products: [P('ap', 'Apples', 'Fruits', 'lb', { walmart: [1.5, 1, 'lb', 'manual'], 'price-rite': [1.2, 1, 'lb'] })],
     stores: { stores: [{ id: 'walmart', name: 'Walmart' }, { id: 'price-rite', name: 'Price Rite' }, { id: 'zubaidah', name: 'Zubaidah', tags: ['halal-meat'] }] } }, async page => {
