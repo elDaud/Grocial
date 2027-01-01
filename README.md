@@ -109,7 +109,7 @@ One photo of one shelf label fills in the product, its everyday name and variety
 - **Saving:** a price goes to the Price list for the chosen store. Unlike a receipt, a lower price starts ticked. No trip is logged and the shopping list stays. The halal-meat rule applies.
 - **Member and sale prices** are missed on some labels, and the regular price is then filled in. Always compare the price with the photo on the review screen.
 
-The rules were worked out on 172 label photos from about 20 US chains on [Open Prices](https://prices.openfoodfacts.org) (Open Food Facts, [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), photos CC BY-SA 4.0). On 99 other labels that were not used for that, 85 prices were right, 4 were left empty, 6 were the regular price instead of the sale price and 4 were wrong. None of those photos are in this repository.
+The rules were worked out on 172 label photos from about 20 US chains on [Open Prices](https://prices.openfoodfacts.org) (Open Food Facts, [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), photos CC BY-SA 4.0). On 99 other labels that were not used for that, 85 prices were right, 4 were left empty, 7 were the regular price instead of the sale price and 3 were wrong. None of those photos are in this repository.
 
 ## Feedback from users
 
