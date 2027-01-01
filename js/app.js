@@ -5134,7 +5134,7 @@
       syncing = false;
     }
   }
-  // "Is HR's rice the same as your Basmati rice?" Same: the shared name goes under the product's Also called.
+  // "Is Sam's rice the same as your Basmati rice?" Same: the shared name goes under the product's Also called.
   // Different (for every close product): the shared product is added on its own. Asked once per pair.
   const askFor = (r) => r.near.find((p) => !(settings.commNot || []).includes(r.key + "|" + p.id)) || null;
   function renderAsk(rows) {
