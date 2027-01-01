@@ -6300,6 +6300,7 @@
       "Scan receipt",
       '<p class="sm mut">Lay the receipt flat, fill the picture with it and keep the print sharp. For a long one, hold the phone higher so all of it fits.</p>' +
         SC_PICK +
+        '<label class="chk"><input type="checkbox" id="scAuto"' + (settings.scanAsk ? "" : " checked") + " /> <span>Save without asking when everything on the receipt adds up</span></label>" +
         '<p class="sm mut">The photo is read on this device. It isn\'t sent anywhere or saved. The first scan downloads the reader (about 7 MB).</p><p><button type="button" class="linkb" data-sc="type">Type it in instead</button></p>',
     );
     if (!$("#scan").open) $("#scan").showModal();
@@ -6309,6 +6310,51 @@
     window.GrocialReader?.stop();
     if (scan?.photo) URL.revokeObjectURL(scan.photo);
     scan = null;
+  }
+  // ---- saving on its own ----
+  // A receipt that proves itself is saved without a review, with Undo: the store is one of yours, the date and the
+  // total are printed, the items add up to it, and so does the count of items when the receipt prints one. Anything
+  // else is shown first, with the reason. settings.scanAsk = always show it first
+  function scDoubt(got) {
+    const n = got.items.reduce((a, x) => a + (x.unit === "lb" || x.qty % 1 ? 1 : x.qty), 0);
+    if (settings.scanAsk) return "";
+    if (!scStore()) return "the store isn't one of yours yet";
+    if (scan.noDate) return "the date couldn't be read";
+    if (got.total == null || got.guessed) return "the total couldn't be read";
+    if (got.diff == null || Math.abs(got.diff) >= 0.005) return "the items don't add up to the total";
+    if (got.sold != null && got.sold !== n) return "the receipt says it has " + plural(got.sold, "item") + ", and " + n + (n === 1 ? " was" : " were") + " read";
+    if (got.sold == null && got.items.some((x) => x.unsure)) return "a line was hard to read";
+    if (scDup()) return "this trip may already be in your budget";
+    return null;
+  }
+  // what a save can change, to put it back
+  const scSnap = (got) => ({
+    got,
+    products: new Map(products.map((p) => [p.id, JSON.stringify(p)])),
+    trips: JSON.stringify(budget.trips),
+    list: JSON.stringify(list.items),
+    shop: JSON.stringify(shop),
+    names: settings.scanNames,
+    sizes: settings.scanSizes,
+  });
+  async function scUndo(was) {
+    for (const p of products.filter((p) => was.ids.has(p.id))) {
+      const old = was.products.get(p.id);
+      if (!old) await delProduct(p.id);
+      else if (old !== JSON.stringify(p)) await putProduct(JSON.parse(old));
+    }
+    if (db) products = products.filter((p) => !was.ids.has(p.id)).concat([...was.ids].filter((id) => was.products.has(id)).map((id) => JSON.parse(was.products.get(id))));
+    budget.trips = JSON.parse(was.trips);
+    list.items = JSON.parse(was.list);
+    for (const k of Object.keys(shop)) delete shop[k];
+    Object.assign(shop, JSON.parse(was.shop));
+    for (const [k, v] of [["scanNames", was.names], ["scanSizes", was.sizes]]) v ? (settings[k] = v) : delete settings[k];
+    saveSettings();
+    saveState("budget");
+    saveState("shop");
+    renderList();
+    saveList();
+    renderAll();
   }
   async function scRead(file) {
     if (!scan) return;
@@ -6338,6 +6384,9 @@
           '<p><button type="button" data-sc="type">Type it in</button></p>',
       );
     scReview(got);
+    const doubt = scDoubt(got);
+    if (doubt === null) return scSave(scSnap(got));
+    if (doubt) $("#scBody").insertAdjacentHTML("afterbegin", '<p class="warn" id="scWhy"><strong>Not saved yet:</strong> ' + esc(doubt) + ".</p>");
   }
   function scReview(got) {
     Object.assign(scan, {
@@ -6682,7 +6731,8 @@
     if (db) products = [...products.filter((x) => x.id !== f.id), f];
     return true;
   }
-  async function scSave() {
+  // auto: the snapshot to go back to, when the receipt saves itself
+  async function scSave(auto) {
     const say = (t, el) => (($("#scMsg").textContent = t), el?.focus());
     scan.rows = scan.rows.filter((r) => r.name.trim() || +r.paid);
     const me = scan,
@@ -6703,6 +6753,8 @@
     if (noName) return say("Enter a name for this line.", at(noName, "name"));
     const adding = me.adding?.id === me.store ? me.adding : null;
     if (!me.log && !saves.length && !scLines().size && !adding) return say("Nothing is ticked to save.");
+    // the lines that only go to the budget
+    const left = me.rows.filter((r) => (+r.paid || 0) > 0 && !saves.includes(r) && !sames.includes(r)).map((r) => (scProduct(r)?.name || (r.pid === "new" ? scNewName(r) : r.name)) + " " + money(+r.paid));
     const btn = $('[data-sc="save"]');
     if (btn.disabled) return;
     btn.disabled = true;
@@ -6787,8 +6839,24 @@
     }
     renderAll();
     if (scan !== me) return;
-    scShow("Saved", "<ul>" + done.map((t) => "<li>" + esc(t) + "</li>").join("") + '</ul><div class="row"><button type="button" class="pri" data-sc="close">Done</button><button type="button" class="ghost" data-sc="again">Scan another</button></div>');
-    const from = me.from;
+    const ul = "<ul>" + done.map((t) => "<li>" + esc(t) + "</li>").join("") + "</ul>",
+      from = me.from;
+    if (auto) {
+      auto.ids = new Set(me.rows.map((r) => r.pid));
+      scShow(
+        "Saved",
+        '<p class="scok">✓ ' + esc(scName(me.store)) + ", " + esc(fmtWhen(me.date)) + ": " + plural(me.rows.length, "line") + " add up to " + money(amount) + ".</p>" + ul +
+          (left.length
+            ? '<details id="scLeft"><summary>' + plural(left.length, "line") + " only in your budget</summary><p class=\"sm mut\">The product, its size, or whether it was a sale wasn't clear, so no price was saved. Tap Change to add it.</p><ul>" +
+              left.map((t) => "<li>" + esc(t) + "</li>").join("") +
+              "</ul></details>"
+            : "") +
+          '<div class="row"><button type="button" class="pri" data-sc="close">Done</button><button type="button" class="ghost" data-sc="again">Scan another</button></div><div class="row"><button type="button" class="ghost" data-sc="redo">Change</button><button type="button" class="ghost" data-sc="undo">Undo</button></div>',
+      );
+      scan = { from, photo: me.photo, was: auto }; // the photo stays until this closes
+      return;
+    }
+    scShow("Saved", ul + '<div class="row"><button type="button" class="pri" data-sc="close">Done</button><button type="button" class="ghost" data-sc="again">Scan another</button></div>');
     scDrop(); // the photo is gone
     scan = { from };
   }
@@ -6839,6 +6907,18 @@
         li.querySelector('[data-sc="size"][aria-pressed="true"]')?.focus();
       } else if (d === "close") $("#scan").close();
       else if (d === "save") scSave();
+      else if ((d === "undo" || d === "redo") && scan.was) {
+        const { got } = scan.was,
+          me = scan;
+        scUndo(scan.was)
+          .then(() => {
+            if (scan !== me) return;
+            delete me.was;
+            if (d === "redo") return scReview(got);
+            scShow("Undone", '<p>Nothing from this receipt is saved.</p><div class="row"><button type="button" class="pri" data-sc="close">Done</button><button type="button" class="ghost" data-sc="again">Scan another</button></div>');
+          })
+          .catch(err);
+      }
       else if (d === "addstore") scAddStore();
       else if (d === "nostore") {
         scan.ask = false;
@@ -6965,6 +7045,10 @@
       scSide();
     });
     $("#scBody").addEventListener("change", (e) => {
+      if (e.target.id === "scAuto") {
+        e.target.checked ? delete settings.scanAsk : (settings.scanAsk = true);
+        return saveSettings();
+      }
       const el = e.target,
         f = el.dataset.f;
       if (!scan?.rows) return;

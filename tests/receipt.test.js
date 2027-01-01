@@ -306,12 +306,13 @@ const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR
 const day = (n) => { const d = new Date(Date.now() + n * 864e5); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const us = (iso) => iso.slice(5, 7) + '/' + iso.slice(8) + '/' + iso.slice(2, 4);
 const walmart = (body, total, date = day(0)) => ('Walmart\n' + body + '\nTOTAL ' + total + '\n' + us(date) + ' 14:32:11').split('\n').map((t) => ({ text: t, conf: 95 }));
-async function scan(page, tab, lines) {
+async function scan(page, tab, lines, auto) {
   await page.evaluate((l) => { window.GrocialReader.read = async () => { if (!l) throw new Error('unreadable'); return { readings: [l] }; }; }, lines);
   await page.click('#t-' + tab);
   await page.locator('#v-' + tab + ' [data-scan]').first().click();
+  await page.setChecked('#scAuto', !!auto);
   await page.setInputFiles('#scGal', { name: 'r.png', mimeType: 'image/png', buffer: PNG });
-  await page.waitForFunction(() => !/^(Scan|Reading)/.test(document.querySelector('#scT').textContent));
+  await page.waitForFunction((a) => !/^(Scan|Reading)/.test(document.querySelector('#scT').textContent) && !(a && document.querySelector('[data-sc=save]')?.disabled), auto);
 }
 const withScan = async (data, fn, opts) => {
   const o = await open(data, opts);
@@ -348,6 +349,52 @@ test('[scan] In store: prices ticked by the rules, bought items leave the list, 
   eq([d.budget.trips.length, t.store, t.date, t.amount, t.cats], [1, 'walmart', day(0), 30.72, { Dairy: 6.98, Fruits: 1.4, Cereals: 11.5, Miscellaneous: 9.97, Tax: 0.87 }]);
   const pt = d.products.find((p) => p.name === 'Paper towels');
   eq([d.products.length, pt.prices.walmart.price, d.settings?.scanNames?.['paper towel'] ?? pt.id], [6, 9.97, pt.id]);
+}));
+
+test('[scan] a receipt that proves itself is saved without a review; Undo puts everything back, Change opens it', () => withScan(WEEK(), async (page) => {
+  const see = async () => { const d = await stored(page); return JSON.parse(JSON.stringify({ products: d.products.slice().sort((a, b) => (a.id < b.id ? -1 : 1)), list: d.list.items, trips: d.budget.trips, checked: d.shop.checked, names: d.settings?.scanNames, sizes: d.settings?.scanSizes })); };
+  await page.click('#t-shop');
+  await page.check('[data-tick=m]');
+  const was = await see();
+  await scan(page, 'shop', walmart(TRIP, '30.72'), true);
+  const done = await text(page, '#scBody');
+  ok(done.includes('add up to $30.72') && done.includes('$30.72 at Walmart logged') && done.includes('items taken off'), done);
+  ok(done.includes('only in your budget') && (await page.locator('#scLeft li').allTextContents()).join().includes('Whole milk $2.98'), 'a lower price may be a sale: not saved on its own');
+  const now = await see();
+  eq([now.trips.length, now.trips[0].amount, now.list.length, now.products.length], [1, 30.72, 1, 6]);
+  await page.click('[data-sc=undo]');
+  await page.waitForFunction(() => document.querySelector('#scT').textContent === 'Undone');
+  eq(await see(), was);
+  await page.click('[data-sc=again]');
+  eq(await page.isChecked('#scAuto'), true);
+  await page.click('#scClose');
+  await scan(page, 'shop', walmart(TRIP, '30.72'), true);
+  await page.click('[data-sc=redo]');
+  await page.waitForFunction(() => document.querySelector('#scT').textContent === 'Check your receipt');
+  eq([await see(), await page.locator('#scRows > li').count()], [was, 5]);
+  await save(page);
+  eq((await stored(page)).budget.trips.length, 1);
+}));
+
+test('[scan] a receipt with a doubt is shown first, and says why', () => withScan(WEEK(), async (page) => {
+  const sold = (n) => [...walmart('MILK 3.48\nBANANAS 1.40', '4.88'), { text: '# ITEMS SOLD ' + n, conf: 95 }];
+  for (const [ls, why] of [
+    [walmart('MILK 3.48\nBANANAS 1.40', '5.88'), "don't add up"],
+    [sold(4), 'says it has 4 items, and 2 were read'],
+    [walmart('MILK 3.48', '3.48').slice(0, -1), "the date couldn't be read"],
+    [walmart('MILK 3.48', '3.48').slice(1), "isn't one of yours"],
+  ]) {
+    await scan(page, 'budget', ls, true);
+    eq(await text(page, '#scT'), 'Check your receipt');
+    ok((await text(page, '#scWhy')).includes(why), await text(page, '#scWhy'));
+    await page.click('#scClose');
+  }
+  eq((await stored(page)).budget?.trips?.length || 0, 0);
+  await scan(page, 'budget', sold(2), true);
+  eq([await text(page, '#scT'), (await stored(page)).budget.trips.length], ['Saved', 1]);
+  await page.click('#scClose');
+  await scan(page, 'budget', sold(2), true);
+  ok((await text(page, '#scWhy')).includes('already be in your budget'));
 }));
 
 test('[scan] without logging: items are ticked at what you paid, one planned for another store counts here', () => withScan(WEEK(), async (page) => {
@@ -578,6 +625,8 @@ test('[scan] an unchanged price takes the date of the receipt, and never an olde
 }));
 
 test('[scan] unreadable photo: shown with Type it in; closing saves nothing and forgets the photo', () => withScan(WEEK(), async (page) => {
+  await scan(page, 'budget', null); // the first one only turns automatic saving off
+  await page.click('#scClose');
   const before = JSON.stringify(await stored(page));
   await scan(page, 'budget', null);
   eq([await text(page, '#scT'), await page.locator('#scBody img.scphoto').count()], ["Couldn't read this receipt", 1]);
