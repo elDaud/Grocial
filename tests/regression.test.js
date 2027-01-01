@@ -282,6 +282,37 @@ test('[list] a new product typed in the list is saved with the chosen qty and si
   eq(s.list.items.find(i => i.id === id), { id, qty: 3, u: 'box of 18' });
 }));
 
+test('[list] a product is found by a variety or brand it is sold as, and "sugar" also shows Powdered sugar', async () => {
+  const L = (price, size, unit, label) => ({ price, size, unit, label, at: '2026-12-31', src: 'manual' });
+  const products = [
+    { ...P('pas', 'Pasta', 'Cereals', 'lb', {}), prices: { walmart: L(0.99, 1, 'lb', 'Rotini') } },
+    { ...P('chi', 'Chips', 'Snacks', 'lb', {}), prices: { walmart: L(3, 1, 'lb', 'Potato'), alaqsa: L(2, 1, 'lb', 'Kurkure') } },
+    P('sug', 'Sugar', 'Condiments', 'lb', { walmart: [3, 4, 'lb'] }), P('pow', 'Powdered sugar', 'Condiments', 'lb', { walmart: [2, 2, 'lb'] }),
+    P('mil', 'Milk', 'Dairy', 'gal', { walmart: [3, 1, 'gal'] }), P('eva', 'Evaporated milk', 'Dairy', 'lb', {}), P('on', 'Onions', 'Vegetables', 'lb', {}),
+  ];
+  await withPage({ products }, async page => {
+    const names = async q => { await page.fill('#pick', ''); await page.click('#pick'); await page.keyboard.type(q); return page.$$eval('#sugg li:not(.new) strong', l => l.map(x => x.textContent)); };
+    eq(await names('rotini'), ['Pasta (Rotini)']);
+    eq(await names('pasta'), [], 'own name, nothing else by it: closed');
+    eq(await names('penne'), ['Pasta'], 'a shape with no price yet');
+    ok((await page.textContent('#sugg li')).includes('for penne'));
+    eq(await names('lays'), ['Chips'], 'a brand with no price yet');
+    eq(await names('sugar'), ['Sugar', 'Powdered sugar']);
+    eq(await names('milk'), ['Milk', 'Evaporated milk']);
+    eq(await names('onion'), [], 'other spelling of the same name');
+    eq(await names('kukure'), ['Chips (Kurkure)'], 'one letter off');
+    eq(await names('chips kurk'), ['Chips (Kurkure)']);
+    eq(await names('kurkure'), ['Chips (Kurkure)']);
+    ok((await page.textContent('#sugg li')).includes('$2.00/lbAl-Aqsa'));
+    await page.click('#sugg li');
+    eq([await page.inputValue('#pick'), await page.inputValue('#punit')], ['Chips', 'var:alaqsa:Kurkure']);
+    await page.click('#addItem');
+    eq((await stored(page)).list.items, [{ id: 'chi', qty: 1, u: 'var:alaqsa:Kurkure' }]);
+    await page.evaluate(() => (location.hash = '#prices')); await page.fill('#q', 'rotini');
+    eq(await page.$$eval('#ptable tbody tr[data-row]', l => l.map(x => x.dataset.row)), ['pas']);
+  });
+});
+
 test('[list] typing shows matching products; picking one fills it in, an unknown name offers to add it', () => withPage(
   { products: [...FOODS, P('mp', 'Milk powder', 'Dairy', 'lb', { alaqsa: [5, 1, 'lb'] }), P('cm', 'Coconut milk', 'Dairy', 'gal', {})] }, async page => {
     const names = () => page.$$eval('#sugg li', l => l.map(x => x.textContent));

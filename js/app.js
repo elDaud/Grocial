@@ -2058,6 +2058,41 @@
   // matches from the price list: names that start with what you typed first, then a word that starts with it, then anywhere
   let sugg = [],
     suggAt = -1;
+  // the varieties of a product that the typed words name: "rotini", "pasta rotini" and "kukure" (one letter off) all work.
+  // Each label once, at the store where it costs least
+  function varsFor(p, q) {
+    const words = nameKey(q).split(" ").filter(Boolean);
+    if (!words.length) return [];
+    const own = namesOf(p).flatMap((n) => nameKey(n).split(" ")),
+      hit = (w, x) => x.startsWith(w) || (Math.min(w.length, x.length) >= 6 && oneOff(w, x)),
+      out = new Map();
+    for (const e of Object.values(p.prices || {}).concat(...Object.values(p.more || {}), ...Object.values(p.shared || {}), ...STORES.map((s) => communityFor(p, s.id)))) {
+      const lab = String(e?.label || "").trim(),
+        k = nameKey(lab);
+      if (!k || out.has(k)) continue;
+      const ls = k.split(" ");
+      if (words.some((w) => ls.some((x) => hit(w, x))) && words.every((w) => [...ls, ...own].some((x) => hit(w, x)))) out.set(k, lab);
+    }
+    if (!out.size) return [];
+    const best = new Map();
+    for (const o of varOpts(p)) {
+      const k = nameKey(o[6]),
+        r = varOffer(p, o[5], o[6])?.r;
+      if (out.has(k) && r != null && !(best.get(k)?.r <= r)) best.set(k, { u: o[0], lab: o[6], r, s: STORES.find((s) => s.id === o[5]) });
+    }
+    return [...best.values()].sort((a, b) => a.r - b.r);
+  }
+  // the product of yours that a well-known brand or variety is, though no price of yours says so: "penne" -> Pasta
+  function kindOf(q) {
+    if (nameKey(q).length < 3) return [];
+    const c = window.GrocialReceipt.commonName(q);
+    if (!c.known || !c.clear || !c.name) return [];
+    const p = findProduct(c.name) || (c.head && (c.kind || / cheese$/i.test(c.name)) && findProduct(c.name.split(" ").at(-1)));
+    if (!p) return [];
+    // "coriander powder" has the product's own name in it: another product, not a kind of Cilantro
+    const own = namesOf(p).flatMap((n) => [nameKey(n), ...builtInNames(n)]).flatMap((n) => n.split(" "));
+    return nameKey(q).split(" ").some((w) => own.includes(w)) ? [] : [p];
+  }
   function matchProducts(q, max = 6) {
     const raw = norm(q);
     if (!raw) return [];
@@ -2083,9 +2118,12 @@
             if (best == null || score < best) best = score;
           });
         }
+        // not in its name: a variety or brand it's sold as (rotini -> Pasta, kurkure -> Chips)
+        if (best == null && varsFor(p, q).length) best = 1;
         return best == null ? null : { p, score: best };
       })
-      .filter(Boolean)
+      .concat(kindOf(q).map((p) => ({ p, score: 4 })))
+      .filter((x, i, all) => x && all.findIndex((y) => y && y.p === x.p) === i)
       .sort((a, b) => a.score - b.score || a.p.name.localeCompare(b.p.name))
       .slice(0, max)
       .map((x) => x.p);
@@ -2125,6 +2163,8 @@
       .map((x, i) => (i % 2 ? "<mark>" + esc(x) + "</mark>" : esc(x)))
       .join("");
   }
+  // the typed words are in the product's own name or an other name, so its varieties aren't what was asked for
+  const nameHas = (p, v) => namesOf(p).some((n) => norm(n).includes(norm(v)) || nameKey(n).includes(nameKey(v)));
   function renderSugg(force) {
     const v = $("#pick").value.trim(),
       box = $("#sugg");
@@ -2132,10 +2172,19 @@
     const open = force === true || document.activeElement === $("#pick");
     // typed another name for a product you have (dhaniya for Cilantro): show that product first, don't just close the list
     const other = exact && nameKey(exact.name) !== nameKey(v);
-    sugg = !v || !open || (exact && !other && !lite()) ? [] : exact ? [exact, ...matchProducts(v).filter((p) => p !== exact)].slice(0, 6) : matchProducts(v);
+    const all = v && open ? [...new Set([...(exact ? [exact] : []), ...matchProducts(v)])] : [];
+    // the full name of a product closes the list, unless others go by it too: Powdered sugar for "sugar"
+    sugg = exact && !other && !lite() && all.length < 2
+      ? []
+      : all
+          .flatMap((p) => {
+            const vs = p === exact || nameHas(p, v) ? [] : varsFor(p, v).slice(0, 3);
+            return vs.length ? vs.map((x) => ({ p, v: x })) : [{ p }];
+          })
+          .slice(0, 6);
     suggAt = -1;
-    const items = sugg.map((p, i) => {
-      const c = cheapest(p);
+    const items = sugg.map(({ p, v: kind }, i) => {
+      const c = kind || cheapest(p);
       return (
         '<li role="option" id="sg' +
         i +
@@ -2144,9 +2193,10 @@
         '"><span class="sgi" aria-hidden="true">' +
         icon(p) +
         '</span><span class="sgn"><strong>' +
-        markWords(p.name, v) +
+        markWords(p.name + (kind ? " (" + kind.lab + ")" : ""), v) +
         '</strong><span class="sm mut">' +
         esc(p.category) +
+        (!kind && p !== exact && !nameHas(p, v) && kindOf(v).includes(p) ? " · for " + esc(v) : "") +
         "</span></span>" +
         (c
           ? '<span class="sgp" style="--sc:' + c.s.c + '"><b>' + rmoney(c.r) + "/" + esc(ul(p.unit)) + '</b><span class="sm"><i class="dot"></i>' + esc(c.s.n) + "</span></span>"
@@ -2168,21 +2218,25 @@
       newFromPick();
       return;
     }
-    const p = sugg[+li.dataset.i];
+    const { p, v: kind } = sugg[+li.dataset.i] || {};
     if (!p) return;
     if (lite()) {
       // one tap adds it; the box stays ready for the next item
-      addToList(p, 1);
+      addToList(p, 1, kind?.u);
       $("#pick").value = "";
       closeSugg();
       updPickUnit();
-      $("#pickHint").textContent = "Added " + p.name + ". Change how many on the list below.";
+      $("#pickHint").textContent = "Added " + p.name + (kind ? " (" + kind.lab + ")" : "") + ". Change how many on the list below.";
       $("#pick").focus({ preventScroll: true });
       return;
     }
     $("#pick").value = p.name;
     closeSugg();
     updPickUnit();
+    if (kind) {
+      $("#punit").value = kind.u;
+      $("#punit").dispatchEvent(new Event("change"));
+    }
     $("#pqty").focus();
     $("#pqty").select();
   }
@@ -5171,7 +5225,7 @@
     const all = communityOnly();
     renderAsk(all);
     const rows = all
-      .filter((r) => (catF === "All" || commCat(r.it) === catF) && (!q || [r.it.n, ...r.it.aka].some((n) => norm(n).includes(q))))
+      .filter((r) => (catF === "All" || commCat(r.it) === catF) && (!q || [r.it.n, ...r.it.aka, ...r.prices.map((x) => x.e.label)].some((n) => norm(n).includes(q))))
       .sort((a, b) => CATS.indexOf(commCat(a.it)) - CATS.indexOf(commCat(b.it)) || a.it.n.localeCompare(b.it.n));
     $("#commBox").classList.toggle("hide", !rows.length);
     $("#commCount").textContent = rows.length ? "(" + plural(rows.length, "product") + ")" : "";
@@ -6547,7 +6601,7 @@
       '<li role="option" id="scf-' + esc(id || "none") + '" data-pick="' + esc(id) + '" aria-selected="' + ((r.pid || "") === id) + '"' + (cls && ' class="' + cls + '"') + "><span>" + name + "</span></li>";
     const head = (t) => '<li role="presentation" class="sch">' + t + "</li>";
     const byId = (id) => products.find((p) => p.id === id);
-    const row = (p) => opt(p.id, q ? markWords(p.name, q) : esc(p.name));
+    const row = (p) => opt(p.id, q ? markWords(p.name + (!nameHas(p, q) && varsFor(p, q)[0] ? " (" + varsFor(p, q)[0].lab + ")" : ""), q) : esc(p.name));
     let list;
     if (q) {
       const hits = matchProducts(q, 30);
