@@ -895,13 +895,13 @@
     {
      "n": "Ice cream",
      "c": "Dairy",
-     "u": "each",
+     "u": "gal",
      "p": {
       "wegmans": [
        {
         "price": 3.49,
-        "size": 1,
-        "unit": "each",
+        "size": 1.5,
+        "unit": "qt",
         "label": "Vanilla",
         "at": "2026-12-18"
        }
