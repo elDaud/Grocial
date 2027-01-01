@@ -253,41 +253,55 @@
         return o;
       });
   }
-  // varieties: a labelled price (e.g. "Honeycrisp" at Walmart) can be bought exactly, at that store
-  // option value "var:<store>:<label>"; quantity is in the product's usual unit
   const baseOpts = (cmp) => (String(cmp).startsWith("box") ? QOPTS.box : QOPTS[cmp] || QOPTS.each);
-  function varOpt(cmp, sid, lab) {
-    const b = baseOpts(cmp).find((o) => o[0] === defU(cmp));
-    return ["var:" + sid + ":" + lab, b[1] + " " + lab, b[2] + " " + lab, b[3], null, sid, lab];
-  }
-  function varOpts(p) {
+  // kinds: a product's labelled prices ("Honeycrisp", "Gala"), each with the stores that sell it, cheapest first.
+  // A list line names the kind it wants in k, apart from its unit: 2 bags of 3 lb (u) of Honeycrisp (k)
+  function kindsOf(p) {
     if (!p) return [];
-    const out = [];
-    for (const st of STORES)
-      for (const o of offers(p, st.id)) {
-        if (!o.lab || out.some((x) => x[5] === st.id && x[6] === o.lab)) continue;
-        const best = varOffer(p, st.id, o.lab),
-          v = varOpt(p.unit, st.id, o.lab);
-        v[4] = o.lab + " @ " + rmoney(best.r) + "/" + (UL[p.unit] || "piece") + " (" + st.n + ")";
-        out.push(v);
+    const by = new Map();
+    for (const s of STORES)
+      for (const { lab, r } of offers(p.base || p, s.id)) {
+        const k = nameKey(lab);
+        if (!k) continue;
+        if (!by.has(k)) by.set(k, { lab, at: [] });
+        const at = by.get(k).at,
+          x = at.find((a) => a.s === s);
+        x ? (x.r = Math.min(x.r, r)) : at.push({ s, r });
       }
-    return out;
+    for (const k of by.values()) k.at.sort((a, b) => a.r - b.r);
+    return [...by.values()];
   }
-  const qopts = (cmp, p) => [...baseOpts(cmp), ...bagOpts(p), ...varOpts(p)];
+  // a product as one of its kinds: its name says so and only that kind's prices count (see offers). base: the saved product
+  const kinded = (p, k) => (p && k ? { ...p, name: p.name + " (" + k + ")", kind: k, base: p } : p);
+  const itemP = (it) => kinded(products.find((p) => p.id === it.id), it.k);
+  // the sizes to buy a product in. A kind sold by the lb: loose, and the bags it comes in, and nothing it isn't sold as
+  const PRODUCE = ["Fruits", "Vegetables"];
+  function qopts(cmp, p) {
+    const base = baseOpts(cmp),
+      bags = bagOpts(p);
+    if (!p?.kind || cmp !== "lb") return [...base, ...bags];
+    const loose = !bags.length || STORES.some((s) => offers(p, s.id).some((o) => Math.abs(o.w - 1) < 0.005));
+    const lb = [...base[0]];
+    if (PRODUCE.includes(p.category)) lb[4] = "lb (loose)";
+    for (const b of bags) b[4] = +b[0].slice(4) + " lb bag" + b[4].replace(/^.*(?= \()/, "");
+    return [...(loose ? [lb] : []), ...bags];
+  }
   const defU = (cmp) => (cmp === "box12" ? "box of 12" : cmp === "box18" ? "box of 18" : qopts(cmp)[0][0]);
+  // the size a product starts on: its usual unit, or a bag when the chosen kind is sold only in bags
+  const startU = (cmp, p) => {
+    const os = qopts(cmp, p);
+    return os.some((o) => o[0] === defU(cmp)) ? defU(cmp) : os[0][0];
+  };
   const qopt = (cmp, u) =>
     (cmp === "lb" && /^bag:\d*\.?\d+$/.test(u || "") && +u.slice(4) > 0 ? bagOpt(u.slice(4)) : null) ||
-    (/^var:[a-z0-9-]+:.+$/.test(u || "")
-      ? varOpt(cmp, u.split(":")[1], u.split(":").slice(2).join(":"))
-      : null) ||
     qopts(cmp).find((o) => o[0] === u) ||
     qopts(cmp).find((o) => o[0] === defU(cmp));
   const qlabel = (cmp, u, q) => {
     const o = qopt(cmp, u);
     return +q === 1 ? o[1] : o[2];
   };
-  // a list line's key: the product id, plus the variety when one is chosen, so Gala and Honeycrisp are two lines
-  const lk = (it) => it.id + (typeof it.u === "string" && it.u.startsWith("var:") ? "|" + it.u : "");
+  // a list line's key: the product id, plus the kind when one is chosen, so Gala and Honeycrisp are two lines
+  const lk = (it) => it.id + (it.k ? "|" + it.k : "");
   const findLine = (k) => list.items.find((i) => lk(i) === k);
   // list quantity in the product's compare-by unit, e.g. 2 boxes of 18 eggs = 3 boxes of 12
   const toCmp = (p, it) => (cleanQty(it.qty) * qopt(p.unit, it.u)[3]) / (CMP[p.unit] || CMP.each)[1];
@@ -299,41 +313,31 @@
     const opt = (o) =>
       '<option value="' + esc(o[0]) + '"' + (o[0] === sel ? " selected" : "") + ">" + esc(o[4] || o[2]) + "</option>";
     const bags = os.filter((o) => o[0].startsWith("bag:")),
-      vars = os.filter((o) => o[0].startsWith("var:")),
-      rest = os.filter((o) => !bags.includes(o) && !vars.includes(o));
-    if (!bags.length && !vars.length) return os.map(opt).join("");
+      rest = os.filter((o) => !bags.includes(o));
+    if (!bags.length || p?.kind) return os.map(opt).join("");
     return (
       '<optgroup label="Any amount">' +
       rest.map(opt).join("") +
       "</optgroup>" +
-      (bags.length ? '<optgroup label="Bags at your stores">' + bags.map(opt).join("") + "</optgroup>" : "") +
-      (vars.length ? '<optgroup label="Varieties">' + vars.map(opt).join("") + "</optgroup>" : "")
+      '<optgroup label="Bags at your stores">' + bags.map(opt).join("") + "</optgroup>"
     );
   };
-  // under the Product box: the bags and varieties a product is sold in, as buttons, so shoppers see them without
-  // opening the Unit dropdown. Tapping one picks it in the dropdown.
+  // under the Product box, as buttons: the kinds to choose from, then the bags it's sold in (the chosen kind's own bags).
+  // A kind goes with the product's name, a bag is picked in the Unit dropdown
+  const bagCost = (p, w) => Math.min(...STORES.flatMap((s) => offers(p, s.id).filter((o) => Math.abs(o.w - w) < 0.005).map((o) => o.w * o.r)));
   function packChips(p, cur) {
-    const os = [...bagOpts(p), ...varOpts(p)];
-    if (!os.length) return "";
+    const row = (head, bs) => (bs.length ? '<span class="packs">' + head + bs.join(" ") + "</span>" : "");
+    const btn = (data, on, name, at) =>
+      '<button type="button" class="pk' + (on ? " on" : "") + '" ' + data + ' aria-pressed="' + on + '">' + esc(name) + '<span class="mut"> · ' + esc(at) + "</span></button>";
     return (
-      '<span class="packs">Also sold as: ' +
-      os
-        .map(
-          (o) =>
-            '<button type="button" class="pk' +
-            (o[0] === cur ? " on" : "") +
-            '" data-pk="' +
-            esc(o[0]) +
-            '" aria-pressed="' +
-            (o[0] === cur) +
-            '">' +
-            esc(o[0].startsWith("bag:") ? +o[0].slice(4) + " lb bag" : o[6]) +
-            '<span class="mut"> · ' +
-            esc((o[4] || "").replace(/^.*\(|\)$/g, "")) +
-            "</span></button>",
-        )
-        .join(" ") +
-      "</span>"
+      row(
+        "Choose a kind, or leave it to get the cheapest: ",
+        kindsOf(p).map((k) => btn('data-kind="' + esc(k.lab) + '"', nameKey(k.lab) === nameKey(p.kind), k.lab + " " + rmoney(k.at[0].r) + "/" + (UL[p.unit] || "piece"), k.at.map((a) => a.s.n).join(", "))),
+      ) +
+      row(
+        "Also sold as: ",
+        bagOpts(p).map((o) => btn('data-pk="' + esc(o[0]) + '"', o[0] === cur, +o[0].slice(4) + " lb bag" + (p.kind ? " " + money(bagCost(p, o[3])) : ""), o[4].replace(/^.*\(|\)$/g, ""))),
+      )
     );
   }
   const PLURAL = { lb: "lb", each: "pieces", gal: "gal", box12: "boxes of 12", box18: "boxes of 18" };
@@ -366,12 +370,13 @@
   // when several friends did). With no own price, any fresh friend price is used.
   // ts is UTC: its day is the one on this device's clock, or a price saved in the evening would count as tomorrow's
   const dayOf = (e) => (/T/.test(e?.ts || "") && isFinite(Date.parse(e.ts)) ? localDay(new Date(e.ts)) : String(e?.ts || e?.at || "").slice(0, 10));
+  const ofKind = (p, os) => (p.kind ? os.filter((o) => o.lab && nameKey(o.lab) === nameKey(p.kind)) : os);
   function offers(p, sid) {
     if (meatOnly(p) && !halalAt(sid)) return [];
-    const own = ownOffers(p, sid);
+    const own = ofKind(p, ownOffers(p, sid));
     if (settings.useShared === false) return own;
     const mine = own.reduce((a, o) => (dayOf(o.e) > a ? dayOf(o.e) : a), "");
-    const fs = friendOffers(p, sid).filter((o) => !own.length || dayOf(o.e) > mine);
+    const fs = ofKind(p, friendOffers(p, sid)).filter((o) => !own.length || dayOf(o.e) > mine);
     return fs.length ? [fs[(fs.length - 1) >> 1]] : own;
   }
   function ownOffers(p, sid) {
@@ -389,7 +394,7 @@
   function friendOffers(p, sid) {
     if (meatOnly(p) && !halalAt(sid)) return [];
     const by = {}; // who: tells people without a name apart in the community prices
-    for (const e of [...(Array.isArray(p.shared?.[sid]) ? p.shared[sid] : []), ...communityFor(p, sid)])
+    for (const e of [...(Array.isArray(p.shared?.[sid]) ? p.shared[sid] : []), ...communityFor(p.base || p, sid)])
       if (e && e.by && !otherRegion(e.area) && ageDays(whenOf(e)) <= FRESH_DAYS && (!by[e.who || e.by] || whenOf(e) > whenOf(by[e.who || e.by]))) by[e.who || e.by] = e;
     return Object.values(by)
       .map((e) => offerOf(p, e))
@@ -414,14 +419,6 @@
   }
   function bestOffer(p, sid) {
     return offers(p, sid).sort((a, b) => a.r - b.r)[0] || null;
-  }
-  // a chosen variety at its store: the cheapest of that store's prices with that label
-  function varOffer(p, sid, lab) {
-    return (
-      offers(p, sid)
-        .filter((o) => o.lab === lab)
-        .sort((a, b) => a.r - b.r)[0] || null
-    );
   }
   // buying a bag: use the store's bag of the same weight; if it has none, its nearest smaller or bigger size (loose counts as 1 lb)
   function bagOffer(p, sid, w) {
@@ -464,10 +461,13 @@
     return {
       items: (Array.isArray(l?.items) ? l.items : [])
         .filter((i) => i && typeof i.id === "string")
+        // a kind used to be kept as the unit: "var:<store>:<kind>"
+        .map((i) => (/^var:[^:]*:./.test(i.u) ? { ...i, u: undefined, k: i.u.split(":").slice(2).join(":") } : i))
         .map((i) => ({
           id: i.id,
           qty: cleanQty(i.qty),
           ...(typeof i.u === "string" ? { u: i.u } : {}),
+          ...(typeof i.k === "string" && i.k ? { k: i.k } : {}), // the kind: Honeycrisp
           ...(typeof i.s === "string" && i.s ? { s: i.s } : {}), // a store the shopper picked for this item
         })),
     };
@@ -1130,9 +1130,8 @@
     o.zubaidahFixed = settings.zubaidahFixed !== false;
     return o;
   }
-  // the rate a store charges for one list line: a chosen variety only at its store, else the cheapest price (packs: packLine)
+  // the rate a store charges for one list line (packs: packLine)
   function lineRate(p, o, s) {
-    if (o[0].startsWith("var:")) return { r: s === o[5] ? (varOffer(p, s, o[6])?.r ?? null) : null, mw: null };
     // any other size (lb, oz, gal, piece...): the store's loose or single price, not a big bag's cheaper rate.
     // With no loose price, its nearest size (as for bags), noted on the receipt for a per-lb product
     const b = bagOffer(p, s, (CMP[p.unit] || CMP.each)[1]);
@@ -1184,7 +1183,7 @@
   // the cost of one list line at every store; the choice of stores is made by GrocialOpt.planStores (js/optimizer.js)
   function optimize() {
     const rows = list.items
-      .map((it) => ({ it, k: lk(it), p: products.find((p) => p.id === it.id) }))
+      .map((it) => ({ it, k: lk(it), p: itemP(it) }))
       .filter((r) => r.p && cleanQty(r.it.qty) > 0);
     const ids = STORES.map((s) => s.id);
     const lineAt = rows.map(({ it, p, k }) => {
@@ -1192,7 +1191,7 @@
         bag = o[0].startsWith("bag:"),
         qty = cleanQty(it.qty),
         at = {};
-      if (bag || (PACKED.includes(p.unit) && !o[0].startsWith("var:"))) {
+      if (bag || PACKED.includes(p.unit)) {
         const base = (CMP[p.unit] || CMP.each)[1],
           bl = packLine(p, o[3], qty);
         for (const s of ids) {
@@ -1270,11 +1269,8 @@
       ? STORES.map((s) => ({
           s,
           priced: pricedIdx.filter((i) => lineAt[i][s.id]).length,
-          // a chosen variety is sold only at its own store, so it isn't missing anywhere else
-          of: pricedIdx.filter((i) => {
-            const u = String(rows[i].it.u || "");
-            return (!meatOnly(rows[i].p) || halalAt(s.id)) && (!u.startsWith("var:") || u.split(":")[1] === s.id);
-          }).length,
+          // a store that doesn't sell the chosen variety isn't missing its price
+          of: pricedIdx.filter((i) => (!meatOnly(rows[i].p) || halalAt(s.id)) && (!rows[i].it.k || lineAt[i][s.id])).length,
         }))
           .filter((x) => x.priced > 0 && x.priced < x.of)
       : [];
@@ -1752,7 +1748,7 @@
   }
   function renderList() {
     const items = list.items
-      .map((it) => ({ it, p: products.find((p) => p.id === it.id) }))
+      .map((it) => ({ it, p: itemP(it) }))
       .filter((r) => r.p);
     $("#emptyList").classList.toggle("hide", items.length > 0);
     $("#slist").innerHTML = items
@@ -1777,22 +1773,37 @@
           unitOpts(p.unit, qopt(p.unit, it.u)[0], p) +
           '</select><button class="x" data-rm="' +
           esc(lk(it)) +
-          '" aria-label="Remove">✕</button><div class="lp" data-lp="' +
+          '" aria-label="Remove">✕</button>' +
+          kindSel(it, p) +
+          '<div class="lp" data-lp="' +
           esc(lk(it)) +
           '"></div></li>',
       )
       .join("");
   }
-  function addToList(p, qty, u) {
+  // under a list line: which kind to buy, when the product comes in kinds
+  function kindSel(it, p) {
+    const ks = kindsOf(p).map((k) => k.lab);
+    if (it.k && !ks.includes(it.k)) ks.push(it.k);
+    if (!ks.length) return "";
+    return (
+      '<select class="kindsel" data-k="' + esc(lk(it)) + '" aria-label="Kind of ' + esc((p.base || p).name) + '"><option value="">Any kind (cheapest)</option>' +
+      ks.map((k) => "<option" + (k === it.k ? " selected" : "") + ">" + esc(k) + "</option>").join("") +
+      "</select>"
+    );
+  }
+  function addToList(p, qty, u, kind) {
     const cmp = p.unit || products.find((x) => x.id === p.id)?.unit;
+    // no size given: what the kind is sold as, a bag when no store has it loose
+    if (!u && kind) u = startU(cmp, kinded(p, kind));
     u = qopt(cmp, u)[0];
-    // the same product in a size already on the list adds up in that line's unit; a variety is its own line
-    const k = lk({ id: p.id, u }),
+    // the same product in a size already on the list adds up in that line's unit; a kind is its own line
+    const k = lk({ id: p.id, k: kind }),
       ex = list.items.find((i) => lk(i) === k);
     if (ex) {
       ex.qty = cleanQty((+ex.qty || 0) + (qty * qopt(cmp, u)[3]) / qopt(cmp, ex.u)[3]);
       dropPaid(k);
-    } else list.items.push(u === defU(cmp) ? { id: p.id, qty } : { id: p.id, qty, u });
+    } else list.items.push({ id: p.id, qty, ...(u === defU(cmp) ? {} : { u }), ...(kind ? { k: kind } : {}) });
     renderList();
     saveList();
   }
@@ -1963,7 +1974,7 @@
     closeSugg();
     const typed = $("#pick").value.trim(),
       n = norm(typed);
-    const p = findProduct(typed);
+    const { p, kind } = pickOf(typed);
     const raw = $("#pqty").value.trim();
     const q = raw === "" ? 1 : +raw;
     if (!(q > 0) || q > MAXQ) {
@@ -1979,20 +1990,29 @@
       return;
     }
     if (!p) return void newFromPick();
-    addToList(p, cleanQty(q), $("#punit").value);
+    addToList(p, cleanQty(q), $("#punit").value, kind);
     $("#pick").value = "";
     $("#pqty").value = 1;
     updPickUnit();
-    if (nameKey(p.name) !== nameKey(typed)) $("#pickHint").textContent = "Added " + p.name + ' (you typed "' + typed + '").';
+    if (!kind && nameKey(p.name) !== nameKey(typed)) $("#pickHint").textContent = "Added " + p.name + ' (you typed "' + typed + '").';
   };
   for (const id of ["#pick", "#pqty"])
     $(id).addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !(id === "#pick" && suggAt >= 0)) $("#addItem").click();
     });
   // show the unit next to Qty as you type: the saved product's unit, or the likely unit for a new name
+  // what the Product box says: "Apples", or "Apples (Honeycrisp)" once a kind is chosen
+  function pickOf(v) {
+    const p = findProduct(v),
+      m = !p && /^(.+?) \(([^()]+)\)$/.exec(v),
+      b = m && findProduct(m[1]),
+      k = b && kindsOf(b).find((x) => nameKey(x.lab) === nameKey(m[2]));
+    return k ? { p: b, kind: k.lab } : { p, kind: undefined };
+  }
   function updPickUnit() {
     const v = $("#pick").value.trim();
-    const p = findProduct(v);
+    const got = pickOf(v),
+      p = kinded(got.p, got.kind);
     const g = !p && v ? guess(v) : null;
     const u = p ? p.unit : g?.u;
     const sel = $("#punit"),
@@ -2005,7 +2025,7 @@
             sel.dataset.cmp === String(u) &&
             sel.dataset.pid === (p?.id || "")
             ? keep
-            : defU(u),
+            : startU(u, p),
           p,
         )
       : '<option value="">Unit</option>';
@@ -2031,6 +2051,15 @@
         );
   }
   $("#pickHint").addEventListener("click", (e) => {
+    const kb = e.target.closest("[data-kind]");
+    if (kb) {
+      // the kind joins the name; tapping it again takes it off
+      const { p, kind } = pickOf($("#pick").value.trim());
+      if (p) $("#pick").value = kind === kb.dataset.kind ? p.name : kinded(p, kb.dataset.kind).name;
+      updPickUnit();
+      $('#pickHint [data-kind="' + CSS.escape(kb.dataset.kind) + '"]')?.focus({ preventScroll: true });
+      return;
+    }
     const b = e.target.closest("[data-pk]");
     if (!b) return;
     const sel = $("#punit"),
@@ -2058,6 +2087,61 @@
   // matches from the price list: names that start with what you typed first, then a word that starts with it, then anywhere
   let sugg = [],
     suggAt = -1;
+  // the varieties of a product that the typed words name: "rotini", "pasta rotini" and "kukure" (one letter off) all work.
+  // Each label once, at the store where it costs least
+  function varsFor(p, q) {
+    const words = nameKey(q).split(" ").filter(Boolean);
+    if (!words.length) return [];
+    const own = namesOf(p).flatMap((n) => nameKey(n).split(" ")),
+      hit = (w, x) => x.startsWith(w) || (Math.min(w.length, x.length) >= 6 && oneOff(w, x)),
+      out = new Map();
+    for (const e of Object.values(p.prices || {}).concat(...Object.values(p.more || {}), ...Object.values(p.shared || {}), ...STORES.map((s) => communityFor(p, s.id)))) {
+      const lab = String(e?.label || "").trim(),
+        k = nameKey(lab);
+      if (!k || out.has(k)) continue;
+      const ls = k.split(" ");
+      if (words.some((w) => ls.some((x) => hit(w, x))) && words.every((w) => [...ls, ...own].some((x) => hit(w, x)))) out.set(k, lab);
+    }
+    if (!out.size) return [];
+    return kindsOf(p)
+      .filter((k) => out.has(nameKey(k.lab)))
+      .map((k) => ({ lab: k.lab, ...k.at[0] }))
+      .sort((a, b) => a.r - b.r);
+  }
+  // well-known varieties and brands, so "gal" and "honeyc" find your Apples before you have a price for that kind
+  const KINDS = Object.entries({
+    Apples: "Gala, Fuji, Honeycrisp, Granny Smith, McIntosh, Pink Lady, Cosmic Crisp, Red Delicious, Golden Delicious, Ambrosia, Envy, Jazz, Empire, Cortland, Braeburn, SnapDragon, Opal",
+    Pears: "Bartlett, Anjou, Bosc",
+    Oranges: "Navel, Valencia, Cara Cara",
+    Mango: "Ataulfo, Alphonso, Kesar, Tommy Atkins",
+    Grapes: "Cotton Candy, Concord",
+    Potatoes: "Russet, Yukon Gold, Idaho",
+    Tomatoes: "Roma, Beefsteak, Campari",
+    Mushrooms: "Baby bella, Cremini, Portobello, Shiitake",
+    Rice: "Basmati, Jasmine, Sona Masoori, Arborio",
+    Pasta: "Rotini, Penne, Spaghetti, Linguine, Fettuccine, Angel hair, Rigatoni, Ziti, Farfalle, Fusilli, Macaroni, Orzo",
+    Cheese: "Cheddar, Mozzarella, Provolone, Swiss, Parmesan, Gouda, Colby Jack, Pepper Jack, Feta",
+    Chips: "Kurkure, Lay's, Ruffles, Pringles",
+  }).map(([n, ks]) => [n, ks.split(", ")]);
+  // products of yours that a well-known brand or variety is, though no price of yours says so: "penne" -> Pasta
+  function kindOf(q) {
+    const key = nameKey(q);
+    if (key.length < 3) return [];
+    const out = [],
+      add = (p, lab) => p && !out.some((x) => x.p === p) && out.push({ p, lab });
+    for (const [n, ks] of KINDS) {
+      const lab = ks.find((k) => nameKey(k).startsWith(key));
+      if (lab) add(findProduct(n), lab);
+    }
+    const c = window.GrocialReceipt.commonName(q);
+    if (!out.length && c.known && c.clear && c.name) {
+      const p = findProduct(c.name) || (c.head && (c.kind || / cheese$/i.test(c.name)) && findProduct(c.name.split(" ").at(-1)));
+      // "coriander powder" has the product's own name in it: another product, not a kind of Cilantro
+      const own = p ? namesOf(p).flatMap((n) => [nameKey(n), ...builtInNames(n)]).flatMap((n) => n.split(" ")) : [];
+      if (!key.split(" ").some((w) => own.includes(w))) add(p, c.kind || q);
+    }
+    return out;
+  }
   function matchProducts(q, max = 6) {
     const raw = norm(q);
     if (!raw) return [];
@@ -2083,10 +2167,13 @@
             if (best == null || score < best) best = score;
           });
         }
+        // not in its name: a variety or brand it's sold as (rotini -> Pasta, kurkure -> Chips)
+        if (best == null && varsFor(p, q).length) best = 1;
         return best == null ? null : { p, score: best };
       })
-      .filter(Boolean)
-      .sort((a, b) => a.score - b.score || a.p.name.localeCompare(b.p.name))
+      .concat(kindOf(q).map(({ p }) => ({ p, score: 4 })))
+      .filter((x, i, all) => x && all.findIndex((y) => y && y.p === x.p) === i)
+      .sort((a, b) => a.score - b.score || a.p.name.split(" ").length - b.p.name.split(" ").length || a.p.name.localeCompare(b.p.name))
       .slice(0, max)
       .map((x) => x.p);
   }
@@ -2125,17 +2212,38 @@
       .map((x, i) => (i % 2 ? "<mark>" + esc(x) + "</mark>" : esc(x)))
       .join("");
   }
+  // the typed words are in the product's own name or an other name, so its varieties aren't what was asked for
+  const nameHas = (p, v) => namesOf(p).some((n) => norm(n).includes(norm(v)) || nameKey(n).includes(nameKey(v)));
+  // beside a suggestion: the kinds you have prices for, or that the kind you typed has no price yet
+  const kindsSold = (p) => {
+    const ks = kindsOf(p).map((k) => k.lab);
+    return ks.length ? " · " + ks.slice(0, 3).join(", ") + (ks.length > 3 ? " +" + (ks.length - 3) + " more" : "") : "";
+  };
+  const guessed = (p, v) => {
+    const g = kindOf(v).find((x) => x.p === p);
+    return g ? " · no " + g.lab + " price yet" : "";
+  };
   function renderSugg(force) {
     const v = $("#pick").value.trim(),
       box = $("#sugg");
+    if (pickOf(v).kind) return void closeSugg(); // "Apples (Honeycrisp)": chosen already
     const exact = findProduct(v);
     const open = force === true || document.activeElement === $("#pick");
     // typed another name for a product you have (dhaniya for Cilantro): show that product first, don't just close the list
     const other = exact && nameKey(exact.name) !== nameKey(v);
-    sugg = !v || !open || (exact && !other && !lite()) ? [] : exact ? [exact, ...matchProducts(v).filter((p) => p !== exact)].slice(0, 6) : matchProducts(v);
+    const all = v && open ? [...new Set([...(exact ? [exact] : []), ...matchProducts(v)])] : [];
+    // the full name of a product closes the list, unless others go by it too: Powdered sugar for "sugar"
+    sugg = exact && !other && !lite() && all.length < 2
+      ? []
+      : all
+          .flatMap((p) => {
+            const vs = p === exact || nameHas(p, v) ? [] : varsFor(p, v).slice(0, 3);
+            return vs.length ? vs.map((x) => ({ p, v: x })) : [{ p }];
+          })
+          .slice(0, 6);
     suggAt = -1;
-    const items = sugg.map((p, i) => {
-      const c = cheapest(p);
+    const items = sugg.map(({ p, v: kind }, i) => {
+      const c = kind || cheapest(p);
       return (
         '<li role="option" id="sg' +
         i +
@@ -2144,12 +2252,13 @@
         '"><span class="sgi" aria-hidden="true">' +
         icon(p) +
         '</span><span class="sgn"><strong>' +
-        markWords(p.name, v) +
+        markWords(p.name + (kind ? " (" + kind.lab + ")" : ""), v) +
         '</strong><span class="sm mut">' +
         esc(p.category) +
+        esc(kind ? "" : nameHas(p, v) || p === exact ? kindsSold(p) : guessed(p, v)) +
         "</span></span>" +
         (c
-          ? '<span class="sgp" style="--sc:' + c.s.c + '"><b>' + rmoney(c.r) + "/" + esc(ul(p.unit)) + '</b><span class="sm"><i class="dot"></i>' + esc(c.s.n) + "</span></span>"
+          ? '<span class="sgp" style="--sc:' + c.s.c + '"><b>' + (!kind && kindsOf(p).length > 1 ? "from " : "") + rmoney(c.r) + "/" + esc(ul(p.unit)) + '</b><span class="sm"><i class="dot"></i>' + esc(c.s.n) + "</span></span>"
           : '<span class="sm mut">no price</span>') +
         "</li>"
       );
@@ -2168,19 +2277,19 @@
       newFromPick();
       return;
     }
-    const p = sugg[+li.dataset.i];
+    const { p, v: kind } = sugg[+li.dataset.i] || {};
     if (!p) return;
     if (lite()) {
       // one tap adds it; the box stays ready for the next item
-      addToList(p, 1);
+      addToList(p, 1, "", kind?.lab);
       $("#pick").value = "";
       closeSugg();
       updPickUnit();
-      $("#pickHint").textContent = "Added " + p.name + ". Change how many on the list below.";
+      $("#pickHint").textContent = "Added " + p.name + (kind ? " (" + kind.lab + ")" : "") + ". Change how many on the list below.";
       $("#pick").focus({ preventScroll: true });
       return;
     }
-    $("#pick").value = p.name;
+    $("#pick").value = kinded(p, kind?.lab).name;
     closeSugg();
     updPickUnit();
     $("#pqty").focus();
@@ -2224,13 +2333,20 @@
     } else if (e.key === "Escape") closeSugg();
   });
   $("#slist").addEventListener("change", (e) => {
-    const uk = e.target.dataset.u;
+    const kk = e.target.dataset.k,
+      uk = kk || e.target.dataset.u;
     if (uk) {
       const it = findLine(uk),
         p = it && products.find((x) => x.id === it.id);
       if (it && p) {
         dropPaid(uk);
-        if (e.target.value === defU(p.unit)) delete it.u;
+        if (kk) {
+          e.target.value ? (it.k = e.target.value) : delete it.k;
+          // a bag this kind doesn't come in: back to what it's sold as
+          const kp = itemP(it);
+          if (!qopts(p.unit, kp).some((o) => o[0] === (it.u || defU(p.unit)))) it.u = startU(p.unit, kp);
+          if (it.u === defU(p.unit)) delete it.u;
+        } else if (e.target.value === defU(p.unit)) delete it.u;
         else it.u = e.target.value;
         // now the same line as another one (e.g. both Gala): add it into that line
         const k = lk(it),
@@ -3625,7 +3741,7 @@
       let n = 0;
       for (const i of l.items) {
         const p = products.find((x) => x.id === i.id);
-        if (p) (addToList(p, cleanQty(i.qty), i.u), n++);
+        if (p) (addToList(p, cleanQty(i.qty), i.u, i.k), n++);
       }
       m.textContent = "Added " + plural(n, "item") + ' from "' + l.name + '".';
     } else if (b.textContent !== "Delete?") {
@@ -3671,15 +3787,15 @@
   // the saved price a planned line uses at its store: the variety it names, else your cheapest there; with none of
   // your own (a friend's price), a new entry in the same size and unit
   function regEntry(l) {
-    const p = l.p,
+    const p = l.p.base || l.p, // the saved product: regEntry gives back one of its own entries
       own = [p.prices?.[l.s], ...(Array.isArray(p.more?.[l.s]) ? p.more[l.s] : [])].filter(Boolean);
-    const lab = l.u.startsWith("var:") ? l.u.split(":").slice(2).join(":") : null;
-    const pick = (lab ? own.filter((e) => String(e.label || "").trim() === lab) : own)
+    const lab = l.p.kind;
+    const pick = (lab ? own.filter((e) => nameKey(e.label) === nameKey(lab)) : own)
       .map((e) => ({ e, r: offerOf(p, e)?.r }))
       .filter((x) => x.r != null)
       .sort((a, b) => a.r - b.r)[0];
     if (pick) return pick.e;
-    const f = offers(p, l.s)[0]?.e;
+    const f = offers(l.p, l.s)[0]?.e;
     return { price: "", size: f ? f.size : 1, unit: f ? f.unit : p.unit === "box12" ? "dozen" : p.unit === "box18" ? "box of 18" : CMP[p.unit]?.[0] || "each", ...(lab ? { label: lab } : {}) };
   }
   async function saveReg(k) {
@@ -3689,7 +3805,7 @@
       size = +$("#reg-sz").value;
     if (!($("#reg-in").value.trim() !== "" && price > 0 && price < 1e5)) return void (($("#reg-msg").textContent = "Enter the new price."), $("#reg-in").focus());
     if (!(size > 0 && size < 1e5)) return void (($("#reg-msg").textContent = "Enter the size."), $("#reg-sz").focus());
-    const old = l.p,
+    const old = l.p.base || l.p,
       e = regEntry(l),
       f = JSON.parse(JSON.stringify(old)),
       nu = { ...e, price: r2(price), size, src: "manual", at: today(), fresh: true };
@@ -5171,7 +5287,7 @@
     const all = communityOnly();
     renderAsk(all);
     const rows = all
-      .filter((r) => (catF === "All" || commCat(r.it) === catF) && (!q || [r.it.n, ...r.it.aka].some((n) => norm(n).includes(q))))
+      .filter((r) => (catF === "All" || commCat(r.it) === catF) && (!q || [r.it.n, ...r.it.aka, ...r.prices.map((x) => x.e.label)].some((n) => norm(n).includes(q))))
       .sort((a, b) => CATS.indexOf(commCat(a.it)) - CATS.indexOf(commCat(b.it)) || a.it.n.localeCompare(b.it.n));
     $("#commBox").classList.toggle("hide", !rows.length);
     $("#commCount").textContent = rows.length ? "(" + plural(rows.length, "product") + ")" : "";
@@ -6253,6 +6369,26 @@
     if (k.why === "moved") return "Is it still " + pack + "? The price is quite different from last time.";
     return "Is it " + pack + "? It could be another size.";
   }
+  // why a line's price isn't saved on its own, in a few words
+  function scWhyNot(r) {
+    const p = scProduct(r),
+      sid = scStore(),
+      a = scAdvice(r),
+      k = a?.k;
+    if (r.meat && !p) return "which meat it is isn't clear";
+    if (!p && r.pid !== "new") {
+      const like = products.find((x) => x.id === r.maybe)?.name || (r.nu?.known ? r.nu.name : "");
+      return like ? "it may be " + like + ", but that isn't certain" : "the product isn't clear";
+    }
+    if (!k) return "no price to save";
+    if (meatOnly(p || { name: scNewName(r), category: scGuess(r).c || "" }) && !halalAt(sid)) return "meat is only compared at " + halalNames();
+    if (k.why === "odd") return "an unusual price for it";
+    if (!k.sure) return "the receipt doesn't say the size";
+    if (r.qtyGuess) return "how many you bought isn't clear";
+    if (k.cur && dayOf(k.cur) > scan.date) return "your Price list has a newer price";
+    if (k.saved != null && k.price < k.saved) return "lower than your " + money(k.saved) + ", it may be a sale";
+    return "it needs a check";
+  }
   const scSaves = (r) => {
     const a = scAdvice(r);
     return a?.text && !a.same ? (r.save ?? a.tick) : false;
@@ -6300,6 +6436,7 @@
       "Scan receipt",
       '<p class="sm mut">Lay the receipt flat, fill the picture with it and keep the print sharp. For a long one, hold the phone higher so all of it fits.</p>' +
         SC_PICK +
+        '<label class="chk"><input type="checkbox" id="scAuto"' + (settings.scanAsk ? "" : " checked") + " /> <span>Save without asking when everything on the receipt adds up</span></label>" +
         '<p class="sm mut">The photo is read on this device. It isn\'t sent anywhere or saved. The first scan downloads the reader (about 7 MB).</p><p><button type="button" class="linkb" data-sc="type">Type it in instead</button></p>',
     );
     if (!$("#scan").open) $("#scan").showModal();
@@ -6309,6 +6446,51 @@
     window.GrocialReader?.stop();
     if (scan?.photo) URL.revokeObjectURL(scan.photo);
     scan = null;
+  }
+  // ---- saving on its own ----
+  // A receipt that proves itself is saved without a review, with Undo: the store is one of yours, the date and the
+  // total are printed, the items add up to it, and so does the count of items when the receipt prints one. Anything
+  // else is shown first, with the reason. settings.scanAsk = always show it first
+  function scDoubt(got) {
+    const n = got.items.reduce((a, x) => a + (x.unit === "lb" || x.qty % 1 ? 1 : x.qty), 0);
+    if (settings.scanAsk) return "";
+    if (!scStore()) return "the store isn't one of yours yet";
+    if (scan.noDate) return "the date couldn't be read";
+    if (got.total == null || got.guessed) return "the total couldn't be read";
+    if (got.diff == null || Math.abs(got.diff) >= 0.005) return "the items don't add up to the total";
+    if (got.sold != null && got.sold !== n) return "the receipt says it has " + plural(got.sold, "item") + ", and " + n + (n === 1 ? " was" : " were") + " read";
+    if (got.sold == null && got.items.some((x) => x.unsure)) return "a line was hard to read";
+    if (scDup()) return "this trip may already be in your budget";
+    return null;
+  }
+  // what a save can change, to put it back
+  const scSnap = (got) => ({
+    got,
+    products: new Map(products.map((p) => [p.id, JSON.stringify(p)])),
+    trips: JSON.stringify(budget.trips),
+    list: JSON.stringify(list.items),
+    shop: JSON.stringify(shop),
+    names: settings.scanNames,
+    sizes: settings.scanSizes,
+  });
+  async function scUndo(was) {
+    for (const p of products.filter((p) => was.ids.has(p.id))) {
+      const old = was.products.get(p.id);
+      if (!old) await delProduct(p.id);
+      else if (old !== JSON.stringify(p)) await putProduct(JSON.parse(old));
+    }
+    if (db) products = products.filter((p) => !was.ids.has(p.id)).concat([...was.ids].filter((id) => was.products.has(id)).map((id) => JSON.parse(was.products.get(id))));
+    budget.trips = JSON.parse(was.trips);
+    list.items = JSON.parse(was.list);
+    for (const k of Object.keys(shop)) delete shop[k];
+    Object.assign(shop, JSON.parse(was.shop));
+    for (const [k, v] of [["scanNames", was.names], ["scanSizes", was.sizes]]) v ? (settings[k] = v) : delete settings[k];
+    saveSettings();
+    saveState("budget");
+    saveState("shop");
+    renderList();
+    saveList();
+    renderAll();
   }
   async function scRead(file) {
     if (!scan) return;
@@ -6338,6 +6520,9 @@
           '<p><button type="button" data-sc="type">Type it in</button></p>',
       );
     scReview(got);
+    const doubt = scDoubt(got);
+    if (doubt === null) return scSave(scSnap(got));
+    if (doubt) $("#scBody").insertAdjacentHTML("afterbegin", '<p class="warn" id="scWhy"><strong>Not saved yet:</strong> ' + esc(doubt) + ".</p>");
   }
   function scReview(got) {
     Object.assign(scan, {
@@ -6478,7 +6663,7 @@
       '<li role="option" id="scf-' + esc(id || "none") + '" data-pick="' + esc(id) + '" aria-selected="' + ((r.pid || "") === id) + '"' + (cls && ' class="' + cls + '"') + "><span>" + name + "</span></li>";
     const head = (t) => '<li role="presentation" class="sch">' + t + "</li>";
     const byId = (id) => products.find((p) => p.id === id);
-    const row = (p) => opt(p.id, q ? markWords(p.name, q) : esc(p.name));
+    const row = (p) => opt(p.id, q ? markWords(p.name + (!nameHas(p, q) && varsFor(p, q)[0] ? " (" + varsFor(p, q)[0].lab + ")" : ""), q) : esc(p.name));
     let list;
     if (q) {
       const hits = matchProducts(q, 30);
@@ -6682,7 +6867,8 @@
     if (db) products = [...products.filter((x) => x.id !== f.id), f];
     return true;
   }
-  async function scSave() {
+  // auto: the snapshot to go back to, when the receipt saves itself
+  async function scSave(auto) {
     const say = (t, el) => (($("#scMsg").textContent = t), el?.focus());
     scan.rows = scan.rows.filter((r) => r.name.trim() || +r.paid);
     const me = scan,
@@ -6703,6 +6889,8 @@
     if (noName) return say("Enter a name for this line.", at(noName, "name"));
     const adding = me.adding?.id === me.store ? me.adding : null;
     if (!me.log && !saves.length && !scLines().size && !adding) return say("Nothing is ticked to save.");
+    // the lines that only go to the budget, each with the reason
+    const left = me.rows.filter((r) => (+r.paid || 0) > 0 && !saves.includes(r) && !sames.includes(r)).map((r) => [(scProduct(r)?.name || (r.pid === "new" ? scNewName(r) : r.name)) + ", " + money(+r.paid), scWhyNot(r)]);
     const btn = $('[data-sc="save"]');
     if (btn.disabled) return;
     btn.disabled = true;
@@ -6723,10 +6911,17 @@
       done.push(adding.n + (adding.s ? " is compared again." : " added to your stores."));
     }
     let saved = 0;
+    const named = []; // each saved price by name, so a wrong one is seen without opening the receipt
     const sizes = [...sames, ...saves.filter((r) => scPack(r).sure || r.save)].map((r) => ({ r, k: scPack(r) })).filter((x) => +x.k.size > 0);
     for (const r of saves) {
       try {
-        if ((await scSavePrice(r)) !== false) saved++;
+        const k = scPack(r),
+          kind = scKind(r),
+          name = scProduct(r)?.name || scNewName(r);
+        if ((await scSavePrice(r)) !== false) {
+          saved++;
+          named.push([name + (kind ? " (" + kind + ")" : ""), +k.size === 1 && /^(each|box)/.test(k.unit) ? k.unit : +k.size + " " + k.unit, money(k.price)].join(", "));
+        }
       } catch (e) {
         err(e);
       }
@@ -6742,7 +6937,7 @@
     }
     scLearn(me.rows);
     scLearnSizes(sizes);
-    if (saved) done.push(plural(saved, "price") + " saved to your Price list.");
+    if (saved) done.push([plural(saved, "price") + " saved to your Price list:", named]);
     if (seen) done.push(plural(seen, "price") + " unchanged, now dated " + (me.date === today() ? "today" : fmtWhen(me.date)) + ".");
     if (me.log && dup && me.dup === "skip") done.push("The trip was already in your budget, so it wasn't logged again.");
     else if (me.log) {
@@ -6787,8 +6982,24 @@
     }
     renderAll();
     if (scan !== me) return;
-    scShow("Saved", "<ul>" + done.map((t) => "<li>" + esc(t) + "</li>").join("") + '</ul><div class="row"><button type="button" class="pri" data-sc="close">Done</button><button type="button" class="ghost" data-sc="again">Scan another</button></div>');
-    const from = me.from;
+    const ul = "<ul>" + done.map((t) => (Array.isArray(t) ? "<li>" + esc(t[0]) + '<ul class="scnamed">' + t[1].map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul></li>" : "<li>" + esc(t) + "</li>")).join("") + "</ul>",
+      from = me.from;
+    if (auto) {
+      auto.ids = new Set(me.rows.map((r) => r.pid));
+      scShow(
+        "Saved",
+        '<p class="scok">✓ ' + esc(scName(me.store)) + ", " + esc(fmtWhen(me.date)) + ": " + plural(me.rows.length, "line") + " add up to " + money(amount) + ".</p>" + ul +
+          (left.length
+            ? '<details id="scLeft"><summary>' + plural(left.length, "price") + " not saved: tap to see why</summary><p class=\"sm mut\">They are counted in your budget. Tap Change to add a price to your Price list.</p><ul>" +
+              left.map(([t, why]) => "<li>" + esc(t) + ': <span class="mut">' + esc(why) + "</span></li>").join("") +
+              "</ul></details>"
+            : "") +
+          '<div class="row"><button type="button" class="pri" data-sc="close">Done</button><button type="button" class="ghost" data-sc="again">Scan another</button></div><div class="row"><button type="button" class="ghost" data-sc="redo">Change</button><button type="button" class="ghost" data-sc="undo">Undo</button></div>',
+      );
+      scan = { from, photo: me.photo, was: auto }; // the photo stays until this closes
+      return;
+    }
+    scShow("Saved", ul + '<div class="row"><button type="button" class="pri" data-sc="close">Done</button><button type="button" class="ghost" data-sc="again">Scan another</button></div>');
     scDrop(); // the photo is gone
     scan = { from };
   }
@@ -6839,6 +7050,18 @@
         li.querySelector('[data-sc="size"][aria-pressed="true"]')?.focus();
       } else if (d === "close") $("#scan").close();
       else if (d === "save") scSave();
+      else if ((d === "undo" || d === "redo") && scan.was) {
+        const { got } = scan.was,
+          me = scan;
+        scUndo(scan.was)
+          .then(() => {
+            if (scan !== me) return;
+            delete me.was;
+            if (d === "redo") return scReview(got);
+            scShow("Undone", '<p>Nothing from this receipt is saved.</p><div class="row"><button type="button" class="pri" data-sc="close">Done</button><button type="button" class="ghost" data-sc="again">Scan another</button></div>');
+          })
+          .catch(err);
+      }
       else if (d === "addstore") scAddStore();
       else if (d === "nostore") {
         scan.ask = false;
@@ -6965,6 +7188,10 @@
       scSide();
     });
     $("#scBody").addEventListener("change", (e) => {
+      if (e.target.id === "scAuto") {
+        e.target.checked ? delete settings.scanAsk : (settings.scanAsk = true);
+        return saveSettings();
+      }
       const el = e.target,
         f = el.dataset.f;
       if (!scan?.rows) return;

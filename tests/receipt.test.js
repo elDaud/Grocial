@@ -300,24 +300,53 @@ test('[parse] Whole Foods counts under the item, the item count the receipt prin
   eq(at(["Trader Joe's", 'MILK 2.00', 'E CA EDEMP VA 0.10', 'TOTAL 2.10', 'TID 2.10']).items.map((x) => x.name), ['MILK']);
 });
 
+test('[match] flour goes by the name shoppers use: unbleached alone is all purpose, next to another word it is that flour', () => {
+  const { choose } = require('../js/receipt');
+  const at = (n, ...ps) => { const c = choose(n, ps.map((x) => ({ id: x, names: [x] }))); return [c.id, c.sure, c.add.name, c.add.kind]; };
+  for (const n of ['WB FLR UNBLEACH', 'GM AP FLOUR', 'GV ALL PURP FLOUR 5LB', 'WB FLR BLEACHED']) eq(at(n), [null, false, 'All purpose flour', ''], n);
+  eq(['KA BREAD FLOUR UNBLEACHED', 'CAKE FLOUR UNBLCH', 'PASTRY FLOUR', 'SELF RISING FLOUR', 'FLOUR TORTILLA'].map((n) => at(n)[2]), ['Bread flour', 'Cake flour', 'Pastry flour', 'Self rising flour', 'Tortillas']);
+  eq(at('WB FLR UNBLEACH', 'Flour').slice(0, 2), ['Flour', true]);
+  eq(at('WB FLR UNBLEACH', 'Flour', 'All purpose flour').slice(0, 2), ['All purpose flour', true]);
+  eq(at('WB FLR UNBLEACH', 'Whole wheat flour').slice(0, 2), [null, false]);
+  eq(at('KA BREAD FLOUR UNBLEACHED', 'Flour', 'Bread').slice(0, 2), [null, false]);
+  eq(at('WHOLE WHEAT FLOUR', 'Flour', 'Whole wheat flour').slice(0, 2), ['Whole wheat flour', true]);
+  eq(at('WB FLOUR', 'All purpose flour').slice(0, 2), ['All purpose flour', false]);
+  eq([at('MILK GALLON LOW FAT 2%')[3], at('MILK ORGANIC GALLON LOW')[3], at('365WFM REDUCED FAT MILK')[3]], ['2%', 'Low fat', 'Reduced fat']);
+});
+
+test('[match] label words become the names shoppers use, and a dish made with it stays the dish', () => {
+  const { choose } = require('../js/receipt');
+  const at = (n, ...ps) => { const c = choose(n, ps.map((x) => ({ id: x, names: [x] }))); return [c.add.name, c.add.kind, c.id, c.sure]; };
+  for (const [n, name, kind] of [['WB SUGAR GRANULATED', 'Sugar', ''], ['SUGAR 10X', 'Powdered sugar', ''], ['CHICK PEAS', 'Chickpeas', ''], ['GROUND CHUCK', 'Ground beef', ''], ['GRND SIRLOIN', 'Ground beef', ''], ['BEEF 80/20', 'Ground beef', ''],
+    ['DISHWASHING LIQUID', 'Dish soap', ''], ['NEUFCHATEL', 'Cream cheese', ''], ['LACTAID', 'Milk', 'Lactose free'], ['PEPPER BLACK GROUND', 'Black pepper', ''], ['TOMATO PUREE', 'Tomato puree', ''], ['EVAP MILK', 'Evaporated milk', ''], ['LEMON JUICE', 'Lemon juice', ''],
+    ['WB BUTTER SWEET CREAM', 'Butter', ''], ['MOZZ PART SKIM SHRED', 'Mozzarella cheese', 'Shredded'], ['CRIMINI MUSHROOMS', 'Mushrooms', 'Baby bella'], ['WB ROTINI PASTA', 'Pasta', 'Rotini'], ['ELBOW MACARONI', 'Pasta', 'Elbow']]) eq(at(n).slice(0, 2), [name, kind], n);
+  eq(at('EVAP MILK', 'Milk').slice(2), [null, false]);
+  eq(at('CHICK PEAS', 'Chicken').slice(2), [null, false]);
+  eq(at('SUGAR 10X', 'Sugar').slice(2), [null, false]);
+  eq(at('GROUND CHUCK', 'Ground beef').slice(2), ['Ground beef', true]);
+  eq(at('SALTINES', 'Saltines').slice(2), ['Saltines', true]);
+  for (const n of ['BLACK PEPPER CHICKEN', 'LACTAID COTTAGE CHS', 'CHICKPEA SALAD', 'GROUND BEEF CHILI']) ok(!['Black pepper', 'Milk', 'Chickpeas'].includes(at(n)[0]), n);
+});
+
 // ---------- [scan] the dialog ----------
 // opens a tab, answers the reader with these lines, picks a "photo" and waits for the review
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const day = (n) => { const d = new Date(Date.now() + n * 864e5); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const us = (iso) => iso.slice(5, 7) + '/' + iso.slice(8) + '/' + iso.slice(2, 4);
 const walmart = (body, total, date = day(0)) => ('Walmart\n' + body + '\nTOTAL ' + total + '\n' + us(date) + ' 14:32:11').split('\n').map((t) => ({ text: t, conf: 95 }));
-async function scan(page, tab, lines) {
+async function scan(page, tab, lines, auto) {
   await page.evaluate((l) => { window.GrocialReader.read = async () => { if (!l) throw new Error('unreadable'); return { readings: [l] }; }; }, lines);
   await page.click('#t-' + tab);
   await page.locator('#v-' + tab + ' [data-scan]').first().click();
+  await page.setChecked('#scAuto', !!auto);
   await page.setInputFiles('#scGal', { name: 'r.png', mimeType: 'image/png', buffer: PNG });
-  await page.waitForFunction(() => !/^(Scan|Reading)/.test(document.querySelector('#scT').textContent));
+  await page.waitForFunction((a) => !/^(Scan|Reading)/.test(document.querySelector('#scT').textContent) && !(a && document.querySelector('[data-sc=save]')?.disabled), auto);
 }
 const withScan = async (data, fn, opts) => {
   const o = await open(data, opts);
   try { await fn(o.page); eq(o.errors, [], 'page errors'); } finally { await o.ctx.close(); }
 };
-const save = async (page) => { await page.click('[data-sc=save]'); await page.waitForFunction(() => document.querySelector('#scT').textContent === 'Saved', null, { timeout: 4000 }); return text(page, '#scBody ul'); };
+const save = async (page) => { await page.click('[data-sc=save]'); await page.waitForFunction(() => document.querySelector('#scT').textContent === 'Saved', null, { timeout: 4000 }); return text(page, '#scBody > ul'); };
 const ticks = (page) => page.$$eval('#scRows .scrow', (ls) => ls.map((l) => l.querySelector('[data-f=save]')?.checked ?? null));
 const WEEK = () => ({
   products: [P('m', 'Whole milk', 'Dairy', 'gal', { walmart: [3.48, 1, 'gal'], wegmans: [3.99, 1, 'gal'] }), P('b', 'Bananas', 'Fruits', 'lb', { walmart: [0.6, 1, 'lb'] }),
@@ -348,6 +377,59 @@ test('[scan] In store: prices ticked by the rules, bought items leave the list, 
   eq([d.budget.trips.length, t.store, t.date, t.amount, t.cats], [1, 'walmart', day(0), 30.72, { Dairy: 6.98, Fruits: 1.4, Cereals: 11.5, Miscellaneous: 9.97, Tax: 0.87 }]);
   const pt = d.products.find((p) => p.name === 'Paper towels');
   eq([d.products.length, pt.prices.walmart.price, d.settings?.scanNames?.['paper towel'] ?? pt.id], [6, 9.97, pt.id]);
+}));
+
+test('[scan] a receipt that proves itself is saved without a review; Undo puts everything back, Change opens it', () => withScan(WEEK(), async (page) => {
+  const see = async () => { const d = await stored(page); return JSON.parse(JSON.stringify({ products: d.products.slice().sort((a, b) => (a.id < b.id ? -1 : 1)), list: d.list.items, trips: d.budget.trips, checked: d.shop.checked, names: d.settings?.scanNames, sizes: d.settings?.scanSizes })); };
+  await page.click('#t-shop');
+  await page.check('[data-tick=m]');
+  const was = await see();
+  await scan(page, 'shop', walmart(TRIP, '30.72'), true);
+  const done = await text(page, '#scBody');
+  ok(done.includes('add up to $30.72') && done.includes('$30.72 at Walmart logged') && done.includes('items taken off'), done);
+  ok(done.includes('1 price not saved: tap to see why'), done);
+  eq(await page.locator('#scLeft li').allTextContents(), ['Whole milk, $2.98: lower than your $3.48, it may be a sale']);
+  eq(await page.locator('.scnamed li').allTextContents(), ['Bananas, 1 lb, $0.70', 'Basmati rice, 10 lb, $11.50', 'Eggs, box of 18, $5.00', 'Paper towels, each, $9.97']);
+  const now = await see();
+  eq([now.trips.length, now.trips[0].amount, now.list.length, now.products.length], [1, 30.72, 1, 6]);
+  await page.click('[data-sc=undo]');
+  await page.waitForFunction(() => document.querySelector('#scT').textContent === 'Undone');
+  eq(await see(), was);
+  await page.click('[data-sc=again]');
+  eq(await page.isChecked('#scAuto'), true);
+  await page.click('#scClose');
+  await scan(page, 'shop', walmart(TRIP, '30.72'), true);
+  await page.click('[data-sc=redo]');
+  await page.waitForFunction(() => document.querySelector('#scT').textContent === 'Check your receipt');
+  eq([await see(), await page.locator('#scRows > li').count()], [was, 5]);
+  await save(page);
+  eq((await stored(page)).budget.trips.length, 1);
+}));
+
+test('[scan] a receipt with a doubt is shown first, and says why', () => withScan(WEEK(), async (page) => {
+  const sold = (n) => [...walmart('MILK 3.48\nBANANAS 1.40', '4.88'), { text: '# ITEMS SOLD ' + n, conf: 95 }];
+  for (const [ls, why] of [
+    [walmart('MILK 3.48\nBANANAS 1.40', '5.88'), "don't add up"],
+    [sold(4), 'says it has 4 items, and 2 were read'],
+    [walmart('MILK 3.48', '3.48').slice(0, -1), "the date couldn't be read"],
+    [walmart('MILK 3.48', '3.48').slice(1), "isn't one of yours"],
+  ]) {
+    await scan(page, 'budget', ls, true);
+    eq(await text(page, '#scT'), 'Check your receipt');
+    ok((await text(page, '#scWhy')).includes(why), await text(page, '#scWhy'));
+    await page.click('#scClose');
+  }
+  eq((await stored(page)).budget?.trips?.length || 0, 0);
+  await scan(page, 'budget', walmart('MILK 3.48\nLAYS CLASSIC 3.99\nKETTLE CHIPS 1.00\nQZX WFT 2.00', '10.47', day(-2)), true);
+  eq(await page.locator('#scLeft li').allTextContents(), ["MILK, $3.48: it may be Whole milk, but that isn't certain", "Potato chips, $3.99: the receipt doesn't say the size", "KETTLE CHIPS, $1.00: it may be Chips, but that isn't certain", "QZX WFT, $2.00: the product isn't clear"]);
+  await page.click('[data-sc=undo]');
+  await page.waitForFunction(() => document.querySelector('#scT').textContent === 'Undone');
+  await page.click('#scClose');
+  await scan(page, 'budget', sold(2), true);
+  eq([await text(page, '#scT'), (await stored(page)).budget.trips.length], ['Saved', 1]);
+  await page.click('#scClose');
+  await scan(page, 'budget', sold(2), true);
+  ok((await text(page, '#scWhy')).includes('already be in your budget'));
 }));
 
 test('[scan] without logging: items are ticked at what you paid, one planned for another store counts here', () => withScan(WEEK(), async (page) => {
@@ -578,6 +660,8 @@ test('[scan] an unchanged price takes the date of the receipt, and never an olde
 }));
 
 test('[scan] unreadable photo: shown with Type it in; closing saves nothing and forgets the photo', () => withScan(WEEK(), async (page) => {
+  await scan(page, 'budget', null); // the first one only turns automatic saving off
+  await page.click('#scClose');
   const before = JSON.stringify(await stored(page));
   await scan(page, 'budget', null);
   eq([await text(page, '#scT'), await page.locator('#scBody img.scphoto').count()], ["Couldn't read this receipt", 1]);

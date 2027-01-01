@@ -437,6 +437,13 @@ td {
   white-space: nowrap;
   vertical-align: bottom;
 }
+/* which kind to buy (Honeycrisp), under the item's own line */
+#slist .kindsel {
+  grid-column: 1 / -1;
+  justify-self: start;
+  width: auto;
+  max-width: 100%;
+}
 /* the narrowest phones (or a zoomed screen): the name gets its own line, or it breaks in the middle of words */
 @media (max-width: 345px) {
   #slist li {
@@ -3691,6 +3698,10 @@ button.tadd {
 }
 .sctot label {
   margin: 0;
+}
+.scnamed {
+  margin: 2px 0 6px;
+  padding-left: 16px;
 }
 .scok {
   color: var(--ok);

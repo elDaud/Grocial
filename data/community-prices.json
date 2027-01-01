@@ -1,7 +1,7 @@
 {
  "grocial": 1,
  "note": "Shared prices sent in with Send my prices and reviewed. One pack per person; see docs/community-prices.md.",
- "updated": "2026-12-28",
+ "updated": "2027-01-01",
  "packs": [
   {
    "grocial": 1,
@@ -895,13 +895,13 @@
     {
      "n": "Ice cream",
      "c": "Dairy",
-     "u": "each",
+     "u": "gal",
      "p": {
       "wegmans": [
        {
         "price": 3.49,
-        "size": 1,
-        "unit": "each",
+        "size": 1.5,
+        "unit": "qt",
         "label": "Vanilla",
         "at": "2026-12-18"
        }
@@ -911,15 +911,15 @@
     {
      "n": "Pasta",
      "c": "Cereals",
-     "u": "each",
+     "u": "lb",
      "p": {
       "wegmans": [
        {
-        "price": 2.99,
-        "size": 1,
-        "unit": "each",
-        "label": "Angel hair",
-        "at": "2026-12-18"
+        "price": 0.99,
+        "size": 16,
+        "unit": "oz",
+        "label": "Rotini",
+        "at": "2026-12-31"
        }
       ]
      }
@@ -927,13 +927,13 @@
     {
      "n": "Salt",
      "c": "Spices",
-     "u": "each",
+     "u": "lb",
      "p": {
       "wegmans": [
        {
         "price": 0.99,
-        "size": 1,
-        "unit": "each",
+        "size": 26,
+        "unit": "oz",
         "label": "Iodized",
         "at": "2026-12-18"
        }
@@ -1204,6 +1204,53 @@
         "size": 4,
         "unit": "each",
         "at": "2026-05-01"
+       }
+      ]
+     }
+    },
+    {
+     "n": "Butter",
+     "c": "Dairy",
+     "u": "lb",
+     "p": {
+      "wegmans": [
+       {
+        "price": 2.49,
+        "size": 1,
+        "unit": "lb",
+        "label": "Unsalted",
+        "at": "2026-12-31"
+       }
+      ]
+     }
+    },
+    {
+     "n": "Cheese",
+     "c": "Dairy",
+     "u": "lb",
+     "p": {
+      "wegmans": [
+       {
+        "price": 1.99,
+        "size": 8,
+        "unit": "oz",
+        "label": "Cheddar",
+        "at": "2026-12-31"
+       }
+      ]
+     }
+    },
+    {
+     "n": "All purpose flour",
+     "c": "Cereals",
+     "u": "lb",
+     "p": {
+      "wegmans": [
+       {
+        "price": 2.49,
+        "size": 5,
+        "unit": "lb",
+        "at": "2026-12-31"
        }
       ]
      }

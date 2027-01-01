@@ -1014,6 +1014,11 @@
   // { id, sure } or null. sure: every word matched and nothing on the receipt says it's something else.
   // code: the item number printed next to the name, if any; a produce number says what it is on its own
   function matchItem(name, products, code) {
+    const said = shopperName(name);
+    if (said) {
+      const p = shopperIn(said, name, products);
+      return p ? { id: p.id, sure: true } : null;
+    }
     name = noZeros(name);
     const got = readName(name, code);
     if (!got.length) return null;
@@ -1161,9 +1166,65 @@
   // "CUT MEAT", "HALAL MEAT": a meat counter's line that doesn't say which animal. It can be another one every time, so
   // it's never filled in, and what it was is never remembered
   const anyMeat = (name) => /^(?:(?:FRESH|FRZN?|FROZEN|HALAL|CUT|CUTS|MIX|MIXED|CURRY|BONE IN|W BONE|WITH BONE|BNLS|BONELESS|SMALL|LARGE|REDUCED?|LB|\d+) )*MEATS?(?: (?:CUT|CUTS|MIX|MIXED|CURRY|BONE IN|W BONE|WITH BONE|BNLS|BONELESS|SMALL|LARGE|HALAL|LB|\d+))*$/.test(key(noZeros(name)).trim());
+  // Flour goes by what shoppers call it. "UNBLEACHED" says how it was made, not which flour it is: on its own it's all
+  // purpose flour, next to another word it's that one ("UNBLEACHED BREAD FLOUR"). Whole wheat, almond and the like are
+  // read as before
+  function flourOf(name) {
+    const got = readName(name);
+    if (!got.includes("flour") || got.some((w) => /^(tortilla|wrap|wheat|taco|burrito|tostada|chip)$/.test(w))) return null;
+    const low = " " + String(name).toLowerCase().replace(/[^a-z]+/g, " ") + " ";
+    for (const [re, called] of [
+      [/ self ?(?:rising|risng|rsng|rise|ris) | slf (?:rising|rsng|ris) /, "Self rising flour"],
+      [/ bread | brd /, "Bread flour"],
+      [/ cake /, "Cake flour"],
+      [/ pastry | pstry /, "Pastry flour"],
+    ])
+      if (re.test(low)) return called;
+    if (got.some((w) => /^(almond|coconut|rice|corn|chickpea|gram|oat|rye|spelt|cassava|tapioca|potato|semolina|buckwheat|barley|millet|sorghum|atta|maida|besan|masa)$/.test(w))) return null;
+    return / (?:ap|a p|all purp\w*|all prps\w*|unbl\w*|unblch\w*|bleach\w*|blch\w*|white|wht|plain) /.test(low) ? "All purpose flour" : null;
+  }
+  // Labels name how a food is made or cut; shoppers don't. [the receipt's words, what it's called, its variety, your
+  // product that is the same thing under a wider name]. A line that also names a dish made with it isn't one of these
+  const SHOPPER = [
+    [/ confect\w* | 10x | powd\w* sugar | sugar powd\w* | icing sugar /, "Powdered sugar"],
+    [/ chick ?peas? | garbanzos? /, "Chickpeas"],
+    [/ (?:gr?nd|ground) (?:beef )?(?:chuck|round|sirloin|sirl) | (?:chuck|round|sirloin) (?:gr?nd|ground) | (?:beef|bf) (?:7[05]|8[05]|9[0356]) ?(?:0?[4-7]|1[05]|2[05]|30)?\b /, "Ground beef"],
+    [/ dishwashing liq\w* | dish liq\w* /, "Dish soap"],
+    [/ neufch\w* /, "Cream cheese"],
+    [/ american singles | singles american | process\w* (?:american )?cheese | american cheese | american chs /, "Cheese", "American", "Cheese"],
+    [/ lactaid /, "Milk", "Lactose free"],
+    [/ black pepper | (?:pepper|ppr) (?:black|blk) | blk (?:pepper|ppr) /, "Black pepper", "", "Pepper"],
+    [/ tom\w* puree /, "Tomato puree"],
+    [/ evap\w* (?:milk|mlk) | (?:milk|mlk) evap\w* /, "Evaporated milk"],
+    [/ lemon (?:juice|jce) /, "Lemon juice"],
+    [/ lime (?:juice|jce) /, "Lime juice"],
+    [/ bitter (?:melon|gourd) | karela /, "Bitter melon"],
+    [/ aubergines? | brinjal /, "Eggplant"],
+    [/ saltines? /, "Crackers", "Saltine"],
+    [/ spr?kl\w* (?:water|wtr|watr) /, "Sparkling water"],
+  ];
+  const DISH = / (?:salad|soup|hummus|dip|chips?|snack\w*|cookies?|cake|donuts?|pasta|burgers?|patt\w+|sauce|ravioli|pizza|bread|bagels?|roll\w*|meatballs?|creamers?|ice|popcorn|jerky|sausages?|steaks?|chocolate|choc|mix|kit|beans|sandwich\w*|crisps?|noodles?|tea|dressing|marinade|marinated|rub|cashews?|almonds?|salami|turkey|chicken|chkn|ckn|pork|ham|bacon|tuna|salmon|cottage|cot|sour|pills?|caplets?|supplement) /;
+  function shopperName(name) {
+    if (anyMeat(name)) return null;
+    const flour = flourOf(name);
+    if (flour) return { name: flour, kind: "", wider: flour === "All purpose flour" ? "Flour" : null };
+    const low = " " + noZeros(name).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() + " ",
+      hit = SHOPPER.find(([re]) => re.test(low));
+    if (!hit || DISH.test(low.replace(/ garbanzo beans /, " garbanzo "))) return null;
+    return { name: hit[1], kind: hit[2] || "", wider: hit[3] || null };
+  }
+  // your product for it: by that name, by the receipt's own words, or by its wider name
+  const shopperIn = (s, name, products) => {
+    const by = (n) => products.find((p) => p.names.some((x) => plainWords(x) === plainWords(n)));
+    const own = by(name), // not "SUGAR 10X", which would be your Sugar
+      part = own && own.names.every((x) => wordsOf(x).every((w) => wordsOf(s.name).includes(w)));
+    return by(s.name) || (part ? null : own) || (s.wider && by(s.wider)) || null;
+  };
   function commonName(name, code) {
     name = noZeros(name);
     if (anyMeat(name)) return { name: "Meat", kind: "", known: true, clear: false, head: null };
+    const said = shopperName(name);
+    if (said) return { name: said.name, kind: said.kind, known: true, clear: true, head: said.name === "Cheese" ? "cheese" : null };
     // a long word with one letter misread: "STRAUBERRIES"
     const got = readName(name, code).map((g, i, all) => inFull(g, i === all.length - 1)).map((g) => (g.length >= 8 && !SAID.has(g) && !NOISE.test(g) ? [...SAID].find((w) => w.length >= 7 && w[0] === g[0] && oneOff(g, w)) || g : g)),
       cap = (t) => t && t[0].toUpperCase() + t.slice(1);
@@ -1177,6 +1238,7 @@
     }
     for (const [need, called] of COMMON) {
       if (!need.every((w) => got.includes(w))) continue;
+      if (called === "Black pepper" && got.some((w) => /^(chicken|turkey|pork|beef|ham|salmon|tuna|bacon|cashew)$/.test(w))) continue; // seasoned with it
       if (need[0] === need[1] && got.filter((w) => w === need[0]).length < 2) continue; // "half half"
       const head = need.at(-1),
         kinds = need.map((w) => KIND[w]).filter(Boolean),
@@ -1190,7 +1252,15 @@
         many = PLURAL.test(head) && new RegExp("(?:s|ies)[^a-z]*$", "i").test(String(name).trim()) && got.filter((w) => w !== code).at(-1) === head,
         first = got.findIndex((w) => w.length > 1 && !NOISE.test(w)) === got.indexOf(head), // "OLIVES GRILLED", "BLUEBERRIES REALLY BIG"
         clear = !odd.length || many || need.length > 1 || (OTHER.has(head) && !FLAVOR.test(head)) || (!FLAVOR.test(head) && odd.every((w) => got.indexOf(w) < got.indexOf(head)));
-      const kind = (called === "Tomatoes" ? got : left).filter((w) => kinds.some((k) => k.has(w)) && !USUAL.test(w) && !called.toLowerCase().includes(w));
+      let kind = (called === "Tomatoes" ? got : left).filter((w) => kinds.some((k) => k.has(w)) && !USUAL.test(w) && !called.toLowerCase().includes(w));
+      // "MILK LOW FAT 2%" is 2% milk, and "MILK LOW" is low fat
+      if (head === "milk") kind = kind.some((w) => /^\d%$/.test(w)) ? kind.filter((w) => /%$/.test(w) || !/^(low|fat|lowfat|reduced|fit)$/.test(w)) : kind.join() === "low" ? ["low", "fat"] : kind;
+      // how it's made or cut, not a kind anyone asks for: "sweet cream" butter, "part skim" mozzarella, ginger "root"
+      kind = kind.filter((w) => !({ butter: /^(sweet|cream)$/, sugar: /^granulated$/, ginger: /^root$/, mozzarella: /^(part|skim)$/, mushroom: /^(whole|prt|cp)$/ }[head] || /^$/).test(w));
+      if (head === "yogurt") kind = kind.flatMap((w) => (w === "lowfat" ? ["low", "fat"] : w));
+      if (head === "mushroom") kind = /\b(?:crimini|cremini|baby bella)\b/i.test(name) ? ["baby", "bella"] : kind;
+      // pasta goes by its shape: spaghetti, rotini
+      if (called === "Pasta" && !kind.length && head !== "pasta") kind = need.includes("macaroni") && /elb/i.test(name) ? ["elbow"] : need;
       // "GNOCCHI POTATO", "FOCACCIA ROASTED TOMATO": a food made of it stands there too
       if (!clear || odd.some((w) => /^(gnocchi|focaccia|ravioli|tortellini|burrito|tamale|enchilada|empanada|dumpling|pizza|soup|chowder|risotto)$/.test(w))) {
         const into = madeOf(got);
@@ -1371,6 +1441,11 @@
   const plainWords = (t) => wordsOf(t).filter((w) => !NOISE.test(w)).sort().join(" ");
   function choose(name, products, code) {
     if (anyMeat(name)) return { id: null, sure: false, add: commonName(name) };
+    const said = shopperName(name);
+    if (said) {
+      const p = shopperIn(said, name, products);
+      return { id: p?.id || null, sure: !!p, add: commonName(name) };
+    }
     const m = matchItem(name, products, code),
       add = commonName(name, code);
     // both know it, but say different things: "BREAD DUMPLINGS" isn't your Bread
@@ -1388,6 +1463,9 @@
         is = bare(add.name),
         same = products.find((p) => p.names.some((n) => bare(n) === is));
       if (same) return { id: same.id, sure: add.clear, add };
+      // only "FLOUR": most likely your All purpose flour, so it's asked
+      const ap = add.name === "Flour" && shopperIn({ name: "All purpose flour" }, "All purpose flour", products);
+      if (ap) return { id: ap.id, sure: false, add };
       // potato chips are your Chips
       const chips = add.clear && add.name === "Potato chips" && products.find((p) => p.names.some((n) => bare(n) === bare("Chips")));
       if (chips) return { id: chips.id, sure: true, add };
