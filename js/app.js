@@ -275,7 +275,8 @@
     return [...by.values()].map(({ sid, lab, at }) => {
       const v = varOpt(p.unit, sid, lab);
       at.sort((a, b) => a.r - b.r);
-      v[4] = lab + (at.length > 1 ? " from " : " @ ") + rmoney(at[0].r) + "/" + (UL[p.unit] || "piece") + " (" + at.map((a) => a.s.n).join(", ") + ")";
+      // the unit first: the closed dropdown is narrow, and "lb · Honeycrisp" still says what the quantity counts
+      v[4] = varOpt(p.unit, sid, "")[1].trim() + " · " + lab + (at.length > 1 ? " from " : " @ ") + rmoney(at[0].r) + "/" + (UL[p.unit] || "piece") + " (" + at.map((a) => a.s.n).join(", ") + ")";
       v[7] = at[0]; // { s: store, r: rate } where it costs least
       return v;
     });
@@ -2017,6 +2018,8 @@
           p,
         )
       : '<option value="">Unit</option>';
+    // the buttons below show each kind's price and stores, so here only "lb · Honeycrisp", which fits the box
+    for (const o of sel.options) if (o.value.startsWith("var:")) o.textContent = o.textContent.replace(/ (@|from) \$.*$/, "");
     sel.dataset.cmp = u || "";
     sel.dataset.pid = p?.id || "";
     if (lite()) {

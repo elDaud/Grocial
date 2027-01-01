@@ -907,7 +907,7 @@ test('[variety] buying a variety uses that store and price only, together with t
     for (const k of ['minBasket', 'minSave', 'trip']) await page.uncheck('#u-' + k);
     r = await receipts(page);
     eq(r.stores, { Walmart: ['2 lb Honeycrisp @ $2.49 = $4.98'], Wegmans: ['2 gal @ $3.00 = $6.00'] });
-    ok((await page.$$eval('#slist select option', os => os.map(o => o.textContent))).some(t => t.startsWith('Honeycrisp @ $2.49/lb (Walmart)')));
+    ok((await page.$$eval('#slist select option', os => os.map(o => o.textContent))).some(t => t.startsWith('lb · Honeycrisp @ $2.49/lb (Walmart)')));
   });
 });
 
@@ -1625,6 +1625,7 @@ test('[variety] tap Apples, then choose the kind: one button per kind, and the p
     ok((await text(page, '#sg0')).includes('from $1.30/lb'));
     await page.click('#sugg li');
     eq(await page.$$eval('#pickHint [data-pk]', l => l.map(x => x.textContent)), ['Honeycrisp $1.90 · Wegmans, Walmart', 'Fuji $1.30 · Walmart']);
+    eq(await page.$eval('#punit option[value="var:walmart:Honeycrisp"]', o => o.textContent), 'lb · Honeycrisp');
     await page.click('#addItem');
     eq(await receipts(page), { total: '$1.30', stores: { Walmart: ['1 lb @ $1.30 = $1.30'] } }, 'no kind chosen: the cheapest');
     await page.selectOption('#slist select', 'var:walmart:Honeycrisp'); await page.waitForTimeout(100);
