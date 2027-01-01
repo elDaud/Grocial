@@ -6382,8 +6382,6 @@
     if (r.size == null) r.guess = +k.size > 0 ? { size: k.size, unit: k.unit } : null;
     return { picks, price: each, size: k.size, unit: k.unit, sure: k.sure, why: k.why, rate: k.rate, cmp, cur, saved: cur && cur.src !== "estimate" ? +cur.price : null };
   }
-  // what it comes in: picked on this screen, else the product's own, else the usual one
-  const scCont = (r) => r.cont ?? contOf(scProduct(r) || { name: scNewName(r), category: scGuess(r).c || "", unit: scGuess(r).u });
   function scGuess(r) {
     const g = (r.pid === "new" && guess(scNewName(r))) || guess(r.name) || guess(R.plain(r.name));
     return g || { c: null, u: "each" };
@@ -6473,6 +6471,8 @@
   // an older receipt leaves today's list alone unless you say so: last week's milk isn't the milk you need now.
   // In store, yesterday's still counts (you scan it the morning after)
   const scTake = () => scan.take ?? (!!scan.date && ageDays(scan.date + "T23:59:59") < (scan.from === "shop" ? 1 : 0));
+  // what it comes in: picked on this screen, else the product's own, else the usual one
+  const scCont = (r) => r.cont ?? contOf(scProduct(r) || { name: scNewName(r), category: scGuess(r).c || "", unit: scGuess(r).u });
   const scSum = () => R.check(scan.rows.reduce((a, r) => a + (+r.paid || 0), 0), +scan.tax || 0, scan.total === "" || scan.total == null ? null : +scan.total);
   const scAmount = () => (+scan.total > 0 ? r2(+scan.total) : scSum().sum);
   const scDup = () => (scan.date && scAmount() > 0 && scan.store ? R.findDuplicate({ store: scan.store, date: scan.date, total: scAmount() }, budget.trips) : null);
