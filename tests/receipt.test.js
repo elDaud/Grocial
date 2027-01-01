@@ -359,7 +359,8 @@ test('[scan] a receipt that proves itself is saved without a review; Undo puts e
   await scan(page, 'shop', walmart(TRIP, '30.72'), true);
   const done = await text(page, '#scBody');
   ok(done.includes('add up to $30.72') && done.includes('$30.72 at Walmart logged') && done.includes('items taken off'), done);
-  ok(done.includes('only in your budget') && (await page.locator('#scLeft li').allTextContents()).join().includes('Whole milk $2.98'), 'a lower price may be a sale: not saved on its own');
+  ok(done.includes('1 price not saved: tap to see why'), done);
+  eq(await page.locator('#scLeft li').allTextContents(), ['Whole milk, $2.98: lower than your $3.48, it may be a sale']);
   eq(await page.locator('.scnamed li').allTextContents(), ['Bananas, 1 lb, $0.70', 'Basmati rice, 10 lb, $11.50', 'Eggs, box of 18, $5.00', 'Paper towels, each, $9.97']);
   const now = await see();
   eq([now.trips.length, now.trips[0].amount, now.list.length, now.products.length], [1, 30.72, 1, 6]);
@@ -391,6 +392,11 @@ test('[scan] a receipt with a doubt is shown first, and says why', () => withSca
     await page.click('#scClose');
   }
   eq((await stored(page)).budget?.trips?.length || 0, 0);
+  await scan(page, 'budget', walmart('MILK 3.48\nLAYS CLASSIC 3.99\nKETTLE CHIPS 1.00\nQZX WFT 2.00', '10.47', day(-2)), true);
+  eq(await page.locator('#scLeft li').allTextContents(), ["MILK, $3.48: it may be Whole milk, but that isn't certain", "Potato chips, $3.99: the receipt doesn't say the size", "KETTLE CHIPS, $1.00: it may be Chips, but that isn't certain", "QZX WFT, $2.00: the product isn't clear"]);
+  await page.click('[data-sc=undo]');
+  await page.waitForFunction(() => document.querySelector('#scT').textContent === 'Undone');
+  await page.click('#scClose');
   await scan(page, 'budget', sold(2), true);
   eq([await text(page, '#scT'), (await stored(page)).budget.trips.length], ['Saved', 1]);
   await page.click('#scClose');

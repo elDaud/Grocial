@@ -6253,6 +6253,26 @@
     if (k.why === "moved") return "Is it still " + pack + "? The price is quite different from last time.";
     return "Is it " + pack + "? It could be another size.";
   }
+  // why a line's price isn't saved on its own, in a few words
+  function scWhyNot(r) {
+    const p = scProduct(r),
+      sid = scStore(),
+      a = scAdvice(r),
+      k = a?.k;
+    if (r.meat && !p) return "which meat it is isn't clear";
+    if (!p && r.pid !== "new") {
+      const like = products.find((x) => x.id === r.maybe)?.name || (r.nu?.known ? r.nu.name : "");
+      return like ? "it may be " + like + ", but that isn't certain" : "the product isn't clear";
+    }
+    if (!k) return "no price to save";
+    if (meatOnly(p || { name: scNewName(r), category: scGuess(r).c || "" }) && !halalAt(sid)) return "meat is only compared at " + halalNames();
+    if (k.why === "odd") return "an unusual price for it";
+    if (!k.sure) return "the receipt doesn't say the size";
+    if (r.qtyGuess) return "how many you bought isn't clear";
+    if (k.cur && dayOf(k.cur) > scan.date) return "your Price list has a newer price";
+    if (k.saved != null && k.price < k.saved) return "lower than your " + money(k.saved) + ", it may be a sale";
+    return "it needs a check";
+  }
   const scSaves = (r) => {
     const a = scAdvice(r);
     return a?.text && !a.same ? (r.save ?? a.tick) : false;
@@ -6753,8 +6773,8 @@
     if (noName) return say("Enter a name for this line.", at(noName, "name"));
     const adding = me.adding?.id === me.store ? me.adding : null;
     if (!me.log && !saves.length && !scLines().size && !adding) return say("Nothing is ticked to save.");
-    // the lines that only go to the budget
-    const left = me.rows.filter((r) => (+r.paid || 0) > 0 && !saves.includes(r) && !sames.includes(r)).map((r) => (scProduct(r)?.name || (r.pid === "new" ? scNewName(r) : r.name)) + " " + money(+r.paid));
+    // the lines that only go to the budget, each with the reason
+    const left = me.rows.filter((r) => (+r.paid || 0) > 0 && !saves.includes(r) && !sames.includes(r)).map((r) => [(scProduct(r)?.name || (r.pid === "new" ? scNewName(r) : r.name)) + ", " + money(+r.paid), scWhyNot(r)]);
     const btn = $('[data-sc="save"]');
     if (btn.disabled) return;
     btn.disabled = true;
@@ -6854,8 +6874,8 @@
         "Saved",
         '<p class="scok">✓ ' + esc(scName(me.store)) + ", " + esc(fmtWhen(me.date)) + ": " + plural(me.rows.length, "line") + " add up to " + money(amount) + ".</p>" + ul +
           (left.length
-            ? '<details id="scLeft"><summary>' + plural(left.length, "line") + " only in your budget</summary><p class=\"sm mut\">The product, its size, or whether it was a sale wasn't clear, so no price was saved. Tap Change to add it.</p><ul>" +
-              left.map((t) => "<li>" + esc(t) + "</li>").join("") +
+            ? '<details id="scLeft"><summary>' + plural(left.length, "price") + " not saved: tap to see why</summary><p class=\"sm mut\">They are counted in your budget. Tap Change to add a price to your Price list.</p><ul>" +
+              left.map(([t, why]) => "<li>" + esc(t) + ': <span class="mut">' + esc(why) + "</span></li>").join("") +
               "</ul></details>"
             : "") +
           '<div class="row"><button type="button" class="pri" data-sc="close">Done</button><button type="button" class="ghost" data-sc="again">Scan another</button></div><div class="row"><button type="button" class="ghost" data-sc="redo">Change</button><button type="button" class="ghost" data-sc="undo">Undo</button></div>',
