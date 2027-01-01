@@ -3396,6 +3396,24 @@ button.tadd {
   border-radius: 99px;
   font-size: calc(15px * var(--fs));
 }
+/* two scan buttons and the count on a phone: "Label" and "Receipt" */
+@media (max-width: 560px) {
+  .shopbar {
+    gap: 6px;
+  }
+  .shopbar p {
+    flex: 1 1 0;
+  }
+  .shopbar .sw {
+    display: none;
+  }
+  .shopbar .sl {
+    display: inline-block;
+  }
+  .shopbar .sl::first-letter {
+    text-transform: uppercase;
+  }
+}
 .bscan {
   margin: 0 0 12px;
 }
@@ -3456,6 +3474,28 @@ button.tadd {
   margin: 10px auto;
   border: 1px solid var(--line);
   border-radius: 9px;
+}
+#scan .scphoto.lab {
+  max-height: 26vh;
+}
+/* one shelf label: one line, so no number of items and no ✕ */
+.scrows.lab .scqty,
+.scrows.lab .scmain .x {
+  display: none;
+}
+.scrows.lab .scrow::before {
+  display: none;
+}
+.scrows.lab .scmain {
+  grid-template-columns: minmax(0, 1fr) calc(88px * var(--fs));
+}
+.lablab {
+  display: flex;
+  justify-content: space-between;
+  margin: 14px 0 -4px;
+}
+.labp {
+  margin: 0 0 14px;
 }
 /* "Is this a new store?" under the store */
 .scnew {

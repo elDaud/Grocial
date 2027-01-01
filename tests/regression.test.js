@@ -2116,16 +2116,16 @@ async function openHowto(page, name) {
 test('[settings] the how-tos are folded on the Settings tab and open from the ? at the top', () => withPage({ products: [] }, async page => {
   await page.click('#t-settings');
   ok(await page.isHidden('#helpList'), 'folded');
-  eq((await text(page, '#howtos > summary')).replace(/\s+/g, ' '), 'How-tos Tutorial (10)');
+  eq((await text(page, '#howtos > summary')).replace(/\s+/g, ' '), 'How-tos Tutorial (11)');
   await page.click('#howtos > summary');
   const shown = () => page.locator('#helpList button:visible').allInnerTexts();
   const groups = () => page.locator('#helpList .hgrp > summary').allInnerTexts().then(a => a.map(t => t.replace(/\s+/g, ' ').trim()));
   eq(await shown(), ['Replay the welcome tour'], 'the tour is a plain button; the rest is in groups');
-  eq(await groups(), ['Plan my shopping (3)', 'At the store and after (3)', 'Prices (3)']);
+  eq(await groups(), ['Plan my shopping (3)', 'At the store and after (4)', 'Prices (3)']);
   await page.click('.hgrp summary:has-text("Plan my shopping")');
   eq(await shown(), ['Replay the welcome tour', 'Buy by the bag', 'Use trip settings', 'Save and reuse a list']);
   await page.click('.hgrp summary:has-text("At the store")');
-  eq(await shown(), ['Replay the welcome tour', 'Shop in the store', 'Scan a receipt', 'Track your budget'], 'one group open at a time');
+  eq(await shown(), ['Replay the welcome tour', 'Shop in the store', 'Scan a receipt', 'Scan a shelf label', 'Track your budget'], 'one group open at a time');
   await page.click('.hgrp summary:has-text("At the store")');
   eq(await shown(), ['Replay the welcome tour'], 'a second tap folds it');
   await page.click('.hgrp summary:has-text("Prices")');
@@ -2193,6 +2193,7 @@ for (const [size, viewport] of [['phone', { width: 390, height: 844 }], ['wide',
     eq(await ids('Track your budget'), ['bSum', 'bLimit', 'bLimit'], 'no trips yet');
     eq(await ids('Save and reuse a list'), ['slName', 'savedEmpty'], 'no saved lists yet');
     eq(await ids('Scan a receipt'), ['pri', 'pri', 'pri']);
+    eq(await ids('Scan a shelf label'), ['ghost', 'ghost', 'pri']);
   }, { viewport, inbox: 'https://inbox.test/' }));
 
   test('[tour] how-tos for Look it up and Also sold as follow what is typed (' + size + ')', () => withPage({ products: [OR()] }, async page => {

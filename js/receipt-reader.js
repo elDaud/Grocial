@@ -8,6 +8,8 @@
 //     enough(readings): true when they will do. A clear receipt is read once; a creased or faded one again, larger,
 //       since each size loses different lines.
 //     A photo that can't be opened or read throws; the app then offers typing it in.
+//   const { boxes, prices, w, h } = await GrocialReader.readLabel(file, (done) => ...);   // one shelf label
+//     where each piece of print is (js/receipt-worker.js says what is in them). js/label.js makes a product out of them
 //   GrocialReader.stop();   // ends a reading in progress, which then throws an error with name "AbortError"
 (function (root) {
   const DIR = new URL("vendor/ocr/", document.baseURI).href;
@@ -16,6 +18,7 @@
   const LOOK = 1100, // the longest side of the copy that is only looked at, to find the receipt in the photo
     SIZES = [30, 40], // how high its lines are made for reading, one after the other: each finds other lines
     MOST = 5e6, // dots in the picture that is read: more takes a phone too long
+    LABEL = 1280, // the longest side of a shelf label's picture
     LIMIT = 90000; // give up after this many milliseconds
 
   // a file of the reader as a blob: address, from the copy kept on this device when there is one
@@ -125,8 +128,8 @@
       URL.revokeObjectURL(url);
     }
   }
-  // a part of the photo ({ x, y, w, h } in its own dots) as plain dots, k times its size
-  function dots(img, part, k) {
+  // a part of the photo ({ x, y, w, h } in its own dots) as plain dots, k times its size, turned by `turn` around its middle
+  function dots(img, part, k, turn = 0) {
     const c = document.createElement("canvas");
     c.width = Math.max(1, Math.round(part.w * k));
     c.height = Math.max(1, Math.round(part.h * k));
@@ -134,6 +137,7 @@
     g.fillStyle = "#fff"; // a transparent picture would turn black
     g.fillRect(0, 0, c.width, c.height);
     g.imageSmoothingQuality = "high";
+    if (turn) (g.translate(c.width / 2, c.height / 2), g.rotate(turn), g.translate(-c.width / 2, -c.height / 2));
     g.drawImage(img, part.x, part.y, part.w, part.h, 0, 0, c.width, c.height);
     const { data } = g.getImageData(0, 0, c.width, c.height),
       { width: w, height: h } = c;
@@ -179,6 +183,10 @@
     return { part: { x: x0, y: y0, w: x1 - x0, h: y1 - y0 }, high: best.map((b) => b.h).sort((a, b) => a - b)[best.length >> 1] };
   }
 
+  // the files of the reader. The worker is small and changes more often, so it has a version of its own: a new one
+  // doesn't download the rest again
+  const WORKER = "../../js/receipt-worker.js?v=2",
+    files = () => Promise.all([WORKER, "ort.wasm.min.js", "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm", "det.onnx", "rec.onnx"].map(local));
   let run = null; // the reading in progress: { stop }
   async function read(file, onProgress = () => {}, enough = () => true) {
     stop();
@@ -193,7 +201,7 @@
     });
     const work = (async () => {
       onProgress(0.02);
-      const [code, ort, mjs, wasm, det, rec] = await Promise.all(["../../js/receipt-worker.js", "ort.wasm.min.js", "ort-wasm-simd-threaded.mjs", "ort-wasm-simd-threaded.wasm", "det.onnx", "rec.onnx"].map(local));
+      const [code, ort, mjs, wasm, det, rec] = await files();
       if (run !== me) return;
       let at = 0.15; // how far along: each way takes half of what is left, so the bar never goes back
       onProgress(at);
@@ -242,10 +250,60 @@
       worker?.terminate();
     }
   }
+  // one shelf label: a smaller picture than a receipt, read once. Turned upright first when it was held crooked
+  async function readLabel(file, onProgress = () => {}) {
+    stop();
+    let worker = null,
+      timer;
+    const me = {};
+    run = me;
+    const ended = new Promise((_, no) => {
+      me.stop = () => no(Object.assign(new Error("Stopped"), { name: "AbortError" }));
+      timer = setTimeout(() => no(new Error("Reading took too long.")), LIMIT);
+    });
+    const work = (async () => {
+      onProgress(0.05);
+      const [code, ort, mjs, wasm, det, rec] = await files();
+      if (run !== me) return;
+      worker = new Worker(code);
+      const ask = (m, move) =>
+        new Promise((ok, no) => {
+          worker.onerror = (e) => no(new Error(e.message || "The reader couldn't start."));
+          worker.onmessage = ({ data: d }) => {
+            if (d.error) no(new Error(d.error));
+            else if (d.boxes || d.found) ok(d);
+            else if (run === me) onProgress(0.3 + 0.6 * d.at);
+          };
+          worker.postMessage(m, move);
+        });
+      worker.postMessage({ files: { ort, mjs, wasm, det, rec } });
+      const img = await open(file),
+        W = img.naturalWidth,
+        H = img.naturalHeight,
+        all = { x: 0, y: 0, w: W, h: H },
+        look = dots(img, all, Math.min(1, 640 / Math.max(W, H)));
+      const { found } = await ask({ look }, [look.data.buffer]);
+      const tilts = found.filter((b) => b.w > 3 * b.h && Math.abs(b.a) < 0.6).map((b) => b.a).sort((a, b) => a - b),
+        tilt = tilts[tilts.length >> 1] || 0,
+        label = dots(img, all, Math.min(2, LABEL / Math.max(W, H)), Math.abs(tilt) > 0.02 ? -tilt : 0);
+      const got = await ask({ label }, [label.data.buffer]);
+      onProgress(1);
+      return { boxes: got.boxes, prices: got.prices, w: got.w, h: got.h };
+    })();
+    try {
+      return await Promise.race([work, ended]);
+    } finally {
+      clearTimeout(timer);
+      work.catch(() => {});
+      ended.catch(() => {});
+      if (run === me) run = null;
+      worker?.terminate();
+    }
+  }
   function stop() {
     run?.stop?.();
     run = null;
   }
 
-  root.GrocialReader = { read, stop, linesOf };
+  root.GrocialReader = { read, readLabel, stop, linesOf };
 })(window);

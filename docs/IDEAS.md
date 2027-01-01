@@ -3,6 +3,7 @@
 Ideas collected while building the app, for future work. Move an idea to "In progress" or "Done" when it's picked up.
 
 ## Next up
+- **Shelf labels of the local stores:** the label scan was worked out on public photos from about 20 chains. Check it on labels from Wegmans, Zubaidah and Al-Aqsa.
 - **Price history:** keep every price update and flag deals such as "lowest in 3 months, stock up".
 - **Sale prices with end dates:** a sale price reverts to the regular price after its end date.
 - **Trip cost per store:** a separate cost for each store (Zubaidah may be farther than Walmart) instead of one cost for every extra store.
@@ -17,6 +18,7 @@ Ideas collected while building the app, for future work. Move an idea to "In pro
 - Share a list with family as plain text, e.g. for WhatsApp.
 
 ## Done
+- **Shelf label scan:** a photo of one shelf label fills in the product, its everyday name, the price and the pack size.
 - **First-time tour:** two welcome cards (stores with + Add a store, the halal rule, an optional ZIP), then a practice list where the savings slider switches the best plan between one and two stores, and a look at the other trip settings. Settings > Help replays it and has how-tos, grouped by need, that point at the real screen.
 - **Trip settings:** minimum basket and minimum savings per extra store, trip cost, a store limit and the Zubaidah meat stop, with a 1/2/3-store trade-off on the plan.
 - **Saved lists:** keep lists such as "Weekly staples" or "Ramadan", then load or add one with a tap.

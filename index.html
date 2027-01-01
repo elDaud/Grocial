@@ -27,7 +27,7 @@
         r.dataset.mode = localStorage.getItem("grocial-mode") || (localStorage.getItem("gco-v1") == null ? "lite" : "full");
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="css/app.css?v=00abf0335e" />
+    <link rel="stylesheet" href="css/app.css?v=2d6745863c" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -193,6 +193,7 @@
 
       <section id="v-prices" class="band hide">
         <div class="wrap">
+          <p class="labp"><button type="button" class="pri scanb labb" data-scan="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v10H3z"/><path d="M7 10v4M10 10v4M14 10h4M14 14h3"/></svg>Scan a shelf label</button></p>
           <details class="card addcard" id="addBox">
             <summary><span id="formTitle">Add a product to the price list</span></summary>
             <div class="addbody">
@@ -383,7 +384,8 @@
           <!-- stays at the top of the screen while you go down the list; the store names stick right under it -->
           <div class="shopbar" id="shopBar">
             <p id="shopProg"></p>
-            <button type="button" class="pri scanb" data-scan="shop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.6-2.5h6.8L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg>Scan receipt</button>
+            <button type="button" class="ghost scanb labb" data-scan="label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v10H3z"/><path d="M7 10v4M10 10v4M14 10h4M14 14h3"/></svg><span><span class="sw">Scan </span><span class="sl">label</span></span></button>
+            <button type="button" class="pri scanb" data-scan="shop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l1.6-2.5h6.8L17 8h3v11H4z"/><circle cx="12" cy="13" r="3.4"/></svg><span><span class="sw">Scan </span><span class="sl">receipt</span></span></button>
           </div>
           <div id="shopOut"></div>
           <div class="card hide" id="finish">
@@ -610,8 +612,9 @@
       <form method="dialog"><button class="pri" id="thanksOk">You're welcome</button></form>
     </dialog>
     <script src="js/optimizer.js?v=f1bb4d1e62"></script>
-    <script src="js/receipt.js?v=34a2329f21"></script>
-    <script src="js/receipt-reader.js?v=afb30066c8"></script>
-    <script src="js/app.js?v=cda8967a95"></script>
+    <script src="js/receipt.js?v=2b3055e326"></script>
+    <script src="js/label.js?v=a761eec2c0"></script>
+    <script src="js/receipt-reader.js?v=046933fe5a"></script>
+    <script src="js/app.js?v=15628d92f0"></script>
   </body>
 </html>
