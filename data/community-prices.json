@@ -927,13 +927,13 @@
     {
      "n": "Salt",
      "c": "Spices",
-     "u": "each",
+     "u": "lb",
      "p": {
       "wegmans": [
        {
         "price": 0.99,
-        "size": 1,
-        "unit": "each",
+        "size": 26,
+        "unit": "oz",
         "label": "Iodized",
         "at": "2026-12-18"
        }
@@ -1235,6 +1235,21 @@
         "size": 8,
         "unit": "oz",
         "label": "Cheddar",
+        "at": "2026-12-31"
+       }
+      ]
+     }
+    },
+    {
+     "n": "All purpose flour",
+     "c": "Cereals",
+     "u": "lb",
+     "p": {
+      "wegmans": [
+       {
+        "price": 2.49,
+        "size": 5,
+        "unit": "lb",
         "at": "2026-12-31"
        }
       ]
