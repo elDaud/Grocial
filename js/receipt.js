@@ -65,6 +65,16 @@
   const NUM = "(\\d*[.,]?\\d+)";
   const LB = "(?:[lI1|iW][bB][sS]?|LBS?|1b|Ib)";
   const WEIGHT = new RegExp(NUM + "\\s*(" + LB + "|kg|oz)\\.?\\s*(?:@|©|®|&|a|at|x)[\\s\'`.:-]*\\$?\\s*(?:[1lI|](?:[.,][0O]+)?\\s*" + LB + "\\s*/?\\s*)?\\$?\\s*" + NUM + "\\s*(?:/?\\s*" + LB + ")?", "i");
+  // how many items the receipt itself says it has: "# ITEMS SOLD 10", "TOTAL NUMBER OF ITEMS SOLD = 6", "Sold Items: 18",
+  // "Items in Transaction:9", "6 ITEMS". Anything sold by weight is one
+  const SOLD = /\bITEMS? SOLD\D{0,4}(\d{1,3})$|\bSOLD ITEMS?\D{0,4}(\d{1,3})$|^ITEMS IN TRANSACTION\D{0,3}(\d{1,3})$|^(\d{1,3}) ITEMS$/i;
+  function soldCount(texts) {
+    for (const t of texts) {
+      const m = SOLD.exec(t.trim());
+      if (m) return +(m[1] || m[2] || m[3] || m[4]);
+    }
+    return null;
+  }
   const COUNT = new RegExp("(?:^|\\s)(\\d{1,2})\\s*(?:EA\\.?\\s*)?(?:@|©|®|AT|X)\\s*(?:(\\d{1,2})\\s*(?:/|FOR)\\s*)?\\$?\\s*" + "(\\d{0,3}[.,]\\d{2})(?:\\s*(?:/\\s*)?(?:EA|EACH))?", "i");
   const num = (s) => +String(s).replace(",", ".");
   // the @ reads as other things: "28 1.00" is 2 @ 1.00, "38 5/4 00" is 3 @ 5/4.00, "1.86 lb 8079 /lb" is 1.86 lb @0.79 /lb
@@ -129,7 +139,7 @@
   const FEE = /\d\.\d+\s?%/; // "OVRLND GIF: 1.00% $0.34", below the subtotal
   // printed for information under an item: not another item, and not taken off again
   const INFO = /\b(?:REG(?:ULAR)?|RE[A-Z]|MVP|CARD|CLUB|MEMBER) ?PRICE\b|\bCARD ?SAV|\bPRICE YOU PAY\b|\bCARTWHEEL\b|\b\d+ OFF \d|\bREFUND VAL|\bTARE\b|\bNEW BAL\b|\bREDUCED TO CLEAR\b|\bWAS \d|^RABAIS\b|\bSAV(?:E|ED|INGS?)\b/;
-  const DEPOSIT = /\bCRV\b|\bCA REDEMP|\bB(?:OT)?TL?E? DEP\w*|\bBOTTLE SALES\b|\bCONTAINER DEP|^(?:[A-Z] )?DEPOSIT\b|\b(?:CHECKOUT|REUSABLE|RE?CYC\w*) BAGS?\b|\bBAG (?:FEE|CHARGE|TAX)\b/;
+  const DEPOSIT = /\bCRV\b|\bCA R?EDEMP|\bB(?:OT)?TL?E? DEP\w*|\bBOTTLE SALES\b|\bCONTAINER DEP|\bCARB(?:ONATED)? DEP\w*|^(?:[A-Z] )?DEPOSIT\b|\b(?:CHECKOUT|REUSABLE|RE?CYC\w*) BAGS?\b|\bBAG (?:FEE|CHARGE|TAX)\b/;
   // money off that is sometimes printed without its minus
   const COUPON = /\b(E ?CPN|CPN|COUP[O0]N|DISCOUNT|CONTAINER TEND)\b/;
   const TOTAL = /^(?:GRAND |ORDER |PURCHASE |YOUR )?T[O0]TA[L1](?: (?:DUE|PURCHASE|SALE|AMOUNT|USD|INCL GST))?(?: \d|$)|^(?:BALANCE(?: DUE)?|BAL[A-Z]{2,5} DUE|AMOUNT DUE)(?: \d|$)/;
@@ -137,7 +147,7 @@
   const PAID = /\b(VISA|MASTERCARD|MASTER CARD|AMEX|DISCOVER|DEBIT|CREDIT|USD)\b/;
   // money lines that aren't things you bought
   const SKIP =
-    /\b(CHANGE( DUE)?|TEND(ER(ED)?)?|CASH|DEBIT|CREDIT|VISA|MASTERCARD|MASTER CARD|AMEX|DISCOVER|EBT|SNAP|GIFT CARD|PAYMENT|APPROVED|APPROVAL|AUTH|ACCOUNT|ACCT|CARD|REF|TERMINAL|AMOUNT PAID|PAY FROM|BALANCE|POINTS|ITEMS? SOLD|NUMBER OF ITEMS|ITEM COUNT|YOU SAVED|TOTAL SAVINGS|TOTAL SAVED|SAVINGS TOTAL|YOUR SAVINGS|TOTAL DISCOUNTS?|T[O0]TA[L1])\b/;
+    /\b(CHANGE( DUE)?|TEND(ER(ED)?)?|CASH|DEBIT|CREDIT|VISA|MASTERCARD|MASTER CARD|AMEX|DISCOVER|EBT|SNAP|GIFT CARD|PAYMENT|APPROVED|APPROVAL|AUTH|ACCOUNT|ACCT|CARD|REF|TERMINAL|AMOUNT PAID|PAY FROM|BALANCE|POINTS|TID|ITEMS? SOLD|NUMBER OF ITEMS|ITEM COUNT|YOU SAVED|TOTAL SAVINGS|TOTAL SAVED|SAVINGS TOTAL|YOUR SAVINGS|TOTAL DISCOUNTS?|T[O0]TA[L1])\b/;
   // "CASH" and the like also start product names (cashews); only the whole word counts, and food words win
   const FOODY = /\b(CARD(AMOM)?S? POWDER|GREETING CARD|CASHEWS?|EGGS?)\b/;
   const OFF = /\b(DISC(OUNT)?S?|COUPONS?|CPN|SAVINGS?|SAVED?|SALE|PROMO(TION)?|MARKDOWN|ROLLBACK|SHOPPERS CLUB|CLUB|INSTANT|OFF|REWARDS?|MFR|MEMBER)\b/;
@@ -203,6 +213,8 @@
     ["Costco", /(?:^|\n).{0,3}WHOLESALE\n|\bBOTTOM OF BASKET\b|\bBOB COUNT\b|\bTPD \d|\bINSTANT SAVINGS\b|\bSHOP CARD\b|(?:\bKS [A-Z]{3}[^]*){3}/],
     ["Target", /\bEXPECT M\w{2,3} PAY LESS\b|\bTARGET (?:COM|PHARMACY|CIRCLE)\b|\bRED ?CARD\b|(?:^|\n)HEALTH BEAUTY COSMETICS\b/],
     ["Trader Joe's", /\bTRADER JOE/],
+    // "Spicy and Fresh Bazaar" in tiny print under the logo, or the shop's phone number
+    ["Spresh", /\b[SB]P?\w{1,4} AND \w{2,3}SH B\w{0,3}AR\b|\b716 836 0200\b/],
   ];
   // other big stores, by the name at the top
   const CHAIN = /^(?:.{0,4} |O|W)?(ASDA|SAFEWAY|PUBLIX|MEIJER|FOOD ?LION|SHOP ?RITE|ALBERTSONS|H E B|HEB|WINCO|HARRIS TEETER|GIANT EAGLE|GIANT|STOP SHOP|STOP AND SHOP|PRICE CHOPPER|TOPS|LIDL|SPROUTS|HY VEE|FRED MEYER|RALPHS|COSTCO|TARGET|KROGER|W?EGMANS|ALDI|WALMART|WHOLE ?FOODS|TRADER ?JOE ?S|SAFEWAYS|BROOKSHIRE ?S|BJ ?S|GROCERY ?OUTLET|KEY FOOD|WEIS|MARKET BASKET|PRICE ?RITE|SMART FINAL|SMART AND FINAL|SAVE MART|QFC|FRY ?S|KING SOOPERS|CITY MARKET|FRESH THYME|NATURAL GROCERS|H MART|99 RANCH|STATER BROS|VONS|ACME|JEWEL OSCO|SHAW ?S|HANNAFORD|INGLES|PIGGLY WIGGLY|WINN ?DIXIE|DOLLAR GENERAL|DOLLAR TREE|FAMILY DOLLAR|WALGREENS|CVS|RITE AID|AMAZON FRESH)\b/;
@@ -463,6 +475,12 @@
         } else ahead = { ...d, cost: cost ?? d.cost };
         continue;
       }
+      // Whole Foods: "Qty 4 Reg $3.49 ea" under the item it's about
+      const ea = /^QTY[\s:.]*(\d{1,2})\s+(?:REG\s+)?\$?\d{1,3}\.\d{2}\s*EA\.?$/i.exec(text);
+      if (ea) {
+        if (!pend && items.length && items.at(-1).qty === 1) items.at(-1).qty = +ea[1] || 1;
+        continue;
+      }
       const q = p ? countIn(p.before, p.n) : /^QTY[\s:.]*(\d{1,2})$/i.exec(text);
       if (!p && q) {
         // "QTY 2" on its own: the name above it, still without a price, or else the item above it
@@ -611,7 +629,7 @@
     if (total != null && subtotal != null && !deposit && Math.abs(subtotal - paid()) < 0.005 && total - subtotal >= 0 && total - subtotal < 0.13 * subtotal) tax = r2(total - subtotal);
     const store = findStore(texts, stores);
     const sumItems = r2(items.reduce((a, x) => a + x.paid, 0));
-    return { store, storeName: store ? null : layoutStore(texts) || guessStore(lines), date: findDate(texts, today), items, tax, subtotal, total, card, guessed, ...check(sumItems, tax, total) };
+    return { store, storeName: store ? null : layoutStore(texts) || guessStore(lines), date: findDate(texts, today), items, tax, subtotal, total, card, guessed, sold: soldCount(texts), ...check(sumItems, tax, total) };
   }
   // ---------- several readings of one photo ----------
   // A creased or faded receipt reads differently each time: one reading loses a line, another a digit. bestOf takes
@@ -634,7 +652,7 @@
       settle(best, [got, ...all.map((x) => x.r)].filter((r) => r !== best));
     }
     // what this reading missed and another one has
-    for (const f of ["store", "date"]) best[f] = best[f] ?? common(all.map((x) => x.r[f]).filter((v) => v != null));
+    for (const f of ["store", "date", "sold"]) best[f] = best[f] ?? common(all.map((x) => x.r[f]).filter((v) => v != null));
     best.storeName = best.store ? null : common(all.map((x) => x.r.storeName).filter(Boolean));
     return best;
   }
@@ -1099,7 +1117,7 @@
   const SAID = new Set(COMMON.flatMap((x) => x[0]));
   // makers whose name is, on nearly every receipt, one kind of thing
   const MAKER = [
-    [/\bcheetos?\b/, "Cheetos"], [/\btabasco\b|\bredhot\b|\bred hot\b|\btapatio\b|\bcholula\b/, "Hot sauce"], [/^(?!.*\b(?:broth|crumb|bread|stock)).*\bp(?:ro)?gr[eu]?ss?s?[uo]?\w*\b|^(?!.*\b(?:broth|stock|sauce|bean|juice)).*\bc(?:a?mp)b(?:e?l)*s?\b/, "Soup"], [/\bcanada dry\b|\bpoppi?\b|\bolipop\b|\bschweppes\b|\bmtn dew\b|\bmountain dew\b|\b7 ?up\b|\bfanta\b(?! grape)/, "Soda"],
+    [/\bkurkure\b/, "Chips"], [/\bfougasse\b/, "Bread"], [/\bhor(?:izon)?\b.*\bdha\b/, "Milk"], [/\bgvwhtvn\b/, "Vinegar"], [/\bgr ?bf\b/, "Ground beef"], [/\bcarnitas\b.*\bbur(?:r\w*)?$/, "Burritos"], [/\bstarry\b/, "Soda"], [/\bpav bhaji\b/, "Pav bhaji"], [/^(?!.*\bgarni).*\b(?:bqt|bouquet)\b/, "Flowers"], [/\bcheetos?\b/, "Cheetos"], [/\btabasco\b|\bredhot\b|\bred hot\b|\btapatio\b|\bcholula\b/, "Hot sauce"], [/^(?!.*\b(?:broth|crumb|bread|stock)).*\bp(?:ro)?gr[eu]?ss?s?[uo]?\w*\b|^(?!.*\b(?:broth|stock|sauce|bean|juice)).*\bc(?:a?mp)b(?:e?l)*s?\b/, "Soup"], [/\bcanada dry\b|\bpoppi?\b|\bolipop\b|\bschweppes\b|\bmtn dew\b|\bmountain dew\b|\b7 ?up\b|\bfanta\b(?! grape)/, "Soda"],
     [/\balani\b|\bmonster (?!cookie)|\bmonster\w{4,}|\bmegamonster\w*|\brockstar\b/, "Energy drink"], [/^simply (?!orange|lemon|lime|oj)(?:\w+)$/, "Juice"], [/\blaughing cow\b|\bbabybel\b/, "Cheese"], [/\bmeow mix\b|\b9 ?lives\b/, "Cat food"], [/\bsantitas\b/, "Tortilla chips"], [/\bmio (?!mio)/, "Water enhancer"], [/\butz (?:ket|pot|rip|wav|chip)/, "Potato chips"], [/\bhrshy?s?\b(?!.*(?:syr|coc|milk))|\bhersheys? (?:s )?(?:min|bar|nug|dark|milk choc)|\bghirardelli\b|\blindt\b/, "Chocolate"], [/\b(?:trolli|sour patch|swedish fish|airheads?|mike ?(?:and|n) ?ike)\b/, "Candy"],
     [/\bdaisy (?:single|cott)/, "Cottage cheese"], [/\bgood culture\b/, "Cottage cheese"], [/\bnissin\b|\bmaruchan\b|\btop ramen\b/, "Ramen"], [/\bstarkist\b|\bstrkst\b|\bbumble ?bee\b|\bbmbe\b/, "Tuna"], [/\bstumptown\b|\bmax(?:well)? h(?:ou)?se\b|\blavazza\b/, "Coffee"], [/\bscotch ?brite\b/, "Sponges"], [/\bozarka\b|\bcrystal geyser\b|\barrowhead\b/, "Water"], [/\byogi\b|\btrad(?:itional)? (?:og|org|med)|\bbigelow\b|\btwinings\b|\blipton\b/, "Tea"], [/\bamy ?s (?:scr|br|bowl|mac|ench|bur)/, "Frozen meals"], [/\bkind bar\b|\blarabar\b|\bluna bar\b|\bclif\b|\brxbar\b/, "Protein bars"], [/\bcuties\b|\bhalos\b/, "Mandarins"], [/\bdove men (?:bw|body)/, "Body wash"], [/\bheluva\b/, "Dip"], [/\bjust bare\b/, "Chicken"], [/\bgraza\b/, "Olive oil"],
     [/^(?!.*\b(?:cereal|milk|cream|creamer|syrup|cookies?|baking|cocoa|pudding|spread|butter cups cer)\b).*\b(?:butterfinger|snickers|twix|kit kat|skittles|starburst|haribo|sweetarts?|milky way|jolly rancher|twizzlers?|reeses?|reese s)\b/, "Candy"], [/^(?:hershey\w* (?:s )?)?kisses\b/, "Candy"],
@@ -1112,6 +1130,12 @@
     [/\bbounty\b/, "Paper towels"], [/\bcottonelle\b|\bcharmin\b|\bchrmn\b|\bangel soft\b/, "Toilet paper"], [/\bpuffs (?:tiss|fac|plus|ultra)\w*|^puffs\b|\bkleenex\b/, "Tissues"], [/\bduracell\b|\benergizer\b/, "Batteries"], [/\bcolgate\b|\bcrest\b|\bsensodyne\b|\bpronamel\b/, "Toothpaste"], [/\bgain\b|\btide\b|\bpersil\b/, "Laundry detergent"], [/\bcascade\b/, "Dishwasher detergent"], [/\bpowerade\b|\bgatorade\b/, "Sports drink"],
     [/\bcountry crock\b|\bcntry crock\b/, "Margarine"], [/\blistoo?erine\b/, "Mouthwash"], [/\bbarebells\b|\bquest bar\b|\bkind bar\b/, "Protein bars"], [/\bcheetos?\b/, "Cheetos"], [/\bdoritos?\b/, "Doritos"], [/\bpringles?\b/, "Potato chips"], [/\bla ?croix\b|\bspindrift\b/, "Sparkling water"], [/\bwheat thins?\b|\btriscuits?\b|\britz\b/, "Crackers"], [/\boreos?\b|\bc\w*ahoy\b|\bchips ahoy\b/, "Cookies"], [/\bpepsi\b|\bcoke\b|\bcoca ?cola\b|\bsprite\b|\bdr pepper\b/, "Soda"], [/\bprego\b|\bragu\b/, "Pasta sauce"], [/\bhellmann?s?\b/, "Mayonnaise"], [/\bfolgers\b|\bmaxwell house\b/, "Coffee"], [/\bhuggies\b|\bpampers\b|\bluvs\b/, "Diapers"],
   ];
+  // chips are bought by brand, so the brand is the variety: "LAYS MAGIC MASALA" is Chips, Lay's
+  const CHIPS = [[/\blay ?s\b/, "Lay's"], [/\bruffles\b/, "Ruffles"], [/\bpringles?\b/, "Pringles"], [/\bkurkure\b/, "Kurkure"], [/\butz\b/, "Utz"], [/\bcape cod\b/, "Cape Cod"], [/\bkettle brand\b/, "Kettle Brand"]];
+  const byMaker = (name, low) => {
+    const of = /^(?:Potato chips|Chips)$/.test(name) && CHIPS.find(([re]) => re.test(low));
+    return { name, kind: of ? of[1] : "", known: true, clear: true, head: of ? "chips" : null, maker: true };
+  };
   // A short form that isn't in SHORT, when only one word it knows can be meant: all the consonants and none in another
   // order ("KETCHP", "SMTHIES"), or its beginning ("CONDITIO", "CHOCOLA")
   let KNOWN = null;
@@ -1145,11 +1169,11 @@
       cap = (t) => t && t[0].toUpperCase() + t.slice(1);
     const low = String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, " "),
       made = MAKER.find(([re]) => re.test(low));
-    if (made) return { name: made[1], kind: "", known: true, clear: true, head: null, maker: true };
+    if (made) return byMaker(made[1], low);
     const brand = BRANDS.find(([re]) => re.test(low));
     if (brand) {
       const into = madeOf(got);
-      if (!into || into[1] === brand[1] || (into[0] && TASTE.test(into[0]))) return { name: brand[1], kind: "", known: true, clear: true, head: null, maker: true };
+      if (!into || into[1] === brand[1] || (into[0] && TASTE.test(into[0]))) return byMaker(brand[1], low);
     }
     for (const [need, called] of COMMON) {
       if (!need.every((w) => got.includes(w))) continue;
@@ -1354,15 +1378,20 @@
       apart = m?.sure && add.clear && !add.maker && !wordsOf(add.name).some((w) => own.includes(w) || own.some((k) => KIND[k]?.has(w) || KIND[w]?.has(k))),
       exact = m?.sure && add.clear && products.find((p) => p.id !== m.id && p.names.some((n) => plainWords(n) === plainWords(add.name)) && wordsOf(add.name).length > own.length);
     if (exact) return { id: exact.id, sure: true, add };
+    // "SHRED CHEDDAR" is your Cheese, in the variety Cheddar
+    const cheese = add.clear && /^(Cheddar|Mozzarella|Swiss|Provolone|Gouda|Colby|Colby Jack|Pepper Jack|Monterey Jack|American|Muenster|Havarti) cheese$/i.exec(add.name),
+      isCheese = (p) => p.names.some((n) => plainWords(n) === "cheese");
+    if (cheese && m?.sure && isCheese(products.find((p) => p.id === m.id))) return { ...m, add: { ...add, kind: cheese[1], head: "cheese" } };
     if (m?.sure && !apart && !(add.maker && !products.find((p) => p.id === m.id).names.some((n) => wordsOf(n).some((w) => wordsOf(add.name).includes(w))))) return { ...m, add };
     if (add.known) {
       const bare = plainWords,
         is = bare(add.name),
         same = products.find((p) => p.names.some((n) => bare(n) === is));
       if (same) return { id: same.id, sure: add.clear, add };
-      // "CHEDDAR SLCS" is your Cheese, in the variety Cheddar
-      const cheese = add.clear && /^(Cheddar|Mozzarella|Swiss|Provolone|Gouda|Colby|Colby Jack|Pepper Jack|Monterey Jack|American|Muenster|Havarti) cheese$/i.exec(add.name),
-        plain = cheese && products.find((p) => p.names.some((n) => bare(n) === "cheese"));
+      // potato chips are your Chips
+      const chips = add.clear && add.name === "Potato chips" && products.find((p) => p.names.some((n) => bare(n) === bare("Chips")));
+      if (chips) return { id: chips.id, sure: true, add };
+      const plain = cheese && products.find(isCheese);
       if (plain) return { id: plain.id, sure: true, add: { ...add, kind: cheese[1], head: "cheese" } };
       if (add.maker) return { id: null, sure: false, add };
       if (m) {
@@ -1375,7 +1404,7 @@
     return m ? { ...m, add } : { id: null, sure: false, add };
   }
   // sold in kinds at different prices: Gala and Honeycrisp apples. Other kinds ("large" eggs) go by the product's name
-  const VARIED = /^(cheese|apple|orange|grape|potato|tomato|onion|mango|lettuce|rice|cherry|pear|plum|mushroom|bell|pepper)$/;
+  const VARIED = /^(cheese|apple|orange|grape|potato|tomato|onion|mango|lettuce|rice|cherry|pear|plum|mushroom|bell|pepper|chips)$/;
 
   // the name in full words, for guessing its category: "GRND BF" -> "ground beef"
   const plain = (name) => readName(name).join(" ");
@@ -1427,6 +1456,31 @@
     ["pasta|spaghetti", 1, "lb"], ["oats", 42, "oz"], ["black beans|kidney beans|pinto beans|chickpeas", 15, "oz"], ["salt", 26, "oz"], ["ketchup", 32, "oz"], ["orange juice", 52, "fl oz"], ["juice|lemonade", 64, "fl oz"], ["olive oil", 17, "fl oz"], ["oil", 48, "fl oz"], ["vinegar", 32, "fl oz"], ["coffee", 12, "oz"], ["hummus", 10, "oz"],
     ["strawberries|carrots", 1, "lb"], ["potatoes", 5, "lb"], ["onions", 3, "lb"], ["mushrooms", 8, "oz"], ["grape tomatoes|cherry tomatoes", 10, "oz"],
   ].map(([re, size, unit]) => [new RegExp("\\b(?:" + re + ")\\b"), size, unit]);
+
+  // The sizes to tap when the receipt doesn't say, most usual first. The first name found in the product's own is used
+  const PACKS = [
+    ["flour|atta|maida|besan|sugar", "5 lb,2 lb,10 lb,20 lb"], ["rice", "10 lb,20 lb,5 lb,2 lb"], ["almond milk|oat milk|soy milk|creamer", "1 half gal,1 qt,32 fl oz"], ["condensed milk|evaporated milk|coconut milk", ""], ["buttermilk|half and half|heavy cream|whipping cream", "1 qt,16 fl oz,1 half gal"],
+    ["milk", "1 gal,1 half gal,1 qt"], ["ice cream", "1.5 qt,1 half gal,16 fl oz"], ["cream cheese", "8 oz,16 oz"], ["peanut butter|almond butter", "16 oz,12 oz,28 oz,40 oz"], ["butter", "1 lb,8 oz,2 lb"], ["shredded cheese|cheese", "8 oz,16 oz,2 lb,5 lb"], ["yogurt|sour cream|cottage cheese|curd|dahi", "32 oz,16 oz,24 oz,5 lb"],
+    ["bread", "20 oz,24 oz,16 oz"], ["pasta|spaghetti|macaroni", "1 lb,12 oz,9 oz,2 lb"], ["salt", "26 oz,3 lb,4 lb"], ["olive oil", "17 fl oz,1 L,2 L"], ["oil", "48 fl oz,1 gal,1 half gal,32 fl oz"], ["juice|lemonade", "64 fl oz,52 fl oz,1 gal"],
+    ["lentils?|dal|beans?|chickpeas|peas", "2 lb,4 lb,1 lb,15 oz"], ["potato(?:es)?", "5 lb,10 lb,3 lb,1 lb"], ["onions?", "3 lb,2 lb,5 lb,10 lb"], ["eggs?", "1 dozen,1 box of 18,1 box of 30,1 pack of 6"],
+  ].map(([re, list]) => [new RegExp("\\b(?:" + re + ")\\b"), list]);
+  const ANY = { lb: "1 lb,8 oz,2 lb,5 lb", gal: "1 half gal,1 gal,1 qt,16 fl oz", each: "1 each,4 each,6 each,12 each", box12: "1 dozen,1 box of 18,1 box of 30", box18: "1 box of 18,1 dozen,1 box of 30" };
+  // at most four of [{ size, unit }]: first the ones given (the guess, your own packs), then the usual ones. The ones
+  // that give a normal price per lb come first, and the others only make it up to three
+  function packChoices({ food = "", cmp, each, first = [], range = null }) {
+    const M = MEASURE[BOX[cmp] ? "each" : cmp] || {},
+      amount = (e) => +e.size * (M[e.unit] ?? NaN),
+      rate = (e) => (each / amount(e)) * (BOX[cmp] || 1),
+      found = PACKS.find(([re]) => re.test(food.toLowerCase())),
+      sizes = (list) => (list || "").split(",").map((t) => ({ size: parseFloat(t), unit: t.replace(/^\S+ /, "") })).filter((e) => amount(e) > 0),
+      usual = sizes(found?.[1]),
+      out = [];
+    for (const e of [...first, ...(usual.length ? usual : sizes(ANY[cmp]))])
+      if (amount(e) > 0 && !out.some((o) => Math.abs(amount(o) / amount(e) - 1) < 0.01)) out.push({ size: +e.size, unit: e.unit });
+    const fits = (e) => !range || (rate(e) >= range.lo - 0.005 && rate(e) <= range.hi + 0.005),
+      fit = out.filter(fits);
+    return [...fit, ...out.filter((e) => !fits(e))].slice(0, Math.min(4, Math.max(3, fit.length)));
+  }
 
   // How much one of a line is, for its price per lb, piece or gal: { size, unit, sure, why, rate }.
   //   line: { name, each: the price of one, weighed }     cmp: what the product is compared by (lb, each, box12, box18, gal)
@@ -1535,7 +1589,7 @@
     return d < 0 ? { why: "lower", tick: false, price: p } : { why: "higher", tick: true, price: p };
   }
 
-  const api = { parseReceipt, bestOf, check, commonName, choose, anyMeat, VARIED, matchItem, closest, plain, sizeOf, sizesOf, packOf, rangeOf, findDuplicate, priceAdvice };
+  const api = { parseReceipt, bestOf, check, commonName, choose, anyMeat, VARIED, matchItem, closest, plain, sizeOf, sizesOf, packOf, packChoices, rangeOf, findDuplicate, priceAdvice };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.GrocialReceipt = api;
 })(typeof window !== "undefined" ? window : this);

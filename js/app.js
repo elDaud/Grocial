@@ -6205,7 +6205,11 @@
     } else k = R.packOf({ name: r.name, each, weighed: r.unit === "lb", cmp, food: names[0] || "", kept: scKept(r), own: own.filter((e) => e.src !== "estimate"), range });
     if (k.size === "") k.unit = natU(cmp);
     const cur = +k.size > 0 ? same(k.size, k.unit) : null;
-    return { price: each, size: k.size, unit: k.unit, sure: k.sure, why: k.why, rate: k.rate, cmp, cur, saved: cur && cur.src !== "estimate" ? +cur.price : null };
+    // the sizes to tap, once it had to ask. They stay there after a tap, to pick another
+    if (!k.sure && k.why !== "odd") r.asked = true;
+    const picks = r.asked && r.unit !== "lb" ? R.packChoices({ food: names[0] || "", cmp, each, range, first: [...(r.size == null && +k.size > 0 ? [k] : r.guess ? [r.guess] : []), ...own.filter((e) => e.src !== "estimate")] }) : [];
+    if (r.size == null) r.guess = +k.size > 0 ? { size: k.size, unit: k.unit } : null;
+    return { picks, price: each, size: k.size, unit: k.unit, sure: k.sure, why: k.why, rate: k.rate, cmp, cur, saved: cur && cur.src !== "estimate" ? +cur.price : null };
   }
   function scGuess(r) {
     const g = (r.pid === "new" && guess(scNewName(r))) || guess(r.name) || guess(R.plain(r.name));
@@ -6243,9 +6247,9 @@
       per = k.rate > 0 ? rmoney(k.rate) + " per " + UL[k.cmp] : "";
     if (k.why === "odd") return per + " isn't a usual price for " + food + ". Check the price and the size.";
     if (k.sure || !k.why) return "";
-    if (k.why === "none") return "The receipt doesn't say how much is in it. Type the size to save the price.";
+    if (k.why === "none") return "The receipt doesn't say how much is in it. Pick the size to save the price.";
     const pack = k.size + " " + k.unit;
-    if (k.why === "usual") return "Is it " + pack + "? The receipt doesn't say. Tick to save it, or fix the size.";
+    if (k.why === "usual") return "Is it " + pack + "? The receipt doesn't say. Pick the size to save the price.";
     if (k.why === "moved") return "Is it still " + pack + "? The price is quite different from last time.";
     return "Is it " + pack + "? It could be another size.";
   }
@@ -6524,9 +6528,14 @@
     else if (a?.text) {
       const yes = scSaves(r);
       h += '<label class="chk"><input type="checkbox" data-f="save"' + (yes ? " checked" : "") + " /> <span>Save this price to my Price list. <span class=\"mut\">" + esc(a.text) + "</span></span></label>";
-      if (yes || !a.k.sure || a.k.why)
+      if (yes || !a.k.sure || a.k.why || a.k.picks.length)
         h +=
           (scAsk(r, a.k) ? '<p class="scask">' + esc(scAsk(r, a.k)) + "</p>" : "") +
+          (a.k.picks.length
+            ? '<div class="scpick" role="group" aria-label="Pack size">' +
+              a.k.picks.map((e) => '<button type="button" data-sc="size" data-size="' + e.size + '" data-su="' + esc(e.unit) + '" aria-pressed="' + (r.size != null && +r.size === e.size && r.su === e.unit) + '">' + esc(e.size + " " + e.unit) + "</button>").join("") +
+              '</div><p class="mut">Or type another size:</p>'
+            : "") +
           '<div class="scsize"><span>' +
           money(a.k.price) +
           ' for</span><input data-f="size" type="number" min="0" step="any" inputmode="decimal" aria-label="Pack size" placeholder="size" value="' +
@@ -6821,7 +6830,14 @@
       else if (d === "gal") $("#scGal").click();
       else if (d === "type") scReview(null);
       else if (d === "stop" || d === "again") scStart(scan.from);
-      else if (d === "close") $("#scan").close();
+      else if (d === "size") {
+        // a size tapped is a size confirmed
+        r.su = b.dataset.su;
+        r.size = b.dataset.size;
+        more(li, r);
+        scSide();
+        li.querySelector('[data-sc="size"][aria-pressed="true"]')?.focus();
+      } else if (d === "close") $("#scan").close();
       else if (d === "save") scSave();
       else if (d === "addstore") scAddStore();
       else if (d === "nostore") {
@@ -6938,7 +6954,9 @@
         r.picked = true; // your word now, so it's kept and remembered
         return;
       } else if (f === "size") {
-        const { r } = rowOf(el);
+        const { li, r } = rowOf(el);
+        // typing your own lets go of the button
+        li.querySelectorAll('[data-sc="size"]').forEach((b) => b.setAttribute("aria-pressed", "false"));
         if (r.su == null || r.size == null) r.su = scPack(r).unit;
         r.size = el.value;
         return;
