@@ -1020,4 +1020,14 @@ test('[scan] tap a size, or type another: only one of them counts', () => withSc
   eq([e.price, e.size, e.unit], [2.18, 20, 'oz']);
 }));
 
+test('[scan] what it comes in: the usual one is picked, a change is remembered', () => withScan(WEEK(), async (page) => {
+  await scan(page, 'budget', walmart('GV SOUR CREAM 007874200001 F 2.18 N', '2.18'));
+  eq(await page.inputValue('[data-f=cont]'), 'tub');
+  await page.click('.scpick button:text-is("16 oz")');
+  await page.selectOption('[data-f=cont]', 'pack');
+  await save(page);
+  const p = (await stored(page)).products.find((x) => x.name === 'Sour cream');
+  eq([p.cont, p.prices.walmart.size, p.prices.walmart.unit], ['pack', 16, 'oz']);
+}));
+
 run();
