@@ -387,9 +387,9 @@
       const k = ks.find((x) => nameKey(x.lab) === nameKey(p.kind));
       // with several sizes the Unit list has each one's price, and the cheapest store depends on the size
       const sizes = new Set(STORES.flatMap((st) => offers(p, st.id).map((o) => o.w.toFixed(2))));
-      return (k && sizes.size === 1 ? "Cheapest at " + esc(k.at[0].s.n) + ". " : "") + (ks.length > 1 ? '<button type="button" class="linkb" data-kind="">Change kind</button>' : "");
+      return (k && sizes.size === 1 ? "Cheapest at " + esc(k.at[0].s.n) + ". " : "") + (ks.length > 1 ? '<button type="button" class="linkb" data-kind="">Change variety</button>' : "");
     }
-    if (ks.length) return row("Which kind? ", ks.map((k) => btn('data-kind="' + esc(k.lab) + '"', false, k.lab, " " + rmoney(k.at[0].r) + "/" + (UL[p.unit] || "piece"))));
+    if (ks.length) return row("Which variety? ", ks.map((k) => btn('data-kind="' + esc(k.lab) + '"', false, k.lab, " " + rmoney(k.at[0].r) + "/" + (UL[p.unit] || "piece"))));
     return row("Also sold as: ", bagOpts(p).map((o) => btn('data-pk="' + esc(o[0]) + '"', o[0] === cur, asSold(p, o[3]) + " " + (contOf(p) || "bag"), " · " + o[4].replace(/^.*\(|\)$/g, ""))));
   }
   const PLURAL = { lb: "lb", each: "pieces", gal: "gal", box12: "boxes of 12", box18: "boxes of 18" };
@@ -1842,7 +1842,7 @@
     if (it.k && !ks.includes(it.k)) ks.push(it.k);
     if (!ks.length) return "";
     return (
-      '<select class="kindsel" data-k="' + esc(lk(it)) + '" aria-label="Kind of ' + esc((p.base || p).name) + '"><option value="">Any kind</option>' +
+      '<select class="kindsel" data-k="' + esc(lk(it)) + '" aria-label="Variety of ' + esc((p.base || p).name) + '"><option value="">Any variety</option>' +
       ks.map((k) => "<option" + (k === it.k ? " selected" : "") + ">" + esc(k) + "</option>").join("") +
       "</select>"
     );
@@ -2110,7 +2110,7 @@
   $("#pickHint").addEventListener("click", (e) => {
     const kb = e.target.closest("[data-kind]");
     if (kb) {
-      // the kind joins the name; "Change kind" takes it off and shows them all again
+      // the kind joins the name; "Change variety" takes it off and shows them all again
       const { p } = pickOf($("#pick").value.trim());
       if (p) $("#pick").value = kinded(p, kb.dataset.kind).name;
       updPickUnit();
@@ -5766,8 +5766,8 @@
       t: "Buy by the bag",
       g: "plan",
       steps: [
-        ["plan", "#pick", "Type a product here. If your stores sell it in bags, or you saved varieties of it, an Also sold as line shows under the box.", null, "full"],
-        ["plan", ["#pickHint .packs", "#punit"], "Tap a size under Also sold as, such as 3 lb bag, to buy it that way. Tap it again to go back. The Unit menu has the same choices.", null, "full"],
+        ["plan", "#pick", "Type a product here. If your stores sell it in bags, or you saved varieties of it, they show as buttons under the box.", null, "full"],
+        ["plan", ["#pickHint .packs", "#punit"], "Tap a button to choose it, such as 3 lb bag or Honeycrisp. The Unit menu has the sizes too.", null, "full"],
         ["plan", ["#slist .lsum", "#pick"], "Tap an item on your list to open it, then pick a bag or another size in the menu.", null, "lite"],
       ],
     },

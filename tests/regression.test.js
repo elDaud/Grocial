@@ -1651,7 +1651,7 @@ test('[variety] a chosen kind goes with the name; Unit offers only how that kind
     await page.click('#pick'); await page.keyboard.type('honeyc'); await page.click('#sugg li');
     eq(await page.inputValue('#pick'), 'Apples (Honeycrisp)');
     eq(await units('#punit'), ['lb (loose)', '2 lb bag, $4.00 (Walmart)', '3 lb bag, $6.00 (Wegmans)'], 'no kind, no oz, no Gala bag');
-    eq(await text(page, '#pickHint'), 'Change kind', 'the other kinds stay out of the way');
+    eq(await text(page, '#pickHint'), 'Change variety', 'the other kinds stay out of the way');
     await page.selectOption('#punit', 'bag:3'); await page.click('#addItem');
     eq((await stored(page)).list.items, [{ id: 'a', qty: 1, u: 'bag:3', k: 'Honeycrisp' }]);
     eq(await receipts(page), { total: '$6.00', stores: { Wegmans: ['1 bag of 3 lb @ $6.00 = $6.00'] } }, 'not the cheaper Fuji bag');
