@@ -305,9 +305,9 @@ test('[list] a product is found by a variety or brand it is sold as, and "sugar"
     eq(await names('kurkure'), ['Chips (Kurkure)']);
     ok((await page.textContent('#sugg li')).includes('$2.00/lbAl-Aqsa'));
     await page.click('#sugg li');
-    eq([await page.inputValue('#pick'), await page.inputValue('#punit')], ['Chips (Kurkure)', 'lb']);
+    eq([await page.inputValue('#pick'), await page.inputValue('#punit')], ['Chips (Kurkure)', 'bag:1']);
     await page.click('#addItem');
-    eq((await stored(page)).list.items, [{ id: 'chi', qty: 1, k: 'Kurkure' }]);
+    eq((await stored(page)).list.items, [{ id: 'chi', qty: 1, u: 'bag:1', k: 'Kurkure' }]);
     await page.evaluate(() => (location.hash = '#prices')); await page.fill('#q', 'rotini');
     eq(await page.$$eval('#ptable tbody tr[data-row]', l => l.map(x => x.dataset.row)), ['pas']);
   });
@@ -592,6 +592,8 @@ test('[prices] the price list shows 10 products, then the next 10 each time, unt
 test('[shop] the "Two ways to change a price" text has See less / See more, remembered on this device', () => withPage(
   { products: TRIP, list: TRIP_LIST }, async page => {
     const hint = async () => (await text(page, '#shopHint')).replace(/\s+/g, ' ').trim();
+    eq(await hint(), 'Two ways to change a price. See more', 'a phone starts with one line');
+    await page.tap('#shopHintSize');
     const full = await hint();
     ok(full.startsWith('Two ways to change a price: tap the price') && full.endsWith('(updates your price list). See less'), full);
     await page.tap('#shopHintSize');
@@ -1625,13 +1627,22 @@ test('[variety] tap Apples, then choose the kind: one button per kind, and the p
     await page.click('#pick'); await page.keyboard.type('appl');
     ok((await text(page, '#sg0')).includes('from $1.30/lb'));
     await page.click('#sugg li');
-    eq(await page.$$eval('#pickHint [data-kind]', l => l.map(x => x.textContent)), ['Honeycrisp $1.90/lb · Wegmans, Walmart', 'Fuji $1.30/lb · Walmart']);
+    eq(await page.$$eval('#pickHint [data-kind]', l => l.map(x => x.textContent)), ['Honeycrisp $1.90/lb', 'Fuji $1.30/lb']);
     await page.click('#addItem');
     eq(await receipts(page), { total: '$1.30', stores: { Walmart: ['1 lb @ $1.30 = $1.30'] } }, 'no kind chosen: the cheapest');
     await page.selectOption('#slist [data-k]', { label: 'Honeycrisp' }); await page.waitForTimeout(100);
     eq(await receipts(page), { total: '$1.90', stores: { Wegmans: ['1 lb @ $1.90 = $1.90'] } }, 'cheaper at the other store');
   });
 });
+
+test('[pack] a tub smaller than a gallon is added as one tub; milk still starts on the gallon', () => withPage(
+  { products: [P('ic', 'Ice cream', 'Dairy', 'gal', { wegmans: [3.49, 1.5, 'qt'] }), P('mi', 'Milk', 'Dairy', 'gal', { wegmans: [3, 1, 'gal'], walmart: [1.8, 0.5, 'gal'] })] }, async page => {
+    await page.click('#pick'); await page.keyboard.type('ice cr'); await page.click('#sugg li');
+    eq(await page.inputValue('#punit'), 'bag:0.375'); await page.click('#addItem');
+    await addItem(page, 'Milk', 1);
+    eq((await stored(page)).list.items, [{ id: 'ic', qty: 1, u: 'bag:0.375' }, { id: 'mi', qty: 1 }]);
+    eq((await receipts(page)).stores, { Wegmans: ['1 tub of 1.5 qt @ $3.49 = $3.49', '1 gal @ $3.00 = $3.00'] });
+  }));
 
 test('[variety] a chosen kind goes with the name; Unit offers only how that kind is sold: loose, or its own bags', () => {
   const L = (price, size, label) => ({ price, size, unit: 'lb', label, at: '2026-12-31', src: 'manual' });
@@ -1641,23 +1652,24 @@ test('[variety] a chosen kind goes with the name; Unit offers only how that kind
     const units = sel => page.$$eval(sel + ' option', l => l.map(x => x.textContent));
     await page.click('#pick'); await page.keyboard.type('honeyc'); await page.click('#sugg li');
     eq(await page.inputValue('#pick'), 'Apples (Honeycrisp)');
-    eq(await units('#punit'), ['lb (loose)', '2 lb bag (Walmart)', '3 lb bag (Wegmans)'], 'no kind, no oz, no Gala bag');
-    eq(await page.$$eval('#pickHint [data-pk]', l => l.map(x => x.textContent)), ['2 lb bag $4.00 · Walmart', '3 lb bag $6.00 · Wegmans']);
-    await page.click('#pickHint [data-pk="bag:3"]'); await page.click('#addItem');
+    eq(await units('#punit'), ['lb (loose)', '2 lb bag, $4.00 (Walmart)', '3 lb bag, $6.00 (Wegmans)'], 'no kind, no oz, no Gala bag');
+    eq(await text(page, '#pickHint'), 'Change variety', 'the other kinds stay out of the way');
+    await page.selectOption('#punit', 'bag:3'); await page.click('#addItem');
     eq((await stored(page)).list.items, [{ id: 'a', qty: 1, u: 'bag:3', k: 'Honeycrisp' }]);
     eq(await receipts(page), { total: '$6.00', stores: { Wegmans: ['1 bag of 3 lb @ $6.00 = $6.00'] } }, 'not the cheaper Fuji bag');
-    ok((await text(page, '#slist li > span')).startsWith('Apples (Honeycrisp)'));
+    ok((await text(page, '#slist li > span')).startsWith('Apples')); eq(await page.$eval('#slist [data-k]', s => s.selectedOptions[0].textContent), 'Honeycrisp');
     // a kind sold only in bags starts on its bag; changing the kind on the line does too
     await page.selectOption('#slist [data-k]', { label: 'Gala' });
     eq((await stored(page)).list.items, [{ id: 'a', qty: 1, u: 'bag:5', k: 'Gala' }]);
-    eq(await units('#slist [data-u]'), ['5 lb bag (Walmart)']);
+    eq(await units('#slist [data-u]'), ['5 lb bag']);
     await page.selectOption('#slist [data-k]', '');
     eq((await stored(page)).list.items, [{ id: 'a', qty: 1, u: 'bag:5' }]);
     ok((await units('#slist [data-u]')).includes('oz'), 'any kind: every size again');
     // the kind button puts the kind in the name and takes it off again
     await page.fill('#pick', 'Apples'); await page.click('#pickHint [data-kind="Fuji"]');
-    eq([await page.inputValue('#pick'), await units('#punit')], ['Apples (Fuji)', ['3 lb bag (Wegmans)']]);
-    await page.click('#pickHint [data-kind="Fuji"]'); eq(await page.inputValue('#pick'), 'Apples');
+    eq([await page.inputValue('#pick'), await units('#punit')], ['Apples (Fuji)', ['3 lb bag']]);
+    await page.click('#pickHint [data-kind=""]'); eq(await page.inputValue('#pick'), 'Apples');
+    eq(await page.locator('#pickHint [data-kind]').count(), 3, 'all kinds again');
   });
 });
 
@@ -2774,6 +2786,74 @@ test('[lite] the tour leaves out the trip settings lite hides', async () => {
   ok((await text(page, '#tourBody')).includes("starting in Lite"));
   eq(errors, []);
   await ctx.close();
+});
+
+// =====================================================================
+// [pack] what a product comes in: box, bag, tub, bottle
+// =====================================================================
+const PACKS = () => [
+  P('pa', 'Pasta', 'Cereals', 'lb', { walmart: [0.99, 16, 'oz'], wegmans: [1.09, 1, 'lb'] }),
+  P('ch', 'Cheddar cheese', 'Dairy', 'lb', { walmart: [1.99, 8, 'oz'], wegmans: [3.5, 1, 'lb'] }),
+  P('cp', 'Chips', 'Snacks', 'each', { walmart: [2.49, 1, 'each'], wegmans: [2.99, 1, 'each'] }),
+  P('oi', 'Vegetable oil', 'Condiments', 'gal', { walmart: [4.49, 48, 'fl oz'], wegmans: [9.49, 1, 'gal'] }),
+  P('to', 'Tomatoes', 'Vegetables', 'lb', { walmart: [1.5, 1, 'lb'], wegmans: [1.79, 1, 'lb'] }),
+];
+const LIST = (...a) => ({ items: a.map(([id, qty, u]) => ({ id, qty, ...(u ? { u } : {}) })) });
+
+test('[pack] the list and the plan say box, pack, packet and bottle; loose food stays per lb', () => withPage(
+  { products: PACKS(), list: LIST(['pa', 2, 'bag:1'], ['ch', 1, 'bag:0.5'], ['cp', 2], ['to', 3]) }, async (page) => {
+    eq((await receipts(page)).stores, { Walmart: ['2 boxes of 16 oz @ $0.99 = $1.98', '1 pack of 8 oz @ $1.99 = $1.99', '2 packets @ $2.49 = $4.98', '3 lb @ $1.50 = $4.50'] });
+    await page.fill('#pick', 'Tomatoes');
+    eq(await page.$$eval('#pickHint [data-pk]', (bs) => bs.length), 0);
+    await page.fill('#pick', 'Pasta');
+    eq(await page.$$eval('#pickHint [data-pk]', (bs) => bs.map((b) => b.textContent)), ['16 oz box · Walmart, Wegmans']);
+    await page.evaluate(() => (location.hash = '#prices'));
+    const t = await page.evaluate(() => document.body.textContent);
+    for (const x of ['$0.99 / box of 16 oz', '$1.99 / pack of 8 oz', '$2.49 / packet', '$4.49 / bottle of 48 fl oz', '$1.50 / 1 lb']) ok(t.includes(x), x);
+  }));
+
+test('[pack] the word never changes a cost or the store picked', async () => {
+  const all = [];
+  for (const cont of ['none', undefined, 'box', 'can'])
+    await withPage({ products: PACKS().map((p) => ({ ...p, ...(cont ? { cont } : {}) })), list: LIST(['pa', 2, 'bag:1'], ['ch', 1, 'bag:0.5'], ['cp', 2], ['oi', 1], ['to', 3]) }, async (page) => {
+      const r = await receipts(page);
+      all.push([r.total, Object.entries(r.stores).map(([s, l]) => [s, l.map((x) => x.split(' = ')[1])]), await singles(page)]);
+    });
+  for (const x of all) eq(x, all[0]);
+});
+
+test('[pack] "Comes in" on the form: the usual one is named, your choice is kept', () => withPage({ products: PACKS() }, async (page, errors) => {
+  await page.evaluate(() => (location.hash = '#prices'));
+  await page.click('[data-ed="pa"]');
+  eq([await page.inputValue('#fcont'), await text(page, '#fcont option:first-child')], ['', 'Usual: box']);
+  await page.selectOption('#fcont', 'bag');
+  await page.click('#save');
+  await page.waitForFunction(() => document.querySelector('#fmsg').textContent.startsWith('Saved'));
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('gco-v1')).products.find((p) => p.id === 'pa'));
+  eq([(await saved()).cont, (await saved()).prices.walmart.price, (await saved()).prices.walmart.size], ['bag', 0.99, 16]);
+  ok((await page.evaluate(() => document.body.textContent)).includes('$0.99 / bag of 16 oz'));
+}));
+
+test('[compact] phone: short header with the motto, saved lists folded, empty categories hidden, New price beside the amount; a wide screen keeps them', async () => {
+  const d = { products: TRIP, list: TRIP_LIST };
+  for (const phone of [true, false]) await withPage(d, async page => {
+    const vis = q => page.isVisible(q);
+    eq([await vis('.tagline'), await vis('#slName'), await vis('#slFold')], [true, !phone, phone]);
+    if (phone) {
+      ok(await page.$eval('header.band', h => h.getBoundingClientRect().height) < 125, 'header height');
+      eq(await text(page, '#slFold'), 'Save or load a list');
+      await page.click('#slFold'); ok(await vis('#slName') && await vis('#slSave'), 'one tap opens the name box and Save list');
+      await page.fill('#slName', 'Weekly'); await page.click('#slSave');
+      eq(await text(page, '#slFold'), 'Save or load a list (1)'); ok(await vis('[data-sl-load]'), 'the saved list is there to load');
+    }
+    await page.evaluate(() => (location.hash = '#shop')); await page.waitForSelector('#shopOut .upd');
+    eq(await vis('#chips'), !phone, 'stores in the header: on Plan only');
+    if (phone) ok(await page.$eval('#shopOut .tick', t => t.getBoundingClientRect().height) < 90, 'item height');
+    await page.evaluate(() => (location.hash = '#prices')); await page.waitForSelector('#cats .chip');
+    eq(await vis('#cats [data-c="Spices"]'), !phone, 'a category with no products');
+    await page.evaluate(() => (location.hash = '#settings')); await page.waitForTimeout(100);
+    ok(await vis('.setprev'), 'the Settings preview always shows');
+  }, { viewport: { width: phone ? 390 : 1100, height: 844 } });
 });
 
 run();

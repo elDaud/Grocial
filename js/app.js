@@ -230,30 +230,77 @@
       ["each", "single egg", "single eggs", 1],
     ],
   };
+  // what a product comes in: the word shown with its size ("box of 16 oz"). p.cont is your own choice ("none": sold
+  // loose), else the usual one by its name. Only a word: prices are always compared by weight, volume or piece
+  const CONTS = ["bag", "box", "pack", "packet", "bottle", "can", "jar", "tub", "carton"];
+  const USUAL_CONT = [
+    ["can", "canned|soup|tuna|coconut milk|condensed milk|evaporated milk|tomato paste|baked beans"],
+    ["carton", "almond milk|oat milk|soy milk|creamer|half and half|buttermilk|(heavy|whipping) cream|broth|stock"],
+    ["jar", "(peanut|almond|cashew) butter|jam|jelly|pickles?|achaar|salsa|(pasta|pizza) sauce|honey|mayo(nnaise)?|ghee|olives"],
+    ["tub", "ice cream|yogurt|curd|dahi|sour cream|cottage cheese|hummus|margarine"],
+    ["bottle", "oil|ketchup|vinegar|syrup|juice|lemonade|mango drink|(soy|hot) sauce|mustard|dressing|shampoo|detergent|dish soap"],
+    ["packet", "chips|chocolates?(?! (?:milk|syrup|cake))|candy|cookies|biscuits|pakoda"],
+    ["bag", "flour|atta|maida|besan|rice|sugar|lentils?|dal|chickpeas|(dried|dry|black|kidney|pinto) beans|coffee|almonds|cashews|frozen (peas|corn|vegetables|fruit)|shredded coconut|bread|buns|bagels"],
+    ["box", "pasta|spaghetti|macaroni|penne|rotini|lasagna|cereal|corn flakes|crackers|tea|butter|granola bars"],
+    ["pack", "cheese|paneer|tortillas?|parathas?|naan|tofu|noodles|yeast|soya chunks|masala|pizza crust"],
+  ].map(([c, re]) => [c, new RegExp("\\b(?:" + re + ")\\b")]);
+  const usualCont = (p) => {
+    if (["Vegetables", "Fruits", "Meats"].includes(p.category) && !/\b(frozen|canned)\b/i.test(p.name)) return null;
+    const n = String((p.base || p).name || "").toLowerCase();
+    return (USUAL_CONT.find(([, re]) => re.test(n)) || [null])[0];
+  };
+  const contOf = (p) => (!p || String(p.unit).startsWith("box") ? null : p.cont === "none" ? null : CONTS.includes(p.cont) ? p.cont : usualCont(p));
+  const conts = (c) => c + (c === "box" ? "es" : "s");
+  const nCont = (n, c) => n + " " + (n === 1 ? c : conts(c));
+  // a price's size in words: "box of 16 oz", "bag", "pack of 4"; "5 lb" when it isn't in anything
+  function sizeWords(p, e) {
+    const c = contOf(p);
+    if (!c) return e.size + " " + e.unit;
+    return e.unit === "each" ? (+e.size === 1 ? c : c + " of " + e.size) : c + " of " + e.size + " " + e.unit;
+  }
+  // w (in lb or gal) the way the stores' prices write it: 1 lb of pasta is "16 oz"
+  function asSold(p, w) {
+    if (contOf(p))
+      for (const st of STORES) {
+        const o = offers(p, st.id).find((x) => Math.abs(x.w - w) < 0.005);
+        if (o) return o.e.size + " " + o.e.unit;
+      }
+    return +w.toFixed(2) + " " + (p?.unit === "gal" ? "gal" : "lb");
+  }
+  // 1 lb with no container is the loose price, not a pack
+  const loose = (p, w) => p.unit === "lb" && Math.abs(w - 1) < 0.005 && !contOf(p);
   // bag sizes: a per-lb product sold in a fixed bag at a store (e.g. Walmart $4.99 for a 4 lb bag of oranges) can be bought by the bag
-  const bagOpt = (w) => {
-    const n = String(+(+w).toFixed(2));
-    return ["bag:" + n, "bag of " + n + " lb", "bags of " + n + " lb", +n];
+  // a pack's size as kept in its option: 1.5 qt is 0.375 gal, so gallons need more digits than pounds
+  const packW = (unit, w) => +(+w).toFixed(unit === "gal" ? 4 : 2);
+  const bagOpt = (w, p) => {
+    const n = String(packW(p?.unit, w)),
+      c = contOf(p) || "bag",
+      z = asSold(p, +n);
+    return ["bag:" + n, c + " of " + z, conts(c) + " of " + z, +n];
   };
   function bagOpts(p) {
-    if (!p || p.unit !== "lb") return [];
+    if (!p || !(p.unit === "lb" || (p.unit === "gal" && contOf(p)))) return [];
     const m = new Map();
     for (const st of STORES)
       for (const o of offers(p, st.id)) {
-        const w = +o.w.toFixed(2);
-        if (Math.abs(w - 1) < 0.005) continue;
+        const w = packW(p.unit, o.w);
+        if (loose(p, w) || (p.unit === "gal" && QOPTS.gal.some((x) => Math.abs(x[3] - o.w) < 0.005))) continue; // qt, half gal: in the list already
         if (!m.has(w)) m.set(w, []);
         if (!m.get(w).includes(st.n)) m.get(w).push(st.n);
       }
     return [...m]
       .sort((a, b) => a[0] - b[0])
       .map(([w, ss]) => {
-        const o = bagOpt(w);
+        const o = bagOpt(w, p);
         o.push(o[2] + " (" + ss.join(", ") + ")");
         return o;
       });
   }
-  const baseOpts = (cmp) => (String(cmp).startsWith("box") ? QOPTS.box : QOPTS[cmp] || QOPTS.each);
+  const baseOpts = (cmp, p) => {
+    const os = String(cmp).startsWith("box") ? QOPTS.box : QOPTS[cmp] || QOPTS.each,
+      c = cmp === "each" && contOf(p);
+    return c ? os.map((o) => (o[0] === "each" ? ["each", c, conts(c), 1] : o)) : os;
+  };
   // kinds: a product's labelled prices ("Honeycrisp", "Gala"), each with the stores that sell it, cheapest first.
   // A list line names the kind it wants in k, apart from its unit: 2 bags of 3 lb (u) of Honeycrisp (k)
   function kindsOf(p) {
@@ -277,27 +324,33 @@
   // the sizes to buy a product in. A kind sold by the lb: loose, and the bags it comes in, and nothing it isn't sold as
   const PRODUCE = ["Fruits", "Vegetables"];
   function qopts(cmp, p) {
-    const base = baseOpts(cmp),
+    const base = baseOpts(cmp, p),
       bags = bagOpts(p);
     if (!p?.kind || cmp !== "lb") return [...base, ...bags];
-    const loose = !bags.length || STORES.some((s) => offers(p, s.id).some((o) => Math.abs(o.w - 1) < 0.005));
+    const byLb = !bags.length || STORES.some((s) => offers(p, s.id).some((o) => loose(p, o.w)));
     const lb = [...base[0]];
     if (PRODUCE.includes(p.category)) lb[4] = "lb (loose)";
-    for (const b of bags) b[4] = +b[0].slice(4) + " lb bag" + b[4].replace(/^.*(?= \()/, "");
-    return [...(loose ? [lb] : []), ...bags];
+    // one size only: just its name. Several: each with its price and stores
+    const many = bags.length + byLb > 1;
+    for (const b of bags) b[4] = asSold(p, b[3]) + " " + (contOf(p) || "bag") + (many ? ", " + money(bagCost(p, b[3])) + b[4].replace(/^.*(?= \()/, "") : "");
+    return [...(byLb ? [lb] : []), ...bags];
   }
   const defU = (cmp) => (cmp === "box12" ? "box of 12" : cmp === "box18" ? "box of 18" : qopts(cmp)[0][0]);
-  // the size a product starts on: its usual unit, or a bag when the chosen kind is sold only in bags
+  // the size a product starts on: its usual unit; a bag when the chosen kind is sold only in bags; and for what's sold
+  // by the gal only in less than that, its smallest: one tub of ice cream, not a gallon (3 tubs)
   const startU = (cmp, p) => {
-    const os = qopts(cmp, p);
+    const os = qopts(cmp, p),
+      ws = cmp === "gal" && p ? STORES.flatMap((s) => offers(p, s.id).map((o) => o.w)) : [],
+      least = Math.min(...ws);
+    if (ws.length && Math.max(...ws) < 0.99) return (os.find((o) => Math.abs(o[3] - least) < 0.005) || os[0])[0];
     return os.some((o) => o[0] === defU(cmp)) ? defU(cmp) : os[0][0];
   };
-  const qopt = (cmp, u) =>
-    (cmp === "lb" && /^bag:\d*\.?\d+$/.test(u || "") && +u.slice(4) > 0 ? bagOpt(u.slice(4)) : null) ||
-    qopts(cmp).find((o) => o[0] === u) ||
-    qopts(cmp).find((o) => o[0] === defU(cmp));
-  const qlabel = (cmp, u, q) => {
-    const o = qopt(cmp, u);
+  const qopt = (cmp, u, p) =>
+    ((cmp === "lb" || cmp === "gal") && /^bag:\d*\.?\d+$/.test(u || "") && +u.slice(4) > 0 ? bagOpt(u.slice(4), p || { unit: cmp }) : null) ||
+    baseOpts(cmp, p).find((o) => o[0] === u) ||
+    baseOpts(cmp, p).find((o) => o[0] === defU(cmp));
+  const qlabel = (cmp, u, q, p) => {
+    const o = qopt(cmp, u, p);
     return +q === 1 ? o[1] : o[2];
   };
   // a list line's key: the product id, plus the kind when one is chosen, so Gala and Honeycrisp are two lines
@@ -309,7 +362,7 @@
   // opening it sees "Bags at your stores" and not only lb, oz, kg, g
   const unitOpts = (cmp, sel, p) => {
     const os = qopts(cmp, p);
-    if (sel && !os.some((o) => o[0] === sel)) os.push(qopt(cmp, sel));
+    if (sel && !os.some((o) => o[0] === sel)) os.push(qopt(cmp, sel, p));
     const opt = (o) =>
       '<option value="' + esc(o[0]) + '"' + (o[0] === sel ? " selected" : "") + ">" + esc(o[4] || o[2]) + "</option>";
     const bags = os.filter((o) => o[0].startsWith("bag:")),
@@ -319,29 +372,28 @@
       '<optgroup label="Any amount">' +
       rest.map(opt).join("") +
       "</optgroup>" +
-      '<optgroup label="Bags at your stores">' + bags.map(opt).join("") + "</optgroup>"
+      '<optgroup label="' + (contOf(p) && contOf(p) !== "bag" ? "Packs" : "Bags") + ' at your stores">' + bags.map(opt).join("") + "</optgroup>"
     );
   };
-  // under the Product box, as buttons: the kinds to choose from, then the bags it's sold in (the chosen kind's own bags).
-  // A kind goes with the product's name, a bag is picked in the Unit dropdown
   const bagCost = (p, w) => Math.min(...STORES.flatMap((s) => offers(p, s.id).filter((o) => Math.abs(o.w - w) < 0.005).map((o) => o.w * o.r)));
+  // under the Product box: one short thing at a time, so it fits a phone. A product with kinds: the kinds, as buttons.
+  // A chosen kind: where it's cheapest and a way back to the others. No kinds: the bags it's sold in, as buttons
   function packChips(p, cur) {
     const row = (head, bs) => (bs.length ? '<span class="packs">' + head + bs.join(" ") + "</span>" : "");
     const btn = (data, on, name, at) =>
-      '<button type="button" class="pk' + (on ? " on" : "") + '" ' + data + ' aria-pressed="' + on + '">' + esc(name) + '<span class="mut"> · ' + esc(at) + "</span></button>";
-    return (
-      row(
-        "Choose a kind, or leave it to get the cheapest: ",
-        kindsOf(p).map((k) => btn('data-kind="' + esc(k.lab) + '"', nameKey(k.lab) === nameKey(p.kind), k.lab + " " + rmoney(k.at[0].r) + "/" + (UL[p.unit] || "piece"), k.at.map((a) => a.s.n).join(", "))),
-      ) +
-      row(
-        "Also sold as: ",
-        bagOpts(p).map((o) => btn('data-pk="' + esc(o[0]) + '"', o[0] === cur, +o[0].slice(4) + " lb bag" + (p.kind ? " " + money(bagCost(p, o[3])) : ""), o[4].replace(/^.*\(|\)$/g, ""))),
-      )
-    );
+      '<button type="button" class="pk' + (on ? " on" : "") + '" ' + data + ' aria-pressed="' + on + '">' + esc(name) + '<span class="mut">' + esc(at) + "</span></button>";
+    const ks = kindsOf(p);
+    if (p.kind) {
+      const k = ks.find((x) => nameKey(x.lab) === nameKey(p.kind));
+      // with several sizes the Unit list has each one's price, and the cheapest store depends on the size
+      const sizes = new Set(STORES.flatMap((st) => offers(p, st.id).map((o) => o.w.toFixed(2))));
+      return (k && sizes.size === 1 ? "Cheapest at " + esc(k.at[0].s.n) + ". " : "") + (ks.length > 1 ? '<button type="button" class="linkb" data-kind="">Change variety</button>' : "");
+    }
+    if (ks.length) return row("Which variety? ", ks.map((k) => btn('data-kind="' + esc(k.lab) + '"', false, k.lab, " " + rmoney(k.at[0].r) + "/" + (UL[p.unit] || "piece"))));
+    return row("Also sold as: ", bagOpts(p).map((o) => btn('data-pk="' + esc(o[0]) + '"', o[0] === cur, asSold(p, o[3]) + " " + (contOf(p) || "bag"), " · " + o[4].replace(/^.*\(|\)$/g, ""))));
   }
   const PLURAL = { lb: "lb", each: "pieces", gal: "gal", box12: "boxes of 12", box18: "boxes of 18" };
-  const HINT = "Quantity is in the product's unit (lb, piece, gal or egg box).";
+  const HINT = "Quantity is in the product's unit, such as lb or gal.";
   let db = null,
     products = [],
     list = { items: [] },
@@ -1151,7 +1203,7 @@
       base = (CMP[p.unit] || CMP.each)[1],
       near = (a, b) => Math.abs(a - b) < 0.005,
       found = {};
-    const sizes = [...new Set(STORES.flatMap((st) => offers(p, st.id).map((o) => +o.w.toFixed(2))))]
+    const sizes = [...new Set(STORES.flatMap((st) => offers(p, st.id).map((o) => packW(p.unit, o.w))))]
       .filter((x) => p.unit !== "lb" || !near(x, 1))
       .sort((a, b) => a - b);
     const down = sizes.some((x) => near(x, w)) ? sizes.filter((x) => x < w - 0.005).pop() : undefined;
@@ -1187,7 +1239,7 @@
       .filter((r) => r.p && cleanQty(r.it.qty) > 0);
     const ids = STORES.map((s) => s.id);
     const lineAt = rows.map(({ it, p, k }) => {
-      const o = qopt(p.unit, it.u),
+      const o = qopt(p.unit, it.u, p),
         bag = o[0].startsWith("bag:"),
         qty = cleanQty(it.qty),
         at = {};
@@ -1279,23 +1331,26 @@
   // a pack line bought in another size than the list asks for: what to pick up, and why
   // n packs of w in the product's unit: "2 bags of 5 lb", "1 half gal", "2 boxes of 12"
   function packName(p, w, n) {
-    if (p.unit === "lb") return plural(n, "bag") + " of " + +w.toFixed(2) + " lb";
-    const o = baseOpts(p.unit).find((x) => Math.abs(x[3] - w) < 0.005);
+    const c = contOf(p);
+    if (p.unit === "lb" || (c && p.unit === "gal")) return nCont(n, c || "bag") + " of " + asSold(p, w);
+    const o = baseOpts(p.unit, p).find((x) => Math.abs(x[3] - w) < 0.005);
     return o ? n + " " + (n === 1 ? o[1] : o[2]) : n + " × " + +w.toFixed(2) + " " + (UL[p.unit] || "piece");
   }
+  // "sold in 10 lb bags: buy 2 bags"
+  const soldIn = (l) => "sold in " + asSold(l.p, l.mw) + " " + conts(contOf(l.p) || "bag") + ": buy " + nCont(l.bags, contOf(l.p) || "bag");
   function packNote(l) {
     const smaller = l.mw < l.pack - 0.005,
       buy = packName(l.p, l.mw, l.bags);
     if (l.save != null) return "buy " + buy + (smaller ? ", one size smaller" : "") + " instead: saves " + money(l.save);
     if (smaller && l.bags === l.qty) return "one size smaller: buy " + buy;
-    if (l.p.unit === "lb") return "sold in " + +l.mw.toFixed(2) + " lb bags: buy " + plural(l.bags, "bag");
+    if (l.p.unit === "lb") return soldIn(l);
     return "sold as " + packName(l.p, l.mw, 1).replace(/^1 /, "") + ": buy " + buy;
   }
   // in the store: the packs to pick up, with the list's own amount when it differs
   const shopAmount = (l) =>
-    l.pack && l.mw != null && !(l.p.unit === "lb" && Math.abs(l.mw - 1) < 0.005)
-      ? esc(packName(l.p, l.mw, l.bags)) + ' <span class="mut">(list: ' + fmtQty(l.qty) + " " + esc(qlabel(l.p.unit, l.u, l.qty)) + (l.save != null ? ", saves " + money(l.save) : "") + ")</span>"
-      : fmtQty(l.qty) + " " + esc(qlabel(l.p.unit, l.u, l.qty));
+    l.pack && l.mw != null && !loose(l.p, l.mw)
+      ? esc(packName(l.p, l.mw, l.bags)) + ' <span class="mut">(list: ' + fmtQty(l.qty) + " " + esc(qlabel(l.p.unit, l.u, l.qty, l.p)) + (l.save != null ? ", saves " + money(l.save) : "") + ")</span>"
+      : fmtQty(l.qty) + " " + esc(qlabel(l.p.unit, l.u, l.qty, l.p));
   const sName = (id) => (storeById(id) || { n: id }).n;
   const dollars = (n) => (Math.abs(n - Math.round(n)) < 0.005 ? "$" + Math.round(n) : money(n));
   // why a plan breaks the settings, in one short phrase
@@ -1550,7 +1605,7 @@
                 ' <span class="mut sm">' +
                 fmtQty(l.qty) +
                 " " +
-                esc(qlabel(l.p.unit, l.u, l.qty)) +
+                esc(qlabel(l.p.unit, l.u, l.qty, l.p)) +
                 '</span></span> <span class="num">' +
                 money(l.cost) +
                 "</span>" +
@@ -1680,14 +1735,14 @@
                   ' <span class="mut sm">' +
                   fmtQty(l.qty) +
                   " " +
-                  esc(qlabel(l.p.unit, l.u, l.qty)) +
+                  esc(qlabel(l.p.unit, l.u, l.qty, l.p)) +
                   (l.bags ? "" : " @ " + rmoney(l.ur)) +
                   (l.mw != null
-                    ? l.pack && !(l.p.unit === "lb" && Math.abs(l.mw - 1) < 0.005)
+                    ? l.pack && !loose(l.p, l.mw)
                       ? " (" + esc(packNote(l)) + ")"
                       : Math.abs(l.mw - 1) < 0.005
                         ? " (priced from its loose price)"
-                        : " (sold in " + esc(String(+l.mw.toFixed(2))) + " lb bags: buy " + plural(l.bags, "bag") + ")"
+                        : " (" + esc(soldIn(l)) + ")"
                     : "") +
                   "</span>" +
                   "</span><span>" +
@@ -1735,7 +1790,7 @@
     const at = o.lineAt[i],
       l = at && (o.best?.lines[i] || Object.values(at).sort((a, b) => a.cost - b.cost)[0]);
     if (!l) return void (el.textContent = "No price yet");
-    el.innerHTML = '<i class="dot" style="--sc:' + (storeById(l.s)?.c || "#888") + '"></i>' + esc(sName(l.s)) + " <b>" + money(l.cost) + "</b> for " + fmtQty(l.qty) + " " + esc(qlabel(l.p.unit, l.u, l.qty));
+    el.innerHTML = '<i class="dot" style="--sc:' + (storeById(l.s)?.c || "#888") + '"></i>' + esc(sName(l.s)) + " <b>" + money(l.cost) + "</b> for " + fmtQty(l.qty) + " " + esc(qlabel(l.p.unit, l.u, l.qty, l.p));
   }
   function openLine(k) {
     liteOpen = k === liteOpen ? null : k;
@@ -1754,9 +1809,9 @@
     $("#slist").innerHTML = items
       .map(
         ({ it, p }) =>
-          (lite() ? liteLine(it, p) : "<li>") +
+          (lite() ? liteLine(it, p) : kindsOf(p).length || it.k ? '<li class="kn">' : "<li>") +
           "<span>" +
-          esc(p.name) +
+          esc((p.base || p).name) + // the kind is in the menu right under it
           '<span class="cat">' +
           esc(p.category) +
           '</span></span><input type="number" min="0" step="any" value="' +
@@ -1787,15 +1842,15 @@
     if (it.k && !ks.includes(it.k)) ks.push(it.k);
     if (!ks.length) return "";
     return (
-      '<select class="kindsel" data-k="' + esc(lk(it)) + '" aria-label="Kind of ' + esc((p.base || p).name) + '"><option value="">Any kind (cheapest)</option>' +
+      '<select class="kindsel" data-k="' + esc(lk(it)) + '" aria-label="Variety of ' + esc((p.base || p).name) + '"><option value="">Any variety</option>' +
       ks.map((k) => "<option" + (k === it.k ? " selected" : "") + ">" + esc(k) + "</option>").join("") +
       "</select>"
     );
   }
   function addToList(p, qty, u, kind) {
     const cmp = p.unit || products.find((x) => x.id === p.id)?.unit;
-    // no size given: what the kind is sold as, a bag when no store has it loose
-    if (!u && kind) u = startU(cmp, kinded(p, kind));
+    // no size given: the one it starts on
+    if (!u) u = startU(cmp, kinded(products.find((x) => x.id === p.id), kind));
     u = qopt(cmp, u)[0];
     // the same product in a size already on the list adds up in that line's unit; a kind is its own line
     const k = lk({ id: p.id, k: kind }),
@@ -2037,7 +2092,9 @@
       return;
     }
     const chips = p ? packChips(p, sel.value) : "";
-    $("#pickHint").innerHTML = p
+    $("#pickHint").innerHTML = p && kindsOf(p).length
+      ? chips
+      : p
       ? esc(
           (nameKey(p.name) !== nameKey(v) ? "That's " + p.name + " in your price list. " : "") +
             "Priced per " + ul(p.unit) + "." + (chips ? "" : " Pick another size under Unit if you're buying a different one."),
@@ -2053,11 +2110,11 @@
   $("#pickHint").addEventListener("click", (e) => {
     const kb = e.target.closest("[data-kind]");
     if (kb) {
-      // the kind joins the name; tapping it again takes it off
-      const { p, kind } = pickOf($("#pick").value.trim());
-      if (p) $("#pick").value = kind === kb.dataset.kind ? p.name : kinded(p, kb.dataset.kind).name;
+      // the kind joins the name; "Change variety" takes it off and shows them all again
+      const { p } = pickOf($("#pick").value.trim());
+      if (p) $("#pick").value = kinded(p, kb.dataset.kind).name;
       updPickUnit();
-      $('#pickHint [data-kind="' + CSS.escape(kb.dataset.kind) + '"]')?.focus({ preventScroll: true });
+      (kb.dataset.kind ? $("#pqty") : $("#pickHint [data-kind]"))?.focus({ preventScroll: true });
       return;
     }
     const b = e.target.closest("[data-pk]");
@@ -2553,7 +2610,8 @@
   const HINT_KEY = "grocial-shophint";
   let hintShort = false;
   try {
-    hintShort = localStorage.getItem(HINT_KEY) === "short";
+    const h = localStorage.getItem(HINT_KEY);
+    hintShort = h ? h === "short" : matchMedia("(max-width: 600px)").matches; // a phone starts with the one-line hint
   } catch {}
   function renderShopHint() {
     $("#shopHintMore").classList.toggle("hide", hintShort);
@@ -2708,6 +2766,8 @@
     showStore(b.dataset.pick);
     $("#pr-" + fStore)?.focus();
   });
+  $("#fcont").innerHTML = '<option value="">Usual</option>' + [...CONTS, "none"].map((c) => '<option value="' + c + '">' + (c === "none" ? "none (loose)" : c) + "</option>").join("");
+  $("#fcont").onchange = () => updRates();
   $("#fstore").onchange = () => showStore($("#fstore").value);
   function addMoreRow(sid, e) {
     const u = dim($("#funit").value);
@@ -2772,11 +2832,14 @@
       prices,
       ...(Object.keys(more).length ? { more } : {}),
       ...((a) => (a.length ? { aka: a } : {}))(readAka(name)),
+      ...($("#fcont").value ? { cont: $("#fcont").value } : {}),
     };
   }
   function updRates() {
     const p = readForm();
     $("#bagNote").classList.toggle("hide", p.unit !== "lb");
+    $("#fcontBox").classList.toggle("hide", p.unit.startsWith("box"));
+    $("#fcont").options[0].textContent = p.name ? "Usual: " + (usualCont(p) || "none") : "Usual";
     const meat = meatOnly(p);
     $("#meatNote").classList.toggle("hide", !meat);
     $("#fishNote").classList.toggle("hide", !(p.category === "Meats" && !meat));
@@ -2793,8 +2856,8 @@
       const os = offers(p, s.id);
       const bagTxt = (o) => {
         const w = +o.w.toFixed(2);
-        return p.unit === "lb" && Math.abs(w - 1) >= 0.005
-          ? ' <span class="mut">· ' + esc(String(w)) + " lb bag</span>"
+        return p.unit === "lb" && !loose(p, w)
+          ? ' <span class="mut">· ' + esc(contOf(p) ? o.e.size + " " + o.e.unit : w + " lb") + " " + (contOf(p) || "bag") + "</span>"
           : "";
       };
       $("#rt-" + s.id).innerHTML =
@@ -3047,6 +3110,7 @@
     $("#fname").value = "";
     $("#akaOn").checked = false;
     $("#faka").value = "";
+    $("#fcont").value = "";
     updAka();
     $("#fcat").value = "";
     $("#funit").value = "lb";
@@ -3066,6 +3130,7 @@
     $("#fname").value = p.name;
     $("#akaOn").checked = !!p.aka?.length;
     $("#faka").value = (p.aka || []).join(", ");
+    $("#fcont").value = p.cont === "none" || CONTS.includes(p.cont) ? p.cont : "";
     updAka();
     $("#fcat").value = p.category;
     $("#funit").value = p.unit;
@@ -3264,9 +3329,7 @@
             ": <strong>" +
             money(o.price) +
             "</strong> / " +
-            esc(o.size) +
-            " " +
-            esc(o.unit) +
+            esc(sizeWords(p, o)) +
             (o.label ? " · " + esc(o.label) : "") +
             (r != null ? ' <span class="mut">(' + rmoney(r) + "/" + ul(p.unit) + ")</span>" : "") +
             (o.src === "estimate" ? ' <span class="cat">estimate</span>' : "") +
@@ -3292,9 +3355,7 @@
               ": <strong>" +
               money(e.price) +
               "</strong> / " +
-              esc(e.size) +
-              " " +
-              esc(e.unit) +
+              esc(sizeWords(p, e)) +
               (e.label ? " · " + esc(e.label) : "") +
               (r != null ? ' <span class="mut">(' + rmoney(r) + "/" + ul(p.unit) + ")</span>" : "") +
               (old ? " · too old to use" : "") +
@@ -3384,6 +3445,7 @@
         (c) =>
           '<button class="chip' +
           (c === catF ? " on" : "") +
+          (c !== "All" && !products.some((p) => p.category === c) ? " none" : "") +
           '" data-c="' +
           c +
           '">' +
@@ -3522,9 +3584,7 @@
                 '</span><span class="src">' +
                 money(e.price) +
                 " / " +
-                esc(e.size) +
-                " " +
-                esc(e.unit) +
+                esc(sizeWords(p, e)) +
                 (e.src === "estimate" ? " · estimate" : e.src === "web" ? " · from website" : "") +
                 (bo.lab ? " · " + esc(bo.lab) : "") +
                 (n > 1 ? " · " + n + " prices" : "") +
@@ -3682,6 +3742,7 @@
   // ---------- saved lists ----------
   function renderSaved() {
     $("#savedEmpty").classList.toggle("hide", saved.lists.length > 0);
+    $("#slFold").textContent = "Save or load a list" + (saved.lists.length ? " (" + saved.lists.length + ")" : "");
     $("#slHelp").classList.toggle("hide", !saved.lists.length);
     $("#savedLists").innerHTML = saved.lists
       .map((l) => {
@@ -3741,7 +3802,7 @@
       let n = 0;
       for (const i of l.items) {
         const p = products.find((x) => x.id === i.id);
-        if (p) (addToList(p, cleanQty(i.qty), i.u, i.k), n++);
+        if (p) (addToList(p, cleanQty(i.qty), i.u || defU(p.unit), i.k), n++);
       }
       m.textContent = "Added " + plural(n, "item") + ' from "' + l.name + '".';
     } else if (b.textContent !== "Delete?") {
@@ -3985,7 +4046,7 @@
       h +=
         '<div class="shop" style="--sc:var(--mut)"><h2><span>No price yet</span></h2>' +
         unpriced
-          .map((r) => tick(r.p, fmtQty(cleanQty(r.it.qty)) + " " + esc(qlabel(r.p.unit, r.it.u, r.it.qty)), null, r.k))
+          .map((r) => tick(r.p, fmtQty(cleanQty(r.it.qty)) + " " + esc(qlabel(r.p.unit, r.it.u, r.it.qty, r.p)), null, r.k))
           .join("") +
         "</div>";
     $("#shopOut").innerHTML = h;
@@ -4288,6 +4349,9 @@
         lim && spentIn(mm) > lim ? "var(--acc)" : "var(--ok)",
       ]);
     }
+    // months before your first trip say nothing, so the list starts at the first month with one (or this month)
+    while (hist.length > 1 && !hist[0][1]) hist.shift();
+    $("#bHist").closest(".bsec").classList.toggle("hide", hist.length < 2);
     $("#bHist").innerHTML = barRows(hist, Math.max(lim, ...hist.map((x) => x[1])));
     $("#bNoTrips").classList.toggle("hide", trips.length > 0);
     $("#bTrips tbody").innerHTML = trips
@@ -5708,8 +5772,8 @@
       t: "Buy by the bag",
       g: "plan",
       steps: [
-        ["plan", "#pick", "Type a product here. If your stores sell it in bags, or you saved varieties of it, an Also sold as line shows under the box.", null, "full"],
-        ["plan", ["#pickHint .packs", "#punit"], "Tap a size under Also sold as, such as 3 lb bag, to buy it that way. Tap it again to go back. The Unit menu has the same choices.", null, "full"],
+        ["plan", "#pick", "Type a product here. If your stores sell it in bags, or you saved varieties of it, they show as buttons under the box.", null, "full"],
+        ["plan", ["#pickHint .packs", "#punit"], "Tap a button to choose it, such as 3 lb bag or Honeycrisp. The Unit menu has the sizes too.", null, "full"],
         ["plan", ["#slist .lsum", "#pick"], "Tap an item on your list to open it, then pick a bag or another size in the menu.", null, "lite"],
       ],
     },
@@ -6416,6 +6480,8 @@
   // an older receipt leaves today's list alone unless you say so: last week's milk isn't the milk you need now.
   // In store, yesterday's still counts (you scan it the morning after)
   const scTake = () => scan.take ?? (!!scan.date && ageDays(scan.date + "T23:59:59") < (scan.from === "shop" ? 1 : 0));
+  // what it comes in: picked on this screen, else the product's own, else the usual one
+  const scCont = (r) => r.cont ?? contOf(scProduct(r) || { name: scNewName(r), category: scGuess(r).c || "", unit: scGuess(r).u });
   const scSum = () => R.check(scan.rows.reduce((a, r) => a + (+r.paid || 0), 0), +scan.tax || 0, scan.total === "" || scan.total == null ? null : +scan.total);
   const scAmount = () => (+scan.total > 0 ? r2(+scan.total) : scSum().sum);
   const scDup = () => (scan.date && scAmount() > 0 && scan.store ? R.findDuplicate({ store: scan.store, date: scan.date, total: scAmount() }, budget.trips) : null);
@@ -6727,7 +6793,9 @@
           esc(a.k.size) +
           '" /><select data-f="su" aria-label="Pack unit">' +
           SIZE[dim(a.k.cmp)].map((u) => "<option" + (u[0] === a.k.unit ? " selected" : "") + ">" + esc(u[0]) + "</option>").join("") +
-          '</select><span class="mut">' +
+          "</select>" +
+          (String(a.k.cmp).startsWith("box") ? "" : '<select data-f="cont" aria-label="Comes in">' + [...(scCont(r) ? [] : [""]), ...CONTS].map((c) => '<option value="' + c + '"' + (c === (scCont(r) || "") ? " selected" : "") + ">" + (c || "loose") + "</option>").join("") + "</select>") +
+          '<span class="mut">' +
           (a.k.rate > 0 && !(+a.k.size === 1 && a.k.unit === natU(a.k.cmp)) ? esc(rmoney(a.k.rate) + " per " + UL[a.k.cmp]) : "") +
           "</span></div>";
     }
@@ -6849,6 +6917,7 @@
     }
     f.updated = today();
     delete f.fromCommunity;
+    if (r.cont) f.cont = r.cont;
     pSaved.add(f.id);
     await putProduct(f);
     // Claude's db answers a moment later: the next row of the same product must build on this one
@@ -7222,6 +7291,7 @@
           }, 250);
         return;
       } else if (f === "save") r.save = el.checked;
+      else if (f === "cont") r.cont = el.value;
       else if (f === "su") {
         if (r.size == null) r.size = scPack(r).size;
         r.su = el.value;

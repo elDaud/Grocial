@@ -27,7 +27,7 @@
         r.dataset.mode = localStorage.getItem("grocial-mode") || (localStorage.getItem("gco-v1") == null ? "lite" : "full");
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="css/app.css?v=db08aea517" />
+    <link rel="stylesheet" href="css/app.css?v=ce7f167492" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -109,7 +109,7 @@
                 <button class="pri nf" id="addItem">Add</button>
               </div>
               <p class="sm mut" id="pickHint" style="margin-top: 6px">
-                Quantity is in the product's unit (lb, piece, gal or egg box).
+                Quantity is in the product's unit, such as lb or gal.
               </p>
               <ul class="list" id="slist"></ul>
               <p class="sm mut lplegend hide" id="lpLegend">
@@ -120,8 +120,8 @@
               </p>
               <div class="row" style="margin-top: 10px">
                 <button class="ghost nf" id="clearList">Clear list</button>
+                <button type="button" class="ghost nf slfold" id="slFold" aria-expanded="false" aria-controls="savedBox">Save or load a list</button>
               </div>
-              <button type="button" class="ghost liteonly slfold" id="slFold" aria-expanded="false" aria-controls="savedBox">Saved lists</button>
               <div class="saved" id="savedBox">
                 <h3>Saved lists</h3>
                 <div class="row">
@@ -214,6 +214,7 @@
                   <option value="box18">per box of 18 (eggs)</option>
                 </select>
               </div>
+              <div id="fcontBox"><label for="fcont">Comes in</label><select id="fcont"></select></div>
             </div>
             <label class="chk akachk fullonly"><input type="checkbox" id="akaOn" /> Also called (other names for this product)</label>
             <div class="hide fullonly" id="akaBox">
@@ -235,8 +236,8 @@
               <button type="button" class="linkb" id="setMeats">Set to Meats</button>
             </div>
             <p class="sm mut hide" id="bagNote" style="margin: 10px 0 0">
-              Sold in a bag? Enter the bag's price and weight, for example Price $4.99, Pack size 4, Unit lb.
-              The rate per lb is worked out, and you can then buy it by the bag in your shopping list.
+              Sold in a bag or box? Enter its price and weight, for example Price $4.99, Pack size 4, Unit lb.
+              The rate per lb is worked out, and you can then buy it that way in your shopping list.
             </p>
             <div class="storepick">
               <p class="spq" id="spq">Pick a store, then enter its price</p>
@@ -329,7 +330,7 @@
           <div class="liteonly catsel"><label for="catSel">Category</label><select id="catSel"></select></div>
           <div class="ask hide" id="commAsk" role="status"></div>
           <p class="sm mut">
-            Rates are normalized to the product's unit. The highlighted rate is the cheapest. Meat shows
+            <span class="wideonly">Rates are normalized to the product's unit. The highlighted rate is the cheapest.</span> Meat shows
             <span class="hN">Zubaidah</span> only.
           </p>
           <div class="scroll">
@@ -612,6 +613,6 @@
     <script src="js/optimizer.js?v=f1bb4d1e62"></script>
     <script src="js/receipt.js?v=34a2329f21"></script>
     <script src="js/receipt-reader.js?v=afb30066c8"></script>
-    <script src="js/app.js?v=d6683f9b11"></script>
+    <script src="js/app.js?v=9834cbcaca"></script>
   </body>
 </html>
