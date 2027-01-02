@@ -944,7 +944,7 @@ test('[match] South Asian groceries, and what "PIZZA" and "CURRY" are only part 
   const { choose } = require('../js/receipt');
   const P = [['c', 'Cheese'], ['p', 'Pasta'], ['r', 'Rice'], ['k', 'Okra']].map(([id, n]) => ({ id, names: [n] }));
   const m = (n) => { const c = choose(n, P); return c.sure ? c.id : c.add.name + (c.add.known && c.add.clear ? '' : '?'); };
-  eq(['SWAD SOYA WADI 400G', 'DEEP RIBON PAKODI 20', 'KOHINOOR EXTAR FINE', 'ASHOKA SHREDDED COCO', 'DEEP ALOO PARATHA 38', 'CURRY LEAVES', 'BHINDI', 'GOAT CURRY CUT'].map(m), ['Soya chunks', 'Pakoda', 'r', 'Shredded coconut', 'Paratha', 'Curry leaves', 'k', 'Goat']);
+  eq(['SWAD SOYA WADI 400G', 'DEEP RIBON PAKODI 20', 'KOHINOOR EXTAR FINE', 'ASHOKA SHREDDED COCO', 'DEEP ALOO PARATHA 38', 'CURRY LEAVES', 'BHINDI', 'GOAT CURRY CUT'].map(m), ['Soya chunks', 'Pakoda', 'r', 'Shredded coconut', 'Aloo paratha', 'Curry leaves', 'k', 'Goat']);
   eq(['PILLS PIZZA CRUST', 'WB SHREDDED PIZZA', 'DECECCO ANGEL HAIR', 'KIWI FRUIT', 'WB VANILLA', 'WB VANILLA EXTRACT'].map(m), ['Pizza crust', 'c', 'p', 'Kiwis', 'Ice cream?', 'Vanilla extract']);
 });
 
@@ -984,6 +984,19 @@ test('[match] soda, flowers, pav bhaji and the kind of cheese', () => {
   eq(m('WB SHRED CHEDDAR', ['Cheese']), ['Cheese', true, 'Cheddar']);
   eq(m('WB SHRED CHEDDAR', ['Cheese', 'Cheddar cheese'])[0], 'Cheddar cheese');
 });
+test('[match] parathas keep their brand as the variety, and 4 or 16 pieces are two packs', () => {
+  const { choose, sizeOf, packChoices } = require('../js/receipt');
+  const m = (n, names) => { const c = choose(n, names.map((x) => ({ id: x, names: [x] }))); return [c.id || c.add.name, c.sure || (c.add.known && c.add.clear), c.add.kind]; };
+  eq(m('DEEP ALOO PARATHA 38', []), ['Aloo paratha', true, 'Deep']);
+  eq(m('DEEP ALOO PARATHA 38', ['Paratha', 'Aloo paratha']), ['Aloo paratha', true, 'Deep']);
+  eq(m('DEEP ALOO PARATHA 38', ['Paratha']), ['Paratha', true, 'Deep']);
+  eq(m('HALDIRAM ALOO PARATHA', ['Aloo paratha']), ['Aloo paratha', true, "Haldiram's"]);
+  eq(m('VADILAL MALABAR PARA W', ['Aloo paratha'])[0], 'Paratha', 'not every paratha is aloo');
+  eq(m('ALOO PARATHA', []), ['Aloo paratha', true, '']);
+  eq(['DEEP PARATHA 4PC', 'DEEP ALOO PARATHA 16P', 'PARATHA 16 PCS'].map(sizeOf), [4, 16, 16].map((size) => ({ size, unit: 'each' })));
+  eq(packChoices({ food: 'Aloo paratha', cmp: 'each', each: 3.99 }).map((e) => e.size), [4, 16, 5]);
+});
+
 test('[match] a name cut at 20 letters: the last word is finished, a cut number is not a size', () => {
   const { choose, sizeOf } = require('../js/receipt');
   const m = (n) => { const a = choose(n, []).add; return [a.name, a.known && a.clear]; };
