@@ -337,7 +337,7 @@ const walmart = (body, total, date = day(0)) => ('Walmart\n' + body + '\nTOTAL '
 async function scan(page, tab, lines, auto) {
   await page.evaluate((l) => { window.GrocialReader.read = async () => { if (!l) throw new Error('unreadable'); return { readings: [l] }; }; }, lines);
   await page.click('#t-' + tab);
-  await page.locator('#v-' + tab + ' [data-scan]').first().click();
+  await page.locator('#v-' + tab + ' [data-scan]:not([data-scan=label])').first().click();
   await page.setChecked('#scAuto', !!auto);
   await page.setInputFiles('#scGal', { name: 'r.png', mimeType: 'image/png', buffer: PNG });
   await page.waitForFunction((a) => !/^(Scan|Reading)/.test(document.querySelector('#scT').textContent) && !(a && document.querySelector('[data-sc=save]')?.disabled), auto);

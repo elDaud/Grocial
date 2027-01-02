@@ -31,6 +31,7 @@ Other things worth knowing:
 - **Fair comparisons:** each price is turned into a rate per lb, piece, gallon or egg box. A store can have several pack sizes (2 lb and 5 lb bags), and a price can carry a variety label (Gala, Honeycrisp).
 - **Trip settings** decide when an extra store is worth the trip. One rule is in view (an extra store must save at least $5); minimum basket ($25), trip cost ($5), store limit (4) and the halal free stop are under **More options**. Each rule can be turned off.
 - **Scan receipt** (In store and Budget tabs) reads a photo of a receipt on the device, shows the items for review, then logs the trip and saves the prices you tick. See [Receipt scan](#receipt-scan).
+- **Scan label** (In store and Price list tabs) reads the name, price and pack size from a photo of one shelf label, at any store. See [Shelf label scan](#shelf-label-scan).
 - **Whole packs, cheapest size:** bags, gallons and egg boxes are bought in whole packs. At each store the plan uses the cheapest way to get at least what you asked for (a 5 lb bag when it costs less than the 4 lb bag on your list, two half gallons when there's no gallon). One size smaller is allowed (4 lb for 5 lb, a dozen for 18, half a gallon for a gallon) only when it's cheaper per lb, egg or gallon than every full-size option. Any swap is labelled on the plan and in the in-store list.
 - **Price buttons** under each list item: green is the cheapest, red the priciest, ✓ the store the plan uses, and yellow a store you picked. When the plan skips the cheapest store to save a trip, the item says so.
 - **Saved lists** such as "Weekly staples" can be loaded or added to the current list.
@@ -98,6 +99,18 @@ One row per store price:
 
 The rules were worked out and checked with public grocery receipts from [Open Prices](https://prices.openfoodfacts.org) (Open Food Facts, data under the [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), photos CC BY-SA 4.0) and [receipt-household-lines-odbl](https://huggingface.co/datasets/lxe/receipt-household-lines-odbl) (ODbL). None of those photos or receipts are in this repository.
 
+## Shelf label scan
+
+One photo of one shelf label fills in the product, its everyday name and variety, the price and the pack size. It uses the same text reader and the same naming as the [receipt scan](#receipt-scan), on the device, and nothing is saved before **Save**. `js/label.js` picks the parts out of the text:
+
+- **Price:** the shelf price, not the unit price. Small raised cents ("$3" with a small "27") are found by their shape and read on their own. On a sale label the sale price is used. When no price can be read, the box is empty; the unit price is never used instead.
+- **Pack size:** the size printed on the label ("10OZ", "24CT", "2 PACK 96 OUNCES EACH"). Without one it is worked out from the unit price: $3.27 at 32.7¢ per fl oz is 10 fl oz.
+- **Name:** store words (aisle numbers, "ROLLBACK", "MEMBER PRICE") are left out, and the rest goes through `js/receipt.js`. Names you pick are remembered for labels and receipts together.
+- **Saving:** a price goes to the Price list for the chosen store. Unlike a receipt, a lower price starts ticked. No trip is logged and the shopping list stays. The halal-meat rule applies.
+- **Member and sale prices** are missed on some labels, and the regular price is then filled in. Always compare the price with the photo on the review screen.
+
+The rules were worked out on 172 label photos from about 20 US chains on [Open Prices](https://prices.openfoodfacts.org) (Open Food Facts, [ODbL](https://opendatacommons.org/licenses/odbl/1-0/), photos CC BY-SA 4.0). On 99 other labels that were not used for that, 85 prices were right, 4 were left empty, 7 were the regular price instead of the sale price and 3 were wrong. None of those photos are in this repository.
+
 ## Feedback from users
 
 **Tell Grocial** on the Settings tab opens a form for ideas, problems and comments, with up to 3 screenshots and an optional name. Notes go to a Google Apps Script that saves them privately in its owner's Google Drive; nobody signs in to send one ([setup](tools/feedback/README.md)). The script's address is `FEEDBACK_URL` near the top of `js/app.js`; leave it empty to turn feedback off.
@@ -123,6 +136,7 @@ node tests/optimizer.test.js            # store-choice rules (planStores), under
 node tests/regression.test.js           # full regression suite in a browser, about 2 minutes
 node tests/regression.test.js "[bags]"  # one area
 node tests/receipt.test.js              # the receipt scan: parser, reader and dialog, under a minute
+node tests/label.test.js                # the shelf label scan: parser, reader and dialog, under a minute
 node tests/feedback-script.test.js      # the feedback script, under a second
 ```
 
@@ -138,6 +152,7 @@ css/app.css                styles
 js/app.js                  app logic (sections listed at the top of the file)
 js/optimizer.js            planStores: picks the stores; shared by the app and the tests
 js/receipt.js              receipt text to items and total, duplicate check, price rules; pure, shared with the tests
+js/label.js                shelf label text to name, price and pack size; pure, shared with the tests
 js/receipt-reader.js       photo to text on the device
 js/receipt-worker.js       the reading itself, beside the page
 vendor/ocr/                the text reader's files, loaded on the first scan

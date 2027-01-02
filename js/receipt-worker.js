@@ -4,8 +4,10 @@
 //   in:  { files: { ort, mjs, wasm, det, rec } }   addresses (blob:) of the files in vendor/ocr
 //        { pic: { data, w, h } }                   RGBA, the part of the photo to read
 //        { look: { data, w, h } }                  a small copy, to see where the print is and how big
+//        { label: { data, w, h } }                 a shelf label, upright: also finds prices with small raised cents
 //   out: { found: [{ cx, cy, w, h, a }] }          for a look: the middle, size and angle of each piece of print
 //        { at } 0 to 1, then { boxes: [{ x0, y0, x1, y1, h, text, conf }], w, h } or { error }
+//        for a label also prices: [{ n, conf, x0, y0, x1, y1, h }], the ones with raised cents, h the dollars' height
 //          x0,y0 - x1,y1: the middle of the left and the right end of a piece of print; h: its height
 //
 // Two small networks (PP-OCRv6): one marks where there is print, the other reads each piece.
@@ -18,7 +20,10 @@ self.onmessage = async ({ data: m }) => {
   try {
     if (m.files) await load(m.files);
     else if (m.look) self.postMessage(await ready.then(() => find(m.look)).then((b) => ({ found: b })));
-    else self.postMessage(await readAll(m.pic));
+    else if (m.label) {
+      const r = await readAll(m.label);
+      self.postMessage({ ...r, prices: await raised(r.turned || m.label) });
+    } else self.postMessage(await readAll(m.pic));
   } catch (e) {
     self.postMessage({ error: String((e && e.message) || e) });
   }
@@ -60,7 +65,7 @@ async function readAll(pic) {
     if (r.text.trim() && r.conf >= 40) out.push({ ...ends(b), h: b.h, ...r });
     if (i % 4 === 0) self.postMessage({ at: 0.3 + (0.7 * i) / todo.length });
   }
-  return { boxes: out, w: best.p.w, h: best.p.h };
+  return { boxes: out, w: best.p.w, h: best.p.h, ...(best.p !== pic ? { turned: best.p } : {}) };
 }
 function turn(p, quarters) {
   const w = p.h,
@@ -262,7 +267,7 @@ function ends(b) {
 }
 
 // ---------- what it says ----------
-async function readOne(p, b) {
+async function readOne(p, b, only) {
   const H = 48,
     W = Math.max(48, Math.min(2400, Math.round((H * b.w) / b.h))),
     full = Math.ceil(W / 16) * 16, // few different sizes: each new one costs time
@@ -303,9 +308,115 @@ async function readOne(p, b) {
     last = 0;
   for (let i = 0; i < T; i++) {
     let m = 0;
-    for (let j = 1; j < C; j++) if (t.data[i * C + j] > t.data[i * C + m]) m = j;
+    for (let j = 1; j < C; j++) if ((!only || only.includes(CHARS[j])) && t.data[i * C + j] > t.data[i * C + m]) m = j;
     if (m && m !== last) (text += CHARS[m]), (sum += t.data[i * C + m]), cnt++;
     last = m;
   }
   return { text, conf: cnt ? Math.round((100 * sum) / cnt) : 0 };
+}
+
+// ---------- shelf labels: "$3" in tall digits with a small raised "27" ----------
+// The network that finds print takes these for two lines, or misses the tall digit. So they're looked for by shape: tall
+// pieces of ink next to each other, then one or two shorter ones at the same top. Each part is then read on its own
+async function raised(p) {
+  const k = Math.min(1, 900 / Math.max(p.w, p.h)),
+    W = Math.round(p.w * k),
+    H = Math.round(p.h * k),
+    g = new Float32Array(W * H),
+    sum = new Float64Array((W + 1) * (H + 1));
+  for (let y = 0, i = 0; y < H; y++)
+    for (let x = 0, row = 0; x < W; x++, i++) {
+      g[i] = at(p, (x + 0.5) / k - 0.5, (y + 0.5) / k - 0.5, 1); // green: red print is dark in it, a yellow label light
+      row += g[i];
+      sum[(y + 1) * (W + 1) + x + 1] = sum[y * (W + 1) + x + 1] + row;
+    }
+  const r = Math.round(Math.max(W, H) / 9),
+    found = [];
+  for (const white of [false, true]) {
+    const ink = new Uint8Array(W * H);
+    for (let y = 0, i = 0; y < H; y++)
+      for (let x = 0; x < W; x++, i++) {
+        const a = Math.max(0, x - r),
+          b = Math.min(W, x + r),
+          c = Math.max(0, y - r),
+          d = Math.min(H, y + r),
+          mean = (sum[d * (W + 1) + b] - sum[c * (W + 1) + b] - sum[d * (W + 1) + a] + sum[c * (W + 1) + a]) / ((b - a) * (d - c)),
+          gap = white ? g[i] - mean : mean - g[i];
+        ink[i] = gap > Math.max(10, 0.14 * mean) ? 1 : 0;
+      }
+    for (const f of beside(spots(ink, W, H).filter((b) => b.h > 0.05 * H && b.h < 0.7 * H && b.h > 14 && b.w < 1.9 * b.h && b.n > 0.12 * b.w * b.h))) found.push(f);
+  }
+  const out = [];
+  for (const { big, small, many } of found.sort((a, b) => b.big.h - a.big.h).slice(0, 6)) {
+    const read = (b) => {
+      const pad = 0.09 * b.h;
+      return readOne(p, { cx: (b.x0 + b.x1) / 2 / k, cy: (b.y0 + b.y1) / 2 / k, w: (b.x1 - b.x0 + 2 * pad) / k, h: (b.y1 - b.y0 + 2 * pad) / k, a: 0 }, "0123456789");
+    };
+    const d = await read(big),
+      c = await read(small);
+    if (!/^\d{1,3}$/.test(d.text) || !/^\d\d$/.test(c.text)) continue;
+    // on a tilted label the first of the small digits leans into the cut-out of the tall ones
+    const tall = d.text.length === many + 1 && many && small.x0 < big.x1 + 0.09 * big.h && d.text.endsWith(c.text[0]) ? d.text.slice(0, -1) : d.text;
+    out.push({ n: +(tall + "." + c.text), conf: Math.min(d.conf, c.conf), x0: big.x0 / k, y0: big.y0 / k, x1: small.x1 / k, y1: big.y1 / k, h: big.h / k });
+  }
+  return out;
+}
+// the pieces of ink that touch, each as an upright box
+function spots(ink, W, H) {
+  const out = [],
+    stack = new Int32Array(W * H);
+  for (let s = 0; s < ink.length; s++) {
+    if (ink[s] !== 1) continue;
+    let n = 1,
+      c = 0,
+      x0 = W,
+      x1 = 0,
+      y0 = H,
+      y1 = 0;
+    stack[0] = s;
+    ink[s] = 2;
+    while (n) {
+      const i = stack[--n],
+        x = i % W,
+        y = (i / W) | 0;
+      c++;
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+      for (let v = Math.max(0, y - 1); v <= Math.min(H - 1, y + 1); v++)
+        for (let u = Math.max(0, x - 1); u <= Math.min(W - 1, x + 1); u++) if (ink[v * W + u] === 1) (ink[v * W + u] = 2), (stack[n++] = v * W + u);
+    }
+    if (c > 20) out.push({ x0, y0, x1: x1 + 1, y1: y1 + 1, w: x1 + 1 - x0, h: y1 + 1 - y0, n: c });
+  }
+  return out;
+}
+function beside(all) {
+  const out = [],
+    join = (bs) => {
+      const b = { x0: Math.min(...bs.map((q) => q.x0)), y0: Math.min(...bs.map((q) => q.y0)), x1: Math.max(...bs.map((q) => q.x1)), y1: Math.max(...bs.map((q) => q.y1)) };
+      return { ...b, h: b.y1 - b.y0 };
+    };
+  for (const a of all) {
+    if (a.w > 0.95 * a.h) continue;
+    // not the last of the tall digits
+    if (all.some((b) => b !== a && Math.abs(b.h - a.h) < 0.13 * a.h && Math.abs(b.y0 - a.y0) < 0.13 * a.h && b.x0 > a.x0 + 0.5 * a.w && b.x0 - a.x1 < 0.45 * a.h && b.w < 0.95 * a.h)) continue;
+    const T = a.h,
+      tail = (b, from, gap) => b !== a && b.x0 > from - 0.2 * T && b.x0 - from < gap * T && b.h > 0.33 * T && b.h < 0.8 * T && Math.abs(b.y0 - a.y0) < 0.2 * T,
+      first = all.filter((b) => tail(b, a.x1, 0.5)).sort((p, q) => p.x0 - q.x0)[0];
+    if (!first) continue;
+    const next = all.filter((b) => b !== first && b.x0 > first.x0 + 0.5 * first.w && tail(b, first.x1, 0.3) && Math.abs(b.h - first.h) < 0.2 * first.h && b.w < first.h).sort((p, q) => p.x0 - q.x0)[0];
+    // two digits that touch are one piece
+    const small = first.w > 0.75 * first.h && !next ? [first] : next ? [first, next] : null;
+    if (!small) continue;
+    const big = [a];
+    for (;;) {
+      const l = big[0],
+        b = all.filter((q) => !big.includes(q) && Math.abs(q.h - T) < 0.13 * T && Math.abs(q.y0 - l.y0) < 0.13 * T && l.x0 - q.x1 < 0.45 * T && l.x0 - q.x1 > -0.12 * T && q.x0 < l.x0 && q.w < 0.95 * T).sort((p, q) => q.x1 - p.x1)[0];
+      if (!b || big.length > 2) break;
+      big.unshift(b);
+    }
+    out.push({ big: join(big), small: join(small), many: big.length });
+  }
+  return out;
 }

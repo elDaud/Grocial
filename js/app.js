@@ -15,6 +15,7 @@
 //   new version check .... reloads the page when the site has a newer version, unless you are in the middle of something
 //   home screen tip ...... the Install button beside the ? on phones, its panel, and the same panel from Settings
 //   moving data .......... iPhone: Copy my data in the browser, Paste my data in the home screen app
+//   shelf label scan ..... one label to a price: js/label.js parses it, the receipt scan's names, review row and saving do the rest
 //   receipt scan ......... photo to trip and prices: js/receipt-reader.js reads, js/receipt.js parses, this reviews and saves
 //   boot ................. load data and connect to Claude when available
 {
@@ -5808,9 +5809,18 @@
       t: "Scan a receipt",
       g: "store",
       steps: [
-        ["shop", "#shopBar .scanb", "Back from the store? Tap Scan receipt, then take or pick a photo. It is read on this device and isn't sent anywhere."],
-        ["shop", "#shopBar .scanb", "Check the items and fix the yellow lines. Save logs the trip to your Budget and updates the prices you ticked."],
+        ["shop", "#shopBar .scanb:not(.labb)", "Back from the store? Tap Scan receipt, then take or pick a photo. It is read on this device and isn't sent anywhere."],
+        ["shop", "#shopBar .scanb:not(.labb)", "Check the items and fix the yellow lines. Save logs the trip to your Budget and updates the prices you ticked."],
         ["budget", "#v-budget .scanb", "The same button is on the Budget tab, for example for an older receipt."],
+      ],
+    },
+    {
+      t: "Scan a shelf label",
+      g: "store",
+      steps: [
+        ["shop", "#shopBar .labb", "Tap Scan label and take a photo of one shelf label. Its name, price and pack size are read on this device."],
+        ["shop", "#shopBar .labb", "Check it against the label and tap Save. It goes to your Price list, and the next label is one tap away."],
+        ["prices", "#v-prices .labb", "The same button is on the Price list tab."],
       ],
     },
     {
@@ -6345,6 +6355,9 @@
       else if (has.name.toLowerCase() === r.nu.name.toLowerCase()) r.pid = has.id;
       else r.maybe = has.id;
     }
+    // one label is one product: a new one, with the name to check, unless the words could mean something else
+    // ("STR BAN" is a drink, not bananas). Then it's asked
+    if (scan.label && !r.pid && !r.maybe && !(r.nu.known && !r.nu.clear)) r.pid = "new";
     r.save = null;
     r.size = null;
   }
@@ -6382,6 +6395,9 @@
       // typed on the review screen, so it's yours to judge; an odd price per lb is still pointed out
       const rate = +r.size > 0 ? rateOf1(r.size, r.su) : null;
       k = { size: r.size, unit: r.su, sure: +r.size > 0, why: rate != null && range && (rate < range.lo - 0.005 || rate > range.hi + 0.005) ? "odd" : "", rate };
+    } else if (r.lab && (k = labPack(r, cmp))) {
+      const rate = rateOf1(k.size, k.unit);
+      k = { ...k, sure: !r.unsure, why: range && (rate < range.lo - 0.005 || rate > range.hi + 0.005) ? "odd" : "", rate };
     } else k = R.packOf({ name: r.name, each, weighed: r.unit === "lb", cmp, food: names[0] || "", kept: scKept(r), own: own.filter((e) => e.src !== "estimate"), range });
     if (k.size === "") k.unit = natU(cmp);
     const cur = +k.size > 0 ? same(k.size, k.unit) : null;
@@ -6391,9 +6407,18 @@
     if (r.size == null) r.guess = +k.size > 0 ? { size: k.size, unit: k.unit } : null;
     return { picks, price: each, size: k.size, unit: k.unit, sure: k.sure, why: k.why, rate: k.rate, cmp, cur, saved: cur && cur.src !== "estimate" ? +cur.price : null };
   }
+  // the size on a shelf label, in a unit this product is compared by. An oz of a drink is a fluid one
+  function labPack(r, cmp) {
+    const { size, unit } = r.lab;
+    if (!(+size > 0)) return null;
+    for (const u of [unit, { oz: "fl oz", "fl oz": "oz" }[unit]]) if (u && factor(cmp, u) != null) return { size, unit: u };
+    return null;
+  }
   function scGuess(r) {
     const g = (r.pid === "new" && guess(scNewName(r))) || guess(r.name) || guess(R.plain(r.name));
-    return g || { c: null, u: "each" };
+    // nobody knows it, but its label says how much is in it: compared by weight or by volume
+    const by = scan?.label && { oz: "lb", lb: "lb", "fl oz": "gal", qt: "gal", gal: "gal" }[r.lab?.unit];
+    return g || { c: null, u: by || "each" };
   }
   // what to say and tick for "Save this price to my Price list"
   function scAdvice(r) {
@@ -6406,7 +6431,7 @@
     if (!p) {
       if (r.pid !== "new") return { k, tick: false, text: null };
       const meat = meatOnly({ name: scNewName(r), category: scGuess(r).c || "" }) && !halalAt(sid);
-      return { k, tick: k.sure && !r.qtyGuess && !meat, text: "Add it to my Price list: " + money(k.price) + " at " + store + (meat ? ". Meat is only compared at " + halalNames() : "") };
+      return { k, tick: (k.sure || !!scan.label) && !r.qtyGuess && !meat, text: "Add it to my Price list: " + money(k.price) + " at " + store + (meat ? ". Meat is only compared at " + halalNames() : "") };
     }
     const a = R.priceAdvice(k.saved, { price: k.price, off: r.off });
     const old = k.cur && dayOf(k.cur) > scan.date;
@@ -6416,9 +6441,13 @@
     if (a.why === "sale") text = money(k.price) + " before the discount (your Price list says " + money(k.saved) + ")";
     if (a.why === "lower") text = "Was " + money(k.saved) + ", now " + money(k.price) + ". Tick if it isn't just a sale";
     if (a.why === "higher") text = "Was " + money(k.saved) + ", now " + money(k.price);
+    // without a sale on it, a shelf label is the price from now on
+    const label = scan.label && !(r.off > 0);
+    if (label && a.why === "lower") text = "Was " + money(k.saved) + ", now " + money(k.price);
     if (old) text = money(k.price) + ", but your Price list has a newer one: " + money(k.cur.price);
     const noHalal = meatOnly(p) && !halalAt(sid);
     if (noHalal) text = money(k.price) + ". Meat is only compared at " + halalNames();
+    if (scan.label) return { k, tick: !noHalal, text };
     return { k, tick: a.tick && !r.qtyGuess && !old && !noHalal && k.sure, text };
   }
   // why a size has to be checked before its price is saved
@@ -6427,9 +6456,10 @@
       per = k.rate > 0 ? rmoney(k.rate) + " per " + UL[k.cmp] : "";
     if (k.why === "odd") return per + " isn't a usual price for " + food + ". Check the price and the size.";
     if (k.sure || !k.why) return "";
-    if (k.why === "none") return "The receipt doesn't say how much is in it. Pick the size to save the price.";
+    if (scan.label && r.lab && r.unsure && +k.size > 0 && !k.why) return "";
+    if (k.why === "none") return "The " + (scan.label ? "label" : "receipt") + " doesn't say how much is in it. Pick the size to save the price.";
     const pack = k.size + " " + k.unit;
-    if (k.why === "usual") return "Is it " + pack + "? The receipt doesn't say. Pick the size to save the price.";
+    if (k.why === "usual") return "Is it " + pack + "? The " + (scan.label ? "label" : "receipt") + " doesn't say. Pick the size to save the price.";
     if (k.why === "moved") return "Is it still " + pack + "? The price is quite different from last time.";
     return "Is it " + pack + "? It could be another size.";
   }
@@ -6496,6 +6526,7 @@
   const SC_PICK =
     '<div class="row"><button type="button" class="pri" data-sc="cam">Take a photo</button><button type="button" data-sc="gal">Pick a photo</button></div>';
   function scStart(from) {
+    if (from === "label") return labStart();
     scDrop();
     scan = { from, photo: null };
     scShow(
@@ -6560,6 +6591,7 @@
   }
   async function scRead(file) {
     if (!scan) return;
+    if (scan.label) return labRead(file);
     const me = scan;
     if (me.photo) URL.revokeObjectURL(me.photo);
     me.photo = URL.createObjectURL(file);
@@ -6639,14 +6671,86 @@
     );
     scSide();
   }
-  const scStoreOptions = () =>
+  // ---- shelf labels ----
+  // Scan label (In store and Price list tabs): one label, any store. The same dialog, row and Save as a receipt, with
+  // one line and no trip, so names, varieties and sizes you fix here are known on receipts too, and the other way round
+  let labAt = ""; // the store of the last label, for the next one
+  function labStart() {
+    scDrop();
+    const planned = Object.entries(Object.groupBy?.(optimize().best?.lines.filter((l) => l && !shop.checked[l.k]) || [], (l) => l.s) || {}).sort((a, b) => b[1].length - a[1].length)[0]?.[0];
+    const store = [labAt, planned].find((id) => STORES.some((s) => s.id === id)) || "";
+    scan = { from: "label", label: true, store, photo: null, rows: [] };
+    scShow(
+      "Scan a shelf label",
+      '<p class="sm mut">Hold the phone straight in front of one label and fill the picture with it. Its name, price and size are read.</p><label for="scStore">Which store are you in?</label><select id="scStore">' +
+        scStoreOptions(true) +
+        "</select>" +
+        SC_PICK +
+        '<p class="sm mut">The photo is read on this device. It isn\'t sent anywhere or saved. The first scan downloads the reader (about 7 MB).</p>',
+    );
+    if (!$("#scan").open) $("#scan").showModal();
+  }
+  async function labRead(file) {
+    const me = scan;
+    if (me.photo) URL.revokeObjectURL(me.photo);
+    me.photo = URL.createObjectURL(file);
+    scShow("Reading the label…", '<progress id="scBar" max="1" value="0" aria-label="Reading"></progress><p class="sm mut">This takes a few seconds, longer the first time.</p><p><button type="button" class="ghost" data-sc="stop">Stop</button></p>');
+    let got = null;
+    const guide = scLoadGuide();
+    try {
+      got = window.GrocialLabel.parseLabel(await window.GrocialReader.readLabel(file, (v) => scan === me && $("#scBar") && ($("#scBar").value = v)), R);
+    } catch (e) {
+      if (scan !== me || e?.name === "AbortError") return;
+    }
+    await Promise.race([guide, new Promise((ok) => setTimeout(ok, 1500))]);
+    if (scan !== me) return;
+    if (!got)
+      return scShow(
+        "Couldn't read this label",
+        '<p>No price could be read from this photo. Go closer, hold the phone straight and avoid glare. Nothing has been saved.</p><img class="scphoto" alt="Your label photo" src="' + me.photo + '" />' + SC_PICK,
+      );
+    labReview(got);
+  }
+  function labReview(got) {
+    const price = got.price ?? "";
+    Object.assign(scan, {
+      adding: null,
+      ask: false,
+      askName: "",
+      date: today(),
+      total: "",
+      tax: "",
+      log: false,
+      take: false,
+      keep: {},
+      dup: "skip",
+      rows: [{ name: got.name, read: got.name, code: got.code, paid: price, off: got.regular > price ? r2(got.regular - price) : 0, qty: 1, unit: "each", unsure: got.unsure || got.price == null, lab: { size: got.size, unit: got.unit } }],
+    });
+    scMatch(scan.rows[0]);
+    scShow(
+      "Check the label",
+      '<p class="sm mut">' +
+        (scan.rows[0].unsure ? "<strong>This one was hard to read.</strong> Compare the price and the size with the label." : "Compare it with the label, then save.") +
+        '</p><img class="scphoto lab" alt="Your label photo" src="' +
+        scan.photo +
+        '" /><label for="scStore">Store</label><select id="scStore">' +
+        scStoreOptions() +
+        '</select><div id="scNew">' +
+        scNewStore() +
+        '</div><p class="sm mut lablab" aria-hidden="true"><span>Name on the label</span><span>Price $</span></p><ul class="scrows lab" id="scRows">' +
+        scan.rows.map(scRow).join("") +
+        '</ul><p class="msg" id="scMsg" role="status"></p><div class="row scsave"><button type="button" class="pri" data-sc="save">Save</button><button type="button" class="ghost nf" data-sc="again">Scan again</button></div>',
+    );
+  }
+  const scStoreOptions = (mine) =>
     '<option value="">Pick the store</option>' +
     [...STORES, ...(scan.adding ? [scan.adding] : [])]
       .map((s) => '<option value="' + s.id + '"' + (s.id === scan.store ? " selected" : "") + ">" + esc(s.n) + (s === scan.adding ? " (new)" : "") + "</option>")
       .join("") +
     '<option value="other"' +
     (scan.store === "other" ? " selected" : "") +
-    '>Other store</option><option value="new">+ Add a new store</option>';
+    (scan.label ? ' hidden' : "") +
+    ">Other store</option>" + (mine ? "" : '<option value="new">+ Add a new store</option>');
   // under the store: the question, or what Save will do about it
   function scNewStore() {
     const a = scan.adding;
@@ -6755,7 +6859,7 @@
       on = p && list.items.some((x) => x.id === p.id);
     const bits = [];
     if (r.qtyGuess) bits.push("Did you buy " + fmtQty(r.qty) + "? Check the Qty");
-    if (r.off > 0) bits.push(money(r.off) + " off");
+    if (r.off > 0) bits.push(scan.label ? "on sale, usually " + money(r2(+r.paid + r.off)) : money(r.off) + " off");
     if (on) bits.push("on your list");
     if (p && r.known && !r.picked) bits.push("you picked this last time");
     let h =
@@ -6772,8 +6876,8 @@
     else if (p && scKind(r)) bits.push("variety: " + scKind(r));
     const maybe = !r.pid && r.maybe && products.find((x) => x.id === r.maybe);
     if (r.meat && !r.pid && !r.picked) h += '<p class="scmeat">Which meat is it? ' + SC_MEATS.map(([n, t]) => '<button type="button" class="linkb" data-sc="meat" data-meat="' + n + '">' + t + "</button>").join(" ") + "</p>";
-    else if (maybe) h += '<p>Is this ' + esc(maybe.name) + '? <button type="button" class="linkb" data-sc="yes">Yes</button></p>';
-    else if (!r.pid && !r.known && !r.picked && r.name.trim() && +r.paid > 0) h += '<p>First time buying it? <button type="button" class="linkb" data-sc="addnew">Add as ' + esc(scNewName(r)) + "</button></p>";
+    else if (maybe) h += '<p>Is this ' + esc(maybe.name) + '? <button type="button" class="linkb" data-sc="yes">Yes</button>' + (scan.label ? ' <button type="button" class="linkb" data-sc="addnew">No, add as ' + esc(scNewName(r)) + "</button>" : "") + "</p>";
+    else if (!r.pid && !r.known && !r.picked && r.name.trim() && +r.paid > 0) h += '<p>' + (scan.label ? "Is it a new product?" : "First time buying it?") + ' <button type="button" class="linkb" data-sc="addnew">Add as ' + esc(scNewName(r)) + "</button></p>";
     if (bits.length) h += '<p class="mut">' + esc(bits.join(" · ")) + "</p>";
     if (a?.same) h += '<p class="mut">' + esc(a.text) + "</p>";
     else if (a?.text) {
@@ -6803,6 +6907,7 @@
   }
   // everything that follows from the rows: the sum check, the budget, the list. Never holds a field being typed in.
   function scSide() {
+    if (scan.label) return; // no trip, so nothing adds up or gets logged
     const s = scSum(),
       amount = scAmount();
     $("#scItems").textContent = money(r2(s.sum - (+scan.tax || 0)));
@@ -6946,6 +7051,7 @@
       amount = scAmount();
     $("#scRows").innerHTML = me.rows.map(scRow).join("");
     scSide();
+    if (me.label && !(+me.rows[0]?.paid > 0)) return say("Enter the price on the label.", $('#scRows [data-f="paid"]'));
     if (!me.store) return me.ask ? say("Pick the store, or add it as a new one.", $("#scNewName")) : say("Pick the store.", $("#scStore"));
     if (!/^\d{4}-\d{2}-\d{2}$/.test(me.date) || me.date > today()) return say("Pick the date on the receipt.", $("#scDate"));
     const at = (r, f) => $('#scRows [data-i="' + me.rows.indexOf(r) + '"] [data-f="' + f + '"]');
@@ -6957,6 +7063,10 @@
     const noName = saves.find((r) => !r.name.trim());
     if (noName) return say("Enter a name for this line.", at(noName, "name"));
     const adding = me.adding?.id === me.store ? me.adding : null;
+    if (me.label && !saves.length && !sames.length) {
+      const r = me.rows[0];
+      return say(r?.meat ? "Pick which meat it is." : r && !r.pid ? "Say which product it is first." : "Nothing is ticked to save.");
+    }
     if (!me.log && !saves.length && !scLines().size && !adding) return say("Nothing is ticked to save.");
     // the lines that only go to the budget, each with the reason
     const left = me.rows.filter((r) => (+r.paid || 0) > 0 && !saves.includes(r) && !sames.includes(r)).map((r) => [(scProduct(r)?.name || (r.pid === "new" ? scNewName(r) : r.name)) + ", " + money(+r.paid), scWhyNot(r)]);
@@ -7066,6 +7176,13 @@
           '<div class="row"><button type="button" class="pri" data-sc="close">Done</button><button type="button" class="ghost" data-sc="again">Scan another</button></div><div class="row"><button type="button" class="ghost" data-sc="redo">Change</button><button type="button" class="ghost" data-sc="undo">Undo</button></div>',
       );
       scan = { from, photo: me.photo, was: auto }; // the photo stays until this closes
+      return;
+    }
+    if (me.label) {
+      labAt = me.store;
+      scShow("Saved", ul + '<div class="row"><button type="button" class="pri" data-sc="cam">Scan the next label</button><button type="button" class="ghost" data-sc="close">Done</button></div>');
+      scDrop();
+      scan = { from, label: true, store: labAt, photo: null, rows: [] };
       return;
     }
     scShow("Saved", ul + '<div class="row"><button type="button" class="pri" data-sc="close">Done</button><button type="button" class="ghost" data-sc="again">Scan another</button></div>');
@@ -7257,6 +7374,7 @@
       scSide();
     });
     $("#scBody").addEventListener("change", (e) => {
+      if (scan?.label && e.target.id === "scStore" && !$("#scNew")) return void (scan.store = labAt = e.target.value);
       if (e.target.id === "scAuto") {
         e.target.checked ? delete settings.scanAsk : (settings.scanAsk = true);
         return saveSettings();
