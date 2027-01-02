@@ -1122,7 +1122,7 @@
   const SAID = new Set(COMMON.flatMap((x) => x[0]));
   // makers whose name is, on nearly every receipt, one kind of thing
   const MAKER = [
-    [/\bkurkure\b/, "Chips"], [/\bfougasse\b/, "Bread"], [/\bhor(?:izon)?\b.*\bdha\b/, "Milk"], [/\bgvwhtvn\b/, "Vinegar"], [/\bgr ?bf\b/, "Ground beef"], [/\bcarnitas\b.*\bbur(?:r\w*)?$/, "Burritos"], [/\bstarry\b/, "Soda"], [/\bpav bhaji\b/, "Pav bhaji"], [/^(?!.*\bgarni).*\b(?:bqt|bouquet)\b/, "Flowers"], [/\bcheetos?\b/, "Cheetos"], [/\btabasco\b|\bredhot\b|\bred hot\b|\btapatio\b|\bcholula\b/, "Hot sauce"], [/^(?!.*\b(?:broth|crumb|bread|stock)).*\bp(?:ro)?gr[eu]?ss?s?[uo]?\w*\b|^(?!.*\b(?:broth|stock|sauce|bean|juice)).*\bc(?:a?mp)b(?:e?l)*s?\b/, "Soup"], [/\bcanada dry\b|\bpoppi?\b|\bolipop\b|\bschweppes\b|\bmtn dew\b|\bmountain dew\b|\b7 ?up\b|\bfanta\b(?! grape)/, "Soda"],
+    [/\bkurkure\b/, "Chips"], [/\bfougasse\b/, "Bread"], [/\bhor(?:izon)?\b.*\bdha\b/, "Milk"], [/\bgvwhtvn\b/, "Vinegar"], [/\bgr ?bf\b/, "Ground beef"], [/\bcarnitas\b.*\bbur(?:r\w*)?$/, "Burritos"], [/\bstarry\b/, "Soda"], [/\bpav bhaji\b.*\b(?:puffs?|ju|jum\w*)\b/, "Puff"], [/\bpav bhaji\b/, "Pav bhaji"], [/^(?!.*\bgarni).*\b(?:bqt|bouquet)\b/, "Flowers"], [/\bcheetos?\b/, "Cheetos"], [/\btabasco\b|\bredhot\b|\bred hot\b|\btapatio\b|\bcholula\b/, "Hot sauce"], [/^(?!.*\b(?:broth|crumb|bread|stock)).*\bp(?:ro)?gr[eu]?ss?s?[uo]?\w*\b|^(?!.*\b(?:broth|stock|sauce|bean|juice)).*\bc(?:a?mp)b(?:e?l)*s?\b/, "Soup"], [/\bcanada dry\b|\bpoppi?\b|\bolipop\b|\bschweppes\b|\bmtn dew\b|\bmountain dew\b|\b7 ?up\b|\bfanta\b(?! grape)/, "Soda"],
     [/\balani\b|\bmonster (?!cookie)|\bmonster\w{4,}|\bmegamonster\w*|\brockstar\b/, "Energy drink"], [/^simply (?!orange|lemon|lime|oj)(?:\w+)$/, "Juice"], [/\blaughing cow\b|\bbabybel\b/, "Cheese"], [/\bmeow mix\b|\b9 ?lives\b/, "Cat food"], [/\bsantitas\b/, "Tortilla chips"], [/\bmio (?!mio)/, "Water enhancer"], [/\butz (?:ket|pot|rip|wav|chip)/, "Potato chips"], [/\bhrshy?s?\b(?!.*(?:syr|coc|milk))|\bhersheys? (?:s )?(?:min|bar|nug|dark|milk choc)|\bghirardelli\b|\blindt\b/, "Chocolate"], [/\b(?:trolli|sour patch|swedish fish|airheads?|mike ?(?:and|n) ?ike)\b/, "Candy"],
     [/\bdaisy (?:single|cott)/, "Cottage cheese"], [/\bgood culture\b/, "Cottage cheese"], [/\bnissin\b|\bmaruchan\b|\btop ramen\b/, "Ramen"], [/\bstarkist\b|\bstrkst\b|\bbumble ?bee\b|\bbmbe\b/, "Tuna"], [/\bstumptown\b|\bmax(?:well)? h(?:ou)?se\b|\blavazza\b/, "Coffee"], [/\bscotch ?brite\b/, "Sponges"], [/\bozarka\b|\bcrystal geyser\b|\barrowhead\b/, "Water"], [/\byogi\b|\btrad(?:itional)? (?:og|org|med)|\bbigelow\b|\btwinings\b|\blipton\b/, "Tea"], [/\bamy ?s (?:scr|br|bowl|mac|ench|bur)/, "Frozen meals"], [/\bkind bar\b|\blarabar\b|\bluna bar\b|\bclif\b|\brxbar\b/, "Protein bars"], [/\bcuties\b|\bhalos\b/, "Mandarins"], [/\bdove men (?:bw|body)/, "Body wash"], [/\bheluva\b/, "Dip"], [/\bjust bare\b/, "Chicken"], [/\bgraza\b/, "Olive oil"],
     [/^(?!.*\b(?:cereal|milk|cream|creamer|syrup|cookies?|baking|cocoa|pudding|spread|butter cups cer)\b).*\b(?:butterfinger|snickers|twix|kit kat|skittles|starburst|haribo|sweetarts?|milky way|jolly rancher|twizzlers?|reeses?|reese s)\b/, "Candy"], [/^(?:hershey\w* (?:s )?)?kisses\b/, "Candy"],
@@ -1137,9 +1137,12 @@
   ];
   // chips are bought by brand, so the brand is the variety: "LAYS MAGIC MASALA" is Chips, Lay's
   const CHIPS = [[/\blay ?s\b/, "Lay's"], [/\bruffles\b/, "Ruffles"], [/\bpringles?\b/, "Pringles"], [/\bkurkure\b/, "Kurkure"], [/\butz\b/, "Utz"], [/\bcape cod\b/, "Cape Cod"], [/\bkettle brand\b/, "Kettle Brand"]];
+  // parathas too: "DEEP ALOO PARATHA 38" is Aloo paratha, Deep
+  const PARATHA = [[/\bdeep\b/, "Deep"], [/\bhaldiram\w*\b/, "Haldiram's"], [/\ba+shirva+d\b/, "Aashirvaad"], [/\bvadilal\b/, "Vadilal"], [/\bswad\b/, "Swad"], [/\bashoka\b/, "Ashoka"], [/\bkawan\b/, "Kawan"]];
   const byMaker = (name, low) => {
     const of = /^(?:Potato chips|Chips)$/.test(name) && CHIPS.find(([re]) => re.test(low));
-    return { name, kind: of ? of[1] : "", known: true, clear: true, head: of ? "chips" : null, maker: true };
+    const filled = name === "Puff" && /\bpav bhaji\b/.test(low); // a pastry, by its filling: Vadilal's Pav Bhaji Jumbo Puff
+    return { name, kind: of ? of[1] : filled ? "Pav bhaji" : "", known: true, clear: true, head: of ? "chips" : null, maker: true };
   };
   // A short form that isn't in SHORT, when only one word it knows can be meant: all the consonants and none in another
   // order ("KETCHP", "SMTHIES"), or its beginning ("CONDITIO", "CHOCOLA")
@@ -1150,12 +1153,15 @@
     return i === g.length;
   };
   const bare = (w) => w[0] + w.slice(1).replace(/[aeiouy]/g, "").replace(/(.)\1+/g, "$1");
-  function inFull(g, last) {
+  // Spresh's till prints 20 letters of a name and drops the rest: "VADILAL PUNJABI SAMO", "DEEP ALOO PARATHA 38".
+  // So the last word, or the last number, of a name that long may be only its beginning
+  const cutOff = (name) => /^\S.{18}\S(?: [A-Z])?$/.test(String(name || ""));
+  function inFull(g, last, cut) {
     if (g.length < 4 || !/^[a-z]+$/.test(g) || NOISE.test(g)) return g;
     KNOWN ||= [...new Set([...SAID, ...PHRASES.flatMap((x) => x[0]), ...Object.keys(FORMS), ...Object.values(KIND).flatMap((k) => [...k]), ...OTHER])].filter((w) => w.length > 4);
     if (KNOWN.includes(g) || SAID.has(g) || OTHER.has(g) || Object.hasOwn(KIND, g) || KNOWN.includes(singular(g))) return g;
     const b = bare(g),
-      fits = KNOWN.filter((w) => w[0] === g[0] && w.length > g.length && ((g.length >= (last ? 5 : 6) && w.startsWith(g)) || (b.length >= 3 && b.length >= g.length - 2 && b === bare(w) && within(g, w))));
+      fits = KNOWN.filter((w) => w[0] === g[0] && w.length > g.length && ((g.length >= (last ? (cut ? 4 : 5) : 6) && w.startsWith(g)) || (b.length >= 3 && b.length >= g.length - 2 && b === bare(w) && within(g, w))));
     return fits.length === 1 ? fits[0] : g;
   }
   // said on every pack, so not a variety
@@ -1226,7 +1232,7 @@
     const said = shopperName(name);
     if (said) return { name: said.name, kind: said.kind, known: true, clear: true, head: said.name === "Cheese" ? "cheese" : null };
     // a long word with one letter misread: "STRAUBERRIES"
-    const got = readName(name, code).map((g, i, all) => inFull(g, i === all.length - 1)).map((g) => (g.length >= 8 && !SAID.has(g) && !NOISE.test(g) ? [...SAID].find((w) => w.length >= 7 && w[0] === g[0] && oneOff(g, w)) || g : g)),
+    const got = readName(name, code).map((g, i, all) => inFull(g, i === all.length - 1 || (cutOff(name) && i === all.length - 2 && all[i + 1].length === 1), cutOff(name))).map((g) => (g.length >= 8 && !SAID.has(g) && !NOISE.test(g) ? [...SAID].find((w) => w.length >= 7 && w[0] === g[0] && oneOff(g, w)) || g : g)),
       cap = (t) => t && t[0].toUpperCase() + t.slice(1);
     const low = String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, " "),
       made = MAKER.find(([re]) => re.test(low));
@@ -1265,6 +1271,10 @@
       if (!clear || odd.some((w) => /^(gnocchi|focaccia|ravioli|tortellini|burrito|tamale|enchilada|empanada|dumpling|pizza|soup|chowder|risotto)$/.test(w))) {
         const into = madeOf(got);
         if (into?.[2] && into[1] !== called && into[0] !== head) return { name: into[1], kind: "", known: true, clear: true, head: null };
+      }
+      if (called === "Paratha") {
+        const by = PARATHA.find(([re]) => re.test(low));
+        return { name: /\b(?:aloo|alu)\b/.test(low) ? "Aloo paratha" : called, kind: by ? by[1] : "", known: true, clear: true, head };
       }
       const led = (first && (!FLAVOR.test(head) || new RegExp("\\b" + head.replace(/y$/, "(?:y|ie)") + "(?:e?s)\\b", "i").test(name))) && !/^(chicken|pork|beef|turkey|fish|clam|lobster|crab|shrimp|egg|mustard|tortilla|rice|cheese)$/.test(head);
       return { name: called, kind: cap([...new Set(kind)].join(" ")) || "", known: true, clear: clear || led, head };
@@ -1469,6 +1479,9 @@
       // potato chips are your Chips
       const chips = add.clear && add.name === "Potato chips" && products.find((p) => p.names.some((n) => bare(n) === bare("Chips")));
       if (chips) return { id: chips.id, sure: true, add };
+      // aloo paratha is your Paratha when you have no Aloo paratha
+      const para = add.name === "Aloo paratha" && products.find((p) => p.names.some((n) => bare(n) === bare("Paratha")));
+      if (para) return { id: para.id, sure: true, add };
       const plain = cheese && products.find(isCheese);
       if (plain) return { id: plain.id, sure: true, add: { ...add, kind: cheese[1], head: "cheese" } };
       if (add.maker) return { id: null, sure: false, add };
@@ -1482,14 +1495,14 @@
     return m ? { ...m, add } : { id: null, sure: false, add };
   }
   // sold in kinds at different prices: Gala and Honeycrisp apples. Other kinds ("large" eggs) go by the product's name
-  const VARIED = /^(cheese|apple|orange|grape|potato|tomato|onion|mango|lettuce|rice|cherry|pear|plum|mushroom|bell|pepper|chips)$/;
+  const VARIED = /^(cheese|apple|orange|grape|potato|tomato|onion|mango|lettuce|rice|cherry|pear|plum|mushroom|bell|pepper|chips|paratha)$/;
 
   // the name in full words, for guessing its category: "GRND BF" -> "ground beef"
   const plain = (name) => readName(name).join(" ");
   // ---------- how much is in the pack ----------
   // units as the app writes them, and how many lb, pieces or gal each is
   const MEASURE = { lb: { lb: 1, oz: 1 / 16, kg: 2.20462, g: 0.00220462 }, each: { each: 1, dozen: 12, "box of 14": 14, "box of 18": 18, "box of 30": 30, "pack of 6": 6, bunch: 1, head: 1 }, gal: { gal: 1, "half gal": 0.5, qt: 0.25, "fl oz": 1 / 128, L: 0.264172, ml: 0.000264172 } };
-  const UNITS = { "FL OZ": "fl oz", FLOZ: "fl oz", LB: "lb", LBS: "lb", "#": "lb", OZ: "oz", CT: "each", CNT: "each", COUNT: "each", PK: "each", PACK: "each", P: "each", GAL: "gal", QT: "qt", PT: "pt", PINT: "pt", LTR: "L", LITER: "L", L: "L", ML: "ml", KG: "kg", GM: "g", G: "g", DOZ: "dozen", DZ: "dozen" };
+  const UNITS = { "FL OZ": "fl oz", FLOZ: "fl oz", LB: "lb", LBS: "lb", "#": "lb", OZ: "oz", CT: "each", CNT: "each", COUNT: "each", PK: "each", PACK: "each", PC: "each", PCS: "each", P: "each", GAL: "gal", QT: "qt", PT: "pt", PINT: "pt", LTR: "L", LITER: "L", L: "L", ML: "ml", KG: "kg", GM: "g", G: "g", DOZ: "dozen", DZ: "dozen" };
   // more than this isn't a pack from a grocery shelf: "365 L" is a brand, "24/7" isn't a size
   const MOST = { lb: 50, oz: 200, "fl oz": 200, each: 1000, gal: 5, qt: 8, pt: 8, L: 10, ml: 5000, kg: 25, g: 5000, dozen: 15 };
   // every size a receipt name gives: "SODA 12PK 12OZ" -> [{ size: 12, unit: "each" }, { size: 12, unit: "oz" }]
@@ -1501,8 +1514,9 @@
       .replace(/\bHALF ?(?=GAL|LB)/g, "1/2 ");
     const out = [];
     // "1 1/2 LB", "12/12OZ", "6X1.5L", "10.5 OZ"
-    const re = /(?:(\d+(?:\.\d+)?)\s?[X/]\s?|(\d+)\s+(?=[1-3]\/[2-4]\s?-?[A-Z]))?(?:([1-3]\/[2-4])|(\d*\.?\d+))\s?-?(FL ?OZ|LBS?|#(?!\d)|OZ|COUNT|CNT|CT|PACK|PK|P|GAL(?:LON)?|QT|PINT|PT|ML|LTR|LITER|L|KG|GM|G|DOZ|DZ)(?![A-Z])/g;
+    const re = /(?:(\d+(?:\.\d+)?)\s?[X/]\s?|(\d+)\s+(?=[1-3]\/[2-4]\s?-?[A-Z]))?(?:([1-3]\/[2-4])|(\d*\.?\d+))\s?-?(FL ?OZ|LBS?|#(?!\d)|OZ|COUNT|CNT|CT|PACK|PK|PCS?|P|GAL(?:LON)?|QT|PINT|PT|ML|LTR|LITER|L|KG|GM|G|DOZ|DZ)(?![A-Z])/g;
     for (const m of k.matchAll(re)) {
+      if (m[5] === "L" && cutOff(name) && /^(?: [A-Z])?$/.test(k.slice(m.index + m[0].length))) continue; // "2L" may be a cut "2LB"
       if (/\d$/.test(k.slice(0, m.index)) || (m[5] === "L" && /^\/?F/.test(k.slice(m.index + m[0].length)))) continue; // "L/F" is low fat
       let n = +m[4];
       if (m[3]) n = m[3][0] / m[3][2] + (+m[2] || 0);
@@ -1539,7 +1553,7 @@
   const PACKS = [
     ["flour|atta|maida|besan|sugar", "5 lb,2 lb,10 lb,20 lb"], ["rice", "10 lb,20 lb,5 lb,2 lb"], ["almond milk|oat milk|soy milk|creamer", "1 half gal,1 qt,32 fl oz"], ["condensed milk|evaporated milk|coconut milk", ""], ["buttermilk|half and half|heavy cream|whipping cream", "1 qt,16 fl oz,1 half gal"],
     ["milk", "1 gal,1 half gal,1 qt"], ["ice cream", "1.5 qt,1 half gal,16 fl oz"], ["cream cheese", "8 oz,16 oz"], ["peanut butter|almond butter", "16 oz,12 oz,28 oz,40 oz"], ["butter", "1 lb,8 oz,2 lb"], ["shredded cheese|cheese", "8 oz,16 oz,2 lb,5 lb"], ["yogurt|sour cream|cottage cheese|curd|dahi", "32 oz,16 oz,24 oz,5 lb"],
-    ["bread", "20 oz,24 oz,16 oz"], ["pasta|spaghetti|macaroni", "1 lb,12 oz,9 oz,2 lb"], ["salt", "26 oz,3 lb,4 lb"], ["olive oil", "17 fl oz,1 L,2 L"], ["oil", "48 fl oz,1 gal,1 half gal,32 fl oz"], ["juice|lemonade", "64 fl oz,52 fl oz,1 gal"],
+    ["parathas?", "4 each,16 each,5 each"], ["bread", "20 oz,24 oz,16 oz"], ["pasta|spaghetti|macaroni", "1 lb,12 oz,9 oz,2 lb"], ["salt", "26 oz,3 lb,4 lb"], ["olive oil", "17 fl oz,1 L,2 L"], ["oil", "48 fl oz,1 gal,1 half gal,32 fl oz"], ["juice|lemonade", "64 fl oz,52 fl oz,1 gal"],
     ["lentils?|dal|beans?|chickpeas|peas", "2 lb,4 lb,1 lb,15 oz"], ["potato(?:es)?", "5 lb,10 lb,3 lb,1 lb"], ["onions?", "3 lb,2 lb,5 lb,10 lb"], ["eggs?", "1 dozen,1 box of 18,1 box of 30,1 pack of 6"],
   ].map(([re, list]) => [new RegExp("\\b(?:" + re + ")\\b"), list]);
   const ANY = { lb: "1 lb,8 oz,2 lb,5 lb", gal: "1 half gal,1 gal,1 qt,16 fl oz", each: "1 each,4 each,6 each,12 each", box12: "1 dozen,1 box of 18,1 box of 30", box18: "1 box of 18,1 dozen,1 box of 30" };
