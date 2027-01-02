@@ -984,6 +984,15 @@ test('[match] soda, flowers, pav bhaji and the kind of cheese', () => {
   eq(m('WB SHRED CHEDDAR', ['Cheese']), ['Cheese', true, 'Cheddar']);
   eq(m('WB SHRED CHEDDAR', ['Cheese', 'Cheddar cheese'])[0], 'Cheddar cheese');
 });
+test('[match] a name cut at 20 letters: the last word is finished, a cut number is not a size', () => {
+  const { choose, sizeOf } = require('../js/receipt');
+  const m = (n) => { const a = choose(n, []).add; return [a.name, a.known && a.clear]; };
+  eq(m('VADILAL PUNJABI SAMO'), ['Samosas', true]);
+  eq(m('VADILAL MALABAR PARA W'), ['Paratha', true]);
+  eq(m('PUNJABI SAMO')[1], false, 'a short name is not cut, so nothing is filled in');
+  eq(['DEEP RIBON PAKODI 20', 'DEEP ALOO PARATHA 38', 'SWAD SOOJI COARSE 2L', 'SWAD SOOJI COARSE 2L W'].map(sizeOf), [null, null, null, null]);
+  eq([sizeOf('SWAD SOYA WADI 400G'), sizeOf('SWAD SUNFLOWER OIL 2L')?.unit, sizeOf('AMUL GHEE 1L')], [{ size: 400, unit: 'g' }, 'L', { size: 1, unit: 'L' }]);
+});
 test('[parse] a soda deposit counts to the total but is not a product', () => {
   const r = parseReceipt(['Wegmans', '12/31/26', 'STARRY 10PK 6.99 B', 'DP CARB DEPOSIT (.50) 0.50 F', 'BQT - ROSE (SS) 4.00 T', 'TAX 0.00', '**** BALANCE 11.49'], { stores, today: '2027-01-01' });
   eq(r.items.map((x) => [x.name, x.price]), [['STARRY 10PK', 6.99], ['BQT - ROSE (SS)', 4]]);

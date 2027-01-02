@@ -1151,12 +1151,15 @@
     return i === g.length;
   };
   const bare = (w) => w[0] + w.slice(1).replace(/[aeiouy]/g, "").replace(/(.)\1+/g, "$1");
-  function inFull(g, last) {
+  // Spresh's till prints 20 letters of a name and drops the rest: "VADILAL PUNJABI SAMO", "DEEP ALOO PARATHA 38".
+  // So the last word, or the last number, of a name that long may be only its beginning
+  const cutOff = (name) => /^\S.{18}\S(?: [A-Z])?$/.test(String(name || ""));
+  function inFull(g, last, cut) {
     if (g.length < 4 || !/^[a-z]+$/.test(g) || NOISE.test(g)) return g;
     KNOWN ||= [...new Set([...SAID, ...PHRASES.flatMap((x) => x[0]), ...Object.keys(FORMS), ...Object.values(KIND).flatMap((k) => [...k]), ...OTHER])].filter((w) => w.length > 4);
     if (KNOWN.includes(g) || SAID.has(g) || OTHER.has(g) || Object.hasOwn(KIND, g) || KNOWN.includes(singular(g))) return g;
     const b = bare(g),
-      fits = KNOWN.filter((w) => w[0] === g[0] && w.length > g.length && ((g.length >= (last ? 5 : 6) && w.startsWith(g)) || (b.length >= 3 && b.length >= g.length - 2 && b === bare(w) && within(g, w))));
+      fits = KNOWN.filter((w) => w[0] === g[0] && w.length > g.length && ((g.length >= (last ? (cut ? 4 : 5) : 6) && w.startsWith(g)) || (b.length >= 3 && b.length >= g.length - 2 && b === bare(w) && within(g, w))));
     return fits.length === 1 ? fits[0] : g;
   }
   // said on every pack, so not a variety
@@ -1227,7 +1230,7 @@
     const said = shopperName(name);
     if (said) return { name: said.name, kind: said.kind, known: true, clear: true, head: said.name === "Cheese" ? "cheese" : null };
     // a long word with one letter misread: "STRAUBERRIES"
-    const got = readName(name, code).map((g, i, all) => inFull(g, i === all.length - 1)).map((g) => (g.length >= 8 && !SAID.has(g) && !NOISE.test(g) ? [...SAID].find((w) => w.length >= 7 && w[0] === g[0] && oneOff(g, w)) || g : g)),
+    const got = readName(name, code).map((g, i, all) => inFull(g, i === all.length - 1 || (cutOff(name) && i === all.length - 2 && all[i + 1].length === 1), cutOff(name))).map((g) => (g.length >= 8 && !SAID.has(g) && !NOISE.test(g) ? [...SAID].find((w) => w.length >= 7 && w[0] === g[0] && oneOff(g, w)) || g : g)),
       cap = (t) => t && t[0].toUpperCase() + t.slice(1);
     const low = String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, " "),
       made = MAKER.find(([re]) => re.test(low));
@@ -1504,6 +1507,7 @@
     // "1 1/2 LB", "12/12OZ", "6X1.5L", "10.5 OZ"
     const re = /(?:(\d+(?:\.\d+)?)\s?[X/]\s?|(\d+)\s+(?=[1-3]\/[2-4]\s?-?[A-Z]))?(?:([1-3]\/[2-4])|(\d*\.?\d+))\s?-?(FL ?OZ|LBS?|#(?!\d)|OZ|COUNT|CNT|CT|PACK|PK|P|GAL(?:LON)?|QT|PINT|PT|ML|LTR|LITER|L|KG|GM|G|DOZ|DZ)(?![A-Z])/g;
     for (const m of k.matchAll(re)) {
+      if (m[5] === "L" && cutOff(name) && /^(?: [A-Z])?$/.test(k.slice(m.index + m[0].length))) continue; // "2L" may be a cut "2LB"
       if (/\d$/.test(k.slice(0, m.index)) || (m[5] === "L" && /^\/?F/.test(k.slice(m.index + m[0].length)))) continue; // "L/F" is low fat
       let n = +m[4];
       if (m[3]) n = m[3][0] / m[3][2] + (+m[2] || 0);
