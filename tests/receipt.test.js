@@ -976,7 +976,11 @@ test('[match] soda, flowers, pav bhaji and the kind of cheese', () => {
   const m = (n, names) => { const c = choose(n, names.map((x) => ({ id: x, names: [x] }))); return [c.id || c.add.name, c.sure || (c.add.known && c.add.clear), c.add.kind]; };
   eq(m('STARRY 10PK', ['Soda']), ['Soda', true, '']);
   eq(m('BQT - ROSE (SS)', ['Milk']), ['Flowers', true, '']);
-  eq(m('VADILAL PAV BHAJI JU W', ['Milk']), ['Pav bhaji', true, '']);
+  // Vadilal's Pav Bhaji Jumbo Puff is a pastry; the receipt cuts its name off after "JU"
+  eq(m('VADILAL PAV BHAJI JU W', ['Milk']), ['Puff', true, 'Pav bhaji']);
+  eq(m('VADILAL PAV BHAJI JU W', ['Puff'])[0], 'Puff');
+  eq(m('MTR PAV BHAJI 300G', ['Milk']), ['Pav bhaji', true, '']);
+  eq(m('PUFFS TISSUE', ['Puff'])[0], 'Tissues');
   eq(m('WB SHRED CHEDDAR', ['Cheese']), ['Cheese', true, 'Cheddar']);
   eq(m('WB SHRED CHEDDAR', ['Cheese', 'Cheddar cheese'])[0], 'Cheddar cheese');
 });
