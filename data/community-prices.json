@@ -1272,8 +1272,8 @@
      }
     },
     {
-     "n": "Pav bhaji",
-     "c": "Miscellaneous",
+     "n": "Puff",
+     "c": "Snacks",
      "u": "each",
      "p": {
       "spresh": [
@@ -1281,6 +1281,7 @@
         "price": 3.49,
         "size": 1,
         "unit": "each",
+        "label": "Pav bhaji",
         "at": "2026-12-31"
        }
       ]
