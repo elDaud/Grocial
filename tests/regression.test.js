@@ -2834,13 +2834,13 @@ test('[pack] "Comes in" on the form: the usual one is named, your choice is kept
   ok((await page.evaluate(() => document.body.textContent)).includes('$0.99 / bag of 16 oz'));
 }));
 
-test('[compact] phone: short header, saved lists folded, empty categories hidden, New price beside the amount; a wide screen keeps them', async () => {
+test('[compact] phone: short header with the motto, saved lists folded, empty categories hidden, New price beside the amount; a wide screen keeps them', async () => {
   const d = { products: TRIP, list: TRIP_LIST };
   for (const phone of [true, false]) await withPage(d, async page => {
     const vis = q => page.isVisible(q);
-    eq([await vis('.tagline'), await vis('#slName'), await vis('#slFold')], [!phone, !phone, phone]);
+    eq([await vis('.tagline'), await vis('#slName'), await vis('#slFold')], [true, !phone, phone]);
     if (phone) {
-      ok(await page.$eval('header.band', h => h.getBoundingClientRect().height) < 110, 'header height');
+      ok(await page.$eval('header.band', h => h.getBoundingClientRect().height) < 125, 'header height');
       await page.click('#slFold'); ok(await vis('#slName'), 'one tap opens the saved lists');
     }
     await page.evaluate(() => (location.hash = '#shop')); await page.waitForSelector('#shopOut .upd');
@@ -2848,6 +2848,8 @@ test('[compact] phone: short header, saved lists folded, empty categories hidden
     if (phone) ok(await page.$eval('#shopOut .tick', t => t.getBoundingClientRect().height) < 90, 'item height');
     await page.evaluate(() => (location.hash = '#prices')); await page.waitForSelector('#cats .chip');
     eq(await vis('#cats [data-c="Spices"]'), !phone, 'a category with no products');
+    await page.evaluate(() => (location.hash = '#settings')); await page.waitForTimeout(100);
+    ok(await vis('.setprev'), 'the Settings preview always shows');
   }, { viewport: { width: phone ? 390 : 1100, height: 844 } });
 });
 
