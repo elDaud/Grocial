@@ -776,7 +776,7 @@
         "size": 1,
         "unit": "each",
         "label": "Cadbury",
-        "at": "2026-12-22"
+        "at": "2026-12-31"
        }
       ],
       "zubaidah": [
@@ -832,6 +832,22 @@
         "unit": "each",
         "label": "Potato",
         "at": "2026-12-09"
+       }
+      ],
+      "spresh": [
+       {
+        "price": 0.99,
+        "size": 1,
+        "unit": "each",
+        "label": "Kurkure",
+        "at": "2026-12-31"
+       },
+       {
+        "price": 0.99,
+        "size": 1,
+        "unit": "each",
+        "label": "Lay's",
+        "at": "2026-12-24"
        }
       ]
      }
@@ -1250,6 +1266,52 @@
         "price": 2.49,
         "size": 5,
         "unit": "lb",
+        "at": "2026-12-31"
+       }
+      ]
+     }
+    },
+    {
+     "n": "Pav bhaji",
+     "c": "Miscellaneous",
+     "u": "each",
+     "p": {
+      "spresh": [
+       {
+        "price": 3.49,
+        "size": 1,
+        "unit": "each",
+        "at": "2026-12-31"
+       }
+      ]
+     }
+    },
+    {
+     "n": "Pizza sauce",
+     "c": "Condiments",
+     "u": "each",
+     "p": {
+      "wegmans": [
+       {
+        "price": 1.99,
+        "size": 1,
+        "unit": "each",
+        "at": "2026-12-31"
+       }
+      ]
+     }
+    },
+    {
+     "n": "Soda",
+     "c": "Miscellaneous",
+     "u": "each",
+     "p": {
+      "wegmans": [
+       {
+        "price": 6.99,
+        "size": 10,
+        "unit": "each",
+        "label": "Starry",
         "at": "2026-12-31"
        }
       ]
