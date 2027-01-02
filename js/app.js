@@ -393,7 +393,7 @@
     return row("Also sold as: ", bagOpts(p).map((o) => btn('data-pk="' + esc(o[0]) + '"', o[0] === cur, asSold(p, o[3]) + " " + (contOf(p) || "bag"), " · " + o[4].replace(/^.*\(|\)$/g, ""))));
   }
   const PLURAL = { lb: "lb", each: "pieces", gal: "gal", box12: "boxes of 12", box18: "boxes of 18" };
-  const HINT = "Quantity is in the product's unit (lb, piece, gal or egg box).";
+  const HINT = "Quantity is in the product's unit, such as lb or gal.";
   let db = null,
     products = [],
     list = { items: [] },
@@ -2610,7 +2610,8 @@
   const HINT_KEY = "grocial-shophint";
   let hintShort = false;
   try {
-    hintShort = localStorage.getItem(HINT_KEY) === "short";
+    const h = localStorage.getItem(HINT_KEY);
+    hintShort = h ? h === "short" : matchMedia("(max-width: 600px)").matches; // a phone starts with the one-line hint
   } catch {}
   function renderShopHint() {
     $("#shopHintMore").classList.toggle("hide", hintShort);
@@ -3444,6 +3445,7 @@
         (c) =>
           '<button class="chip' +
           (c === catF ? " on" : "") +
+          (c !== "All" && !products.some((p) => p.category === c) ? " none" : "") +
           '" data-c="' +
           c +
           '">' +
@@ -3740,6 +3742,7 @@
   // ---------- saved lists ----------
   function renderSaved() {
     $("#savedEmpty").classList.toggle("hide", saved.lists.length > 0);
+    $("#slFold").textContent = "Saved lists" + (saved.lists.length ? " (" + saved.lists.length + ")" : "");
     $("#slHelp").classList.toggle("hide", !saved.lists.length);
     $("#savedLists").innerHTML = saved.lists
       .map((l) => {
@@ -4346,6 +4349,9 @@
         lim && spentIn(mm) > lim ? "var(--acc)" : "var(--ok)",
       ]);
     }
+    // months before your first trip say nothing, so the list starts at the first month with one (or this month)
+    while (hist.length > 1 && !hist[0][1]) hist.shift();
+    $("#bHist").closest(".bsec").classList.toggle("hide", hist.length < 2);
     $("#bHist").innerHTML = barRows(hist, Math.max(lim, ...hist.map((x) => x[1])));
     $("#bNoTrips").classList.toggle("hide", trips.length > 0);
     $("#bTrips tbody").innerHTML = trips

@@ -592,6 +592,8 @@ test('[prices] the price list shows 10 products, then the next 10 each time, unt
 test('[shop] the "Two ways to change a price" text has See less / See more, remembered on this device', () => withPage(
   { products: TRIP, list: TRIP_LIST }, async page => {
     const hint = async () => (await text(page, '#shopHint')).replace(/\s+/g, ' ').trim();
+    eq(await hint(), 'Two ways to change a price. See more', 'a phone starts with one line');
+    await page.tap('#shopHintSize');
     const full = await hint();
     ok(full.startsWith('Two ways to change a price: tap the price') && full.endsWith('(updates your price list). See less'), full);
     await page.tap('#shopHintSize');
@@ -2831,5 +2833,22 @@ test('[pack] "Comes in" on the form: the usual one is named, your choice is kept
   eq([(await saved()).cont, (await saved()).prices.walmart.price, (await saved()).prices.walmart.size], ['bag', 0.99, 16]);
   ok((await page.evaluate(() => document.body.textContent)).includes('$0.99 / bag of 16 oz'));
 }));
+
+test('[compact] phone: short header, saved lists folded, empty categories hidden, New price beside the amount; a wide screen keeps them', async () => {
+  const d = { products: TRIP, list: TRIP_LIST };
+  for (const phone of [true, false]) await withPage(d, async page => {
+    const vis = q => page.isVisible(q);
+    eq([await vis('.tagline'), await vis('#slName'), await vis('#slFold')], [!phone, !phone, phone]);
+    if (phone) {
+      ok(await page.$eval('header.band', h => h.getBoundingClientRect().height) < 110, 'header height');
+      await page.click('#slFold'); ok(await vis('#slName'), 'one tap opens the saved lists');
+    }
+    await page.evaluate(() => (location.hash = '#shop')); await page.waitForSelector('#shopOut .upd');
+    eq(await vis('#chips'), !phone, 'stores in the header: on Plan only');
+    if (phone) ok(await page.$eval('#shopOut .tick', t => t.getBoundingClientRect().height) < 90, 'item height');
+    await page.evaluate(() => (location.hash = '#prices')); await page.waitForSelector('#cats .chip');
+    eq(await vis('#cats [data-c="Spices"]'), !phone, 'a category with no products');
+  }, { viewport: { width: phone ? 390 : 1100, height: 844 } });
+});
 
 run();
