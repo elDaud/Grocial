@@ -4050,3 +4050,10 @@ li.open > .lsum::after {
     text-align: center;
   }
 }
+/* the button that opens the saved lists shows which way it goes */
+.slfold::after {
+  content: " ▾";
+}
+.slfold[aria-expanded="true"]::after {
+  content: " ▴";
+}

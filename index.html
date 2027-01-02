@@ -27,7 +27,7 @@
         r.dataset.mode = localStorage.getItem("grocial-mode") || (localStorage.getItem("gco-v1") == null ? "lite" : "full");
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="css/app.css?v=d79d534946" />
+    <link rel="stylesheet" href="css/app.css?v=ce7f167492" />
     <script>
       new MutationObserver(() => {
         for (const c of document.querySelectorAll(".stack td:not([data-l])")) {
@@ -120,7 +120,7 @@
               </p>
               <div class="row" style="margin-top: 10px">
                 <button class="ghost nf" id="clearList">Clear list</button>
-                <button type="button" class="ghost nf slfold" id="slFold" aria-expanded="false" aria-controls="savedBox">Saved lists</button>
+                <button type="button" class="ghost nf slfold" id="slFold" aria-expanded="false" aria-controls="savedBox">Save or load a list</button>
               </div>
               <div class="saved" id="savedBox">
                 <h3>Saved lists</h3>
@@ -613,6 +613,6 @@
     <script src="js/optimizer.js?v=f1bb4d1e62"></script>
     <script src="js/receipt.js?v=34a2329f21"></script>
     <script src="js/receipt-reader.js?v=afb30066c8"></script>
-    <script src="js/app.js?v=ba67c772c1"></script>
+    <script src="js/app.js?v=9834cbcaca"></script>
   </body>
 </html>

@@ -2841,7 +2841,10 @@ test('[compact] phone: short header with the motto, saved lists folded, empty ca
     eq([await vis('.tagline'), await vis('#slName'), await vis('#slFold')], [true, !phone, phone]);
     if (phone) {
       ok(await page.$eval('header.band', h => h.getBoundingClientRect().height) < 125, 'header height');
-      await page.click('#slFold'); ok(await vis('#slName'), 'one tap opens the saved lists');
+      eq(await text(page, '#slFold'), 'Save or load a list');
+      await page.click('#slFold'); ok(await vis('#slName') && await vis('#slSave'), 'one tap opens the name box and Save list');
+      await page.fill('#slName', 'Weekly'); await page.click('#slSave');
+      eq(await text(page, '#slFold'), 'Save or load a list (1)'); ok(await vis('[data-sl-load]'), 'the saved list is there to load');
     }
     await page.evaluate(() => (location.hash = '#shop')); await page.waitForSelector('#shopOut .upd');
     eq(await vis('#chips'), !phone, 'stores in the header: on Plan only');

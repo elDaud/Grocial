@@ -3742,7 +3742,7 @@
   // ---------- saved lists ----------
   function renderSaved() {
     $("#savedEmpty").classList.toggle("hide", saved.lists.length > 0);
-    $("#slFold").textContent = "Saved lists" + (saved.lists.length ? " (" + saved.lists.length + ")" : "");
+    $("#slFold").textContent = "Save or load a list" + (saved.lists.length ? " (" + saved.lists.length + ")" : "");
     $("#slHelp").classList.toggle("hide", !saved.lists.length);
     $("#savedLists").innerHTML = saved.lists
       .map((l) => {
